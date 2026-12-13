@@ -5,6 +5,8 @@ export default {
     './layouts/**/*.vue',
     './pages/**/*.vue',
     './plugins/**/*.{js,ts}',
+    // Les couleurs des personnages sont définies dans utils/games.ts
+    './utils/**/*.ts',
     './app.vue',
   ],
   theme: {

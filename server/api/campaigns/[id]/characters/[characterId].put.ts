@@ -1,5 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
+import { getGame, resolveLocation, pickStats } from '~/utils/games'
 
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
@@ -15,7 +16,8 @@ export default defineEventHandler(async (event) => {
 
   // Verifier que le personnage existe et appartient a la campagne
   const existing = await prisma.character.findFirst({
-    where: { id: characterId, campaignId }
+    where: { id: characterId, campaignId },
+    include: { campaign: { include: { replacements: true } } }
   })
 
   if (!existing) {
@@ -25,22 +27,21 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Un lieu retiré mène toujours à son remplaçant
+  let locationNumber = body.locationNumber !== undefined ? body.locationNumber : existing.locationNumber
+  if (typeof locationNumber === 'number' && getGame(existing.campaign.game).hasReplacements) {
+    locationNumber = resolveLocation(locationNumber, existing.campaign.replacements)
+  }
+
   // Mettre a jour uniquement les champs fournis
   const character = await prisma.character.update({
     where: { id: characterId },
     data: {
       playerName: body.playerName?.trim() ?? existing.playerName,
-      // Ressources
-      food: body.food ?? existing.food,
-      wealth: body.wealth ?? existing.wealth,
-      experience: body.experience ?? existing.experience,
-      magic: body.magic ?? existing.magic,
-      // Stats
-      energy: body.energy ?? existing.energy,
-      health: body.health ?? existing.health,
-      terror: body.terror ?? existing.terror,
+      // Ressources, stats et caractéristiques : seulement celles fournies
+      ...pickStats(body),
       // Position
-      locationNumber: body.locationNumber !== undefined ? body.locationNumber : existing.locationNumber
+      locationNumber
     }
   })
 

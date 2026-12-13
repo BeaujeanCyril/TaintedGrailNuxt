@@ -1,17 +1,12 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
+import { pickStats } from '~/utils/games'
 
 interface SaveCharacterInput {
   characterType: string
   playerName: string
-  food: number
-  wealth: number
-  experience: number
-  magic: number
-  energy: number
-  health: number
-  terror: number
   locationNumber: number | null
+  [stat: string]: unknown
 }
 
 export default defineEventHandler(async (event) => {
@@ -28,21 +23,18 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentChapter: true } })
+
   const save = await prisma.save.create({
     data: {
       name: body.name.trim(),
+      chapter: campaign?.currentChapter ?? null,
       campaignId,
       characters: {
         create: body.characters.map(char => ({
           characterType: char.characterType,
           playerName: char.playerName,
-          food: char.food,
-          wealth: char.wealth,
-          experience: char.experience,
-          magic: char.magic,
-          energy: char.energy,
-          health: char.health,
-          terror: char.terror,
+          ...pickStats(char),
           locationNumber: char.locationNumber
         }))
       }

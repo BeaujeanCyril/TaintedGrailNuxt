@@ -23,6 +23,9 @@ export default defineEventHandler(async (event) => {
       },
       characters: {
         orderBy: { createdAt: 'asc' }
+      },
+      replacements: {
+        orderBy: { fromNumber: 'asc' }
       }
     }
   })

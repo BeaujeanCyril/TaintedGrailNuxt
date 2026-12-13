@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { GAMES, getGame, describeCharacter, selectableCharacters, MIN_CHARACTERS, MAX_CHARACTERS, type GameId } from '~/utils/games'
+
 interface Campaign {
   id: number
   name: string
+  game: string
   createdAt: string
   updatedAt: string
   _count: {
     locations: number
+    characters: number
   }
+}
+
+interface TeamMember {
+  characterType: string
+  playerName: string
 }
 
 const campaigns = ref<Campaign[]>([])
@@ -16,6 +25,36 @@ const editingCampaign = ref<Campaign | null>(null)
 const deleteConfirm = ref<Campaign | null>(null)
 const newCampaignName = ref('')
 const formError = ref('')
+const newGame = ref<GameId | ''>('')
+const team = ref<TeamMember[]>([])
+
+const selectedGame = computed(() => (newGame.value ? getGame(newGame.value) : null))
+
+function emptyTeam(): TeamMember[] {
+  return Array.from({ length: MIN_CHARACTERS }, () => ({ characterType: '', playerName: '' }))
+}
+
+// Changer de jeu change la liste des personnages : l'équipe repart de zéro
+watch(newGame, () => { team.value = emptyTeam() })
+
+// Personnages proposés pour une ligne : ceux du jeu pas encore pris par une autre ligne
+function charactersFor(index: number) {
+  if (!selectedGame.value) return []
+  const taken = team.value.filter((_, i) => i !== index).map(m => m.characterType).filter(Boolean)
+  return selectableCharacters(selectedGame.value, taken)
+}
+
+function addTeamMember() {
+  if (team.value.length >= MAX_CHARACTERS) return
+  // Un même joueur peut mener plusieurs personnages : on reprend le dernier prénom saisi
+  const last = team.value[team.value.length - 1]?.playerName ?? ''
+  team.value.push({ characterType: '', playerName: last })
+}
+
+function removeTeamMember(index: number) {
+  if (team.value.length <= MIN_CHARACTERS) return
+  team.value.splice(index, 1)
+}
 
 // Charger les campagnes
 async function loadCampaigns() {
@@ -33,6 +72,8 @@ async function loadCampaigns() {
 function openCreateModal() {
   editingCampaign.value = null
   newCampaignName.value = ''
+  newGame.value = ''
+  team.value = emptyTeam()
   formError.value = ''
   showModal.value = true
 }
@@ -62,9 +103,21 @@ async function saveCampaign() {
         body: { name: newCampaignName.value.trim() }
       })
     } else {
+      if (!newGame.value) {
+        formError.value = 'Choisissez le jeu'
+        return
+      }
+      if (team.value.some(m => !m.characterType || !m.playerName.trim())) {
+        formError.value = 'Chaque personnage doit être choisi et avoir le prénom de son joueur'
+        return
+      }
       const newCampaign = await $fetch<Campaign>('/api/campaigns', {
         method: 'POST',
-        body: { name: newCampaignName.value.trim() }
+        body: {
+          name: newCampaignName.value.trim(),
+          game: newGame.value,
+          characters: team.value.map(m => ({ characterType: m.characterType, playerName: m.playerName.trim() }))
+        }
       })
       // Rediriger vers la nouvelle campagne
       navigateTo(`/campaigns/${newCampaign.id}`)
@@ -210,6 +263,12 @@ onMounted(loadCampaigns)
               </svg>
             </div>
 
+            <!-- Game -->
+            <span class="inline-block mb-2 px-2 py-1 rounded-md text-xs font-semibold"
+                  :class="getGame(campaign.game).hasReplacements ? 'bg-red-900/50 text-red-300' : 'bg-amber-900/50 text-amber-300'">
+              {{ getGame(campaign.game).short }}
+            </span>
+
             <!-- Name -->
             <h2 class="text-xl font-bold text-white mb-2 group-hover:text-amber-400 transition-colors">
               {{ campaign.name }}
@@ -223,6 +282,7 @@ onMounted(loadCampaigns)
                 </svg>
                 {{ campaign._count.locations }} lieu(x)
               </span>
+              <span>{{ campaign._count.characters }} perso(s)</span>
               <span class="flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -249,7 +309,7 @@ onMounted(loadCampaigns)
           class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
           @click.self="showModal = false"
       >
-        <div class="bg-stone-800 rounded-2xl w-full max-w-md">
+        <div class="bg-stone-800 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
           <div class="p-6 border-b border-stone-700">
             <h2 class="text-xl font-bold text-amber-400">
               {{ editingCampaign ? 'Renommer la campagne' : 'Nouvelle campagne' }}
@@ -275,6 +335,72 @@ onMounted(loadCampaigns)
               />
             </div>
 
+            <template v-if="!editingCampaign">
+              <!-- Game -->
+              <div>
+                <label class="block text-sm font-medium text-stone-400 mb-2">Jeu *</label>
+                <div class="space-y-2">
+                  <button
+                      v-for="g in GAMES"
+                      :key="g.id"
+                      type="button"
+                      class="w-full min-h-[44px] px-4 py-2 rounded-lg border-2 text-left transition-colors"
+                      :class="newGame === g.id
+                        ? 'border-amber-500 bg-amber-500/20 text-white'
+                        : 'border-stone-600 bg-stone-700/50 text-stone-300 hover:border-stone-500'"
+                      @click="newGame = g.id"
+                  >{{ g.title }}</button>
+                </div>
+              </div>
+
+              <!-- Team -->
+              <div v-if="selectedGame">
+                <label class="block text-sm font-medium text-stone-400 mb-1">
+                  Équipe * ({{ team.length }}/{{ MAX_CHARACTERS }})
+                </label>
+                <p class="text-xs text-stone-500 mb-3">
+                  De {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages. Un même joueur peut en mener plusieurs.
+                </p>
+
+                <p v-if="selectedGame.characters.length === 0" class="p-3 bg-stone-700/50 rounded-lg text-sm text-stone-400">
+                  La liste des personnages de ce jeu n'est pas encore renseignée.
+                </p>
+
+                <div v-else class="space-y-2">
+                  <div v-for="(member, i) in team" :key="i" class="flex gap-2">
+                    <select
+                        v-model="member.characterType"
+                        class="flex-1 min-w-0 min-h-[44px] px-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="" disabled>Personnage…</option>
+                      <option v-for="c in charactersFor(i)" :key="c.name" :value="c.name">
+                        {{ c.name }}{{ describeCharacter(c) ? ` (${describeCharacter(c)})` : '' }}
+                      </option>
+                    </select>
+                    <input
+                        v-model="member.playerName"
+                        type="text"
+                        placeholder="Joueur"
+                        class="flex-1 min-w-0 min-h-[44px] px-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none"
+                    />
+                    <button
+                        type="button"
+                        :disabled="team.length <= MIN_CHARACTERS"
+                        class="w-11 h-11 shrink-0 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed"
+                        title="Retirer"
+                        @click="removeTeamMember(i)"
+                    >✕</button>
+                  </div>
+                  <button
+                      v-if="team.length < MAX_CHARACTERS"
+                      type="button"
+                      class="w-full min-h-[44px] px-4 py-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm transition-colors"
+                      @click="addTeamMember"
+                  >+ Ajouter un personnage</button>
+                </div>
+              </div>
+            </template>
+
             <!-- Actions -->
             <div class="flex gap-3 pt-2">
               <button
@@ -286,7 +412,8 @@ onMounted(loadCampaigns)
               </button>
               <button
                   type="submit"
-                  class="flex-1 px-6 py-3 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors"
+                  :disabled="!editingCampaign && !selectedGame?.characters.length"
+                  class="flex-1 px-6 py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-stone-600 disabled:cursor-not-allowed rounded-lg font-semibold transition-colors"
               >
                 {{ editingCampaign ? 'Renommer' : 'Creer' }}
               </button>

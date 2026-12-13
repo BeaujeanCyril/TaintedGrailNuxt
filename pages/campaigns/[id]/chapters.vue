@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
+import { getGame, parseChapterSlices, parseHistory, discardedChapters } from '~/utils/games'
 
 interface CampaignDto {
   id: number
   name: string
+  game: string
   chapterSlices: string
+  currentChapter: string | null
+  chapterHistory: string
+  characters: any[]
 }
 
 const route = useRoute()
@@ -14,18 +19,14 @@ const campaign = ref<CampaignDto | null>(null)
 const loading = ref(true)
 const saving = ref<number | null>(null)
 
-const TOTAL_CHAPTERS = 10
-const SLICES_PER_CHAPTER = 6
-
-const slices = computed<number[]>(() => {
-  const raw = campaign.value?.chapterSlices || '0,0,0,0,0,0,0,0,0,0'
-  const arr = raw.split(',').map(s => {
-    const n = parseInt(s)
-    return isNaN(n) ? 0 : Math.max(0, Math.min(SLICES_PER_CHAPTER, n))
-  })
-  while (arr.length < TOTAL_CHAPTERS) arr.push(0)
-  return arr.slice(0, TOTAL_CHAPTERS)
-})
+// Chapitres du jeu : libellé (1, 3A, 3B…) et nombre de parts, qui n'est pas régulier
+const chapters = computed(() => getGame(campaign.value?.game).chapters)
+const chapterSizes = computed<number[]>(() => chapters.value.map(c => c.parts))
+const slices = computed<number[]>(() => parseChapterSlices(campaign.value?.chapterSlices, chapters.value))
+const done = computed(() => new Set(parseHistory(campaign.value?.chapterHistory)))
+const discarded = computed(() => campaign.value ? discardedChapters(chapters.value, campaign.value) : new Set<string>())
+const showEndChapter = ref(false)
+const error = ref('')
 
 async function loadCampaign() {
   loading.value = true
@@ -40,15 +41,17 @@ async function loadCampaign() {
 
 async function setSlices(chapter: number, value: number) {
   if (saving.value !== null) return
-  const safe = Math.max(0, Math.min(SLICES_PER_CHAPTER, value))
+  const safe = Math.max(0, Math.min(chapterSizes.value[chapter - 1], value))
   saving.value = chapter
   try {
-    campaign.value = await $fetch<CampaignDto>(`/api/campaigns/${campaignId.value}/chapters`, {
+    error.value = ''
+    await $fetch(`/api/campaigns/${campaignId.value}/chapters`, {
       method: 'PUT',
       body: { chapter, slices: safe }
     })
-  } catch (e) {
-    console.error(e)
+    await loadCampaign()
+  } catch (e: any) {
+    error.value = e.data?.statusMessage || 'Erreur lors de la mise à jour'
   } finally {
     saving.value = null
   }
@@ -67,6 +70,7 @@ onMounted(async () => {
   await loadCampaign()
   sync.on('chapter.updated', () => loadCampaign())
   sync.on('campaign.updated', () => loadCampaign())
+  sync.on('character.updated', () => loadCampaign())
   sync.connect()
 })
 onUnmounted(() => sync.disconnect())
@@ -74,6 +78,10 @@ onUnmounted(() => sync.disconnect())
 // Construit les paths SVG des 6 pointes pour un cercle au centre (cx,cy) rayon r.
 // Retourne un tableau de strings "d" pour <path>.
 function sliceSegments(cx: number, cy: number, r: number, count: number): string[] {
+  // Une seule part : un arc de 360° ne se dessine pas, on trace un disque en deux moitiés
+  if (count === 1) {
+    return [`M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r} Z`]
+  }
   const paths: string[] = []
   const step = (Math.PI * 2) / count
   for (let i = 0; i < count; i++) {
@@ -88,7 +96,8 @@ function sliceSegments(cx: number, cy: number, r: number, count: number): string
   return paths
 }
 
-const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
+// Un jeu de pointes par taille de chapitre rencontrée
+const segmentsFor = (count: number) => sliceSegments(50, 50, 45, count)
 </script>
 
 <template>
@@ -106,6 +115,18 @@ const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
         <div class="w-32"></div>
       </header>
 
+      <div v-if="campaign && chapters.length" class="mb-6 flex flex-wrap items-center justify-between gap-3 p-4 bg-stone-800/60 border border-stone-700 rounded-xl">
+        <p class="text-stone-300">
+          Chapitre en cours :
+          <span class="font-bold text-amber-400 text-lg">{{ campaign.currentChapter ?? 'aucun' }}</span>
+        </p>
+        <button
+            class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
+            @click="showEndChapter = true"
+        >{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
+      </div>
+      <div v-if="error" class="mb-4 p-3 bg-red-900/50 border border-red-700 rounded-lg text-red-300 text-sm">{{ error }}</div>
+
       <!-- Loading -->
       <div v-if="loading" class="flex justify-center py-16">
         <svg class="animate-spin h-10 w-10 text-amber-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -114,19 +135,31 @@ const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
         </svg>
       </div>
 
+      <div v-else-if="chapterSizes.length === 0" class="text-center py-16 text-stone-400">
+        Les chapitres de {{ getGame(campaign?.game).short }} ne sont pas encore renseignés.
+      </div>
+
       <!-- Cheeses grid -->
       <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         <div
           v-for="(value, i) in slices"
           :key="i"
-          class="bg-stone-800/60 border border-stone-700 rounded-xl p-4 flex flex-col items-center"
+          class="rounded-xl p-4 flex flex-col items-center border"
+          :class="campaign?.currentChapter === chapters[i].label
+            ? 'bg-amber-900/30 border-amber-500'
+            : discarded.has(chapters[i].label) ? 'bg-stone-900/40 border-stone-800 opacity-40' : 'bg-stone-800/60 border-stone-700'"
         >
-          <div class="text-sm font-semibold text-stone-300 mb-2">Chapitre {{ i + 1 }}</div>
+          <div class="text-sm font-semibold text-stone-300 mb-2">
+            Chapitre {{ chapters[i].label }}
+            <span v-if="campaign?.currentChapter === chapters[i].label" class="text-amber-400">· en cours</span>
+            <span v-else-if="done.has(chapters[i].label)" class="text-emerald-400">✓</span>
+            <span v-else-if="discarded.has(chapters[i].label)" class="text-stone-500">· écarté</span>
+          </div>
 
           <!-- Fromage SVG -->
           <svg viewBox="0 0 100 100" class="w-24 h-24">
             <path
-              v-for="(d, idx) in segments"
+              v-for="(d, idx) in segmentsFor(chapterSizes[i])"
               :key="idx"
               :d="d"
               :fill="idx < value ? '#f59e0b' : '#44403c'"
@@ -136,7 +169,7 @@ const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
             />
           </svg>
 
-          <div class="text-xs text-stone-400 mt-2 mb-3">{{ value }} / {{ SLICES_PER_CHAPTER }}</div>
+          <div class="text-xs text-stone-400 mt-2 mb-3">{{ value }} / {{ chapterSizes[i] }}</div>
 
           <!-- Controls -->
           <div class="flex gap-2">
@@ -149,7 +182,7 @@ const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
             >−</button>
             <button
               type="button"
-              :disabled="value >= SLICES_PER_CHAPTER || saving === i + 1"
+              :disabled="value >= chapterSizes[i] || saving === i + 1 || discarded.has(chapters[i].label)"
               class="w-9 h-9 flex items-center justify-center rounded-lg bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600/50 transition-colors text-lg font-bold disabled:opacity-30 disabled:cursor-not-allowed"
               title="Ajouter une part"
               @click="increment(i)"
@@ -158,5 +191,12 @@ const segments = sliceSegments(50, 50, 45, SLICES_PER_CHAPTER)
         </div>
       </div>
     </div>
+
+    <EndChapterModal
+        v-if="showEndChapter && campaign"
+        :campaign="campaign"
+        @close="showEndChapter = false"
+        @done="showEndChapter = false; loadCampaign()"
+    />
   </div>
 </template>

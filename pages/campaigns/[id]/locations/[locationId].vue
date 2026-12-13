@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
+import { getGame } from '~/utils/games'
 
 interface Entry {
   id: number
@@ -18,6 +19,8 @@ interface Location {
   menhirNote: string | null
   entries: Entry[]
   notes: string | null
+  game: string
+  replacedBy: { number: number; id: number | null } | null
 }
 
 const route = useRoute()
@@ -26,6 +29,7 @@ const locationId = computed(() => parseInt(route.params.locationId as string))
 
 const location = ref<Location | null>(null)
 const loading = ref(true)
+const labels = computed(() => getGame(location.value?.game).labels)
 
 // Entry editing
 const editingEntry = ref<Entry | null>(null)
@@ -167,7 +171,8 @@ function getStatusLabel(status: string | null) {
 const sync = useCampaignSync(campaignId.value)
 const wsEvents = [
   'location.updated', 'location.deleted',
-  'entry.created', 'entry.updated', 'entry.deleted'
+  'entry.created', 'entry.updated', 'entry.deleted',
+  'replacement.updated', 'replacement.deleted'
 ]
 
 onMounted(async () => {
@@ -211,13 +216,13 @@ onUnmounted(() => {
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                   <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                 </svg>
-                Menhir/pierre
+                {{ labels.menhir }}
               </span>
               <span v-if="location.dream" class="px-3 py-1 bg-blue-900/50 text-blue-400 rounded-lg text-sm">
-                Rêve/Vision disponible
+                {{ labels.dream }} disponible
               </span>
               <span v-if="location.nightmare" class="px-3 py-1 bg-purple-900/50 text-purple-400 rounded-lg text-sm">
-                Cauchemar disponible
+                {{ labels.nightmare || 'Cauchemar' }} disponible
               </span>
             </div>
           </div>
@@ -236,6 +241,21 @@ onUnmounted(() => {
       </div>
 
       <template v-else-if="location">
+        <!-- Lieu retiré -->
+        <div v-if="location.replacedBy" class="mb-6 p-4 bg-red-900/30 border border-red-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
+          <p class="text-red-200">
+            <span class="font-semibold">Lieu retiré.</span>
+            Chaque fois que le lieu {{ location.number }} est demandé, prenez le lieu
+            <span class="font-bold text-amber-400">{{ location.replacedBy.number }}</span>.
+          </p>
+          <NuxtLink
+              v-if="location.replacedBy.id"
+              :to="`/campaigns/${campaignId}/locations/${location.replacedBy.id}`"
+              class="min-h-[44px] px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors flex items-center"
+          >Aller au lieu {{ location.replacedBy.number }}</NuxtLink>
+          <span v-else class="text-sm text-stone-400">Le lieu {{ location.replacedBy.number }} n'est pas encore enregistré.</span>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Main content -->
           <div class="lg:col-span-2 space-y-6">
@@ -246,7 +266,7 @@ onUnmounted(() => {
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
                   </svg>
-                  Rêve/Vision
+                  {{ labels.dream }}
                 </h3>
                 <p class="text-stone-300 whitespace-pre-wrap">{{ location.dream }}</p>
               </div>
@@ -256,7 +276,7 @@ onUnmounted(() => {
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                   </svg>
-                  Cauchemar
+                  {{ labels.nightmare || 'Cauchemar' }}
                 </h3>
                 <p class="text-stone-300 whitespace-pre-wrap">{{ location.nightmare }}</p>
               </div>
@@ -268,10 +288,10 @@ onUnmounted(() => {
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                   <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                 </svg>
-                Menhir/pierre présent
+                {{ labels.menhir }} présent(e)
               </h3>
               <p v-if="location.menhirNote" class="text-stone-300">{{ location.menhirNote }}</p>
-              <p v-else class="text-stone-500 italic">Aucune note sur le Menhir/pierre</p>
+              <p v-else class="text-stone-500 italic">Aucune note sur : {{ labels.menhir }}</p>
             </div>
 
             <!-- Entries -->

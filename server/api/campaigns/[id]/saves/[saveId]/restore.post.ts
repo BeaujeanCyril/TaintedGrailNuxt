@@ -1,5 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
+import { pickStats } from '~/utils/games'
 
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') as string)
@@ -26,13 +27,7 @@ export default defineEventHandler(async (event) => {
         characterType: savedChar.characterType
       },
       data: {
-        food: savedChar.food,
-        wealth: savedChar.wealth,
-        experience: savedChar.experience,
-        magic: savedChar.magic,
-        energy: savedChar.energy,
-        health: savedChar.health,
-        terror: savedChar.terror,
+        ...pickStats(savedChar),
         locationNumber: savedChar.locationNumber
       }
     })

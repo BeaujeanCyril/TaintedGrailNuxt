@@ -10,8 +10,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Recuperer tous les statuts globaux
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
+  if (!campaign) {
+    throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
+  }
+
+  // Les statuts du jeu de la campagne
   const allStatuses = await prisma.status.findMany({
+    where: { game: campaign.game },
     orderBy: { name: 'asc' }
   })
 
@@ -27,6 +33,9 @@ export default defineEventHandler(async (event) => {
       id: status.id,
       name: status.name,
       checkboxCount: status.checkboxCount,
+      note: status.note,
+      noteAt: status.noteAt,
+      noteBoxes: status.noteBoxes,
       checkedBoxes: campaignStatus?.checkedBoxes || '',
       campaignStatusId: campaignStatus?.id || null
     }

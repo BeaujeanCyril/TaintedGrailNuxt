@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
+import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
   id?: number
@@ -28,6 +29,14 @@ interface Character {
   wealth: number
   experience: number
   magic: number
+  prosperity: number
+  reputation: number
+  aggression: number
+  courage: number
+  pragmatism: number
+  empathy: number
+  caution: number
+  spirituality: number
   energy: number
   health: number
   terror: number
@@ -42,6 +51,14 @@ interface SaveCharacter {
   wealth: number
   experience: number
   magic: number
+  prosperity: number
+  reputation: number
+  aggression: number
+  courage: number
+  pragmatism: number
+  empathy: number
+  caution: number
+  spirituality: number
   energy: number
   health: number
   terror: number
@@ -51,21 +68,36 @@ interface SaveCharacter {
 interface Save {
   id: number
   name: string
+  chapter: string | null
   createdAt: string
   characters: SaveCharacter[]
+}
+
+interface Replacement {
+  id: number
+  fromNumber: number
+  toNumber: number
 }
 
 interface Campaign {
   id: number
   name: string
+  game: string
+  chapterSlices: string
+  currentChapter: string | null
+  chapterHistory: string
   locations: Location[]
   characters: Character[]
+  replacements: Replacement[]
 }
 
 interface StatusItem {
   id: number
   name: string
   checkboxCount: number
+  note: string | null
+  noteAt: number | null
+  noteBoxes: string | null
   checkedBoxes: string
   campaignStatusId: number | null
 }
@@ -106,15 +138,30 @@ const characterForm = ref({
 const characterFormError = ref('')
 const charactersExpanded = ref(true)
 
-// Valeurs initiales par personnage
-const CHARACTER_DEFAULTS: Record<string, { energy: number; health: number }> = {
-  Iunis: { energy: 6, health: 9 },
-  Gerdwyn: { energy: 6, health: 8 },
-  Elgan: { energy: 6, health: 7 },
-  Osbert: { energy: 7, health: 5 }
+// Tout ce qui dépend du jeu (personnages, libellés, ressources) vient d'ici
+const game = computed(() => getGame(campaign.value?.game))
+const labels = computed(() => game.value.labels)
+// Le champ Cauchemar n'existe que dans Tainted Grail ; on le garde visible s'il contient déjà du texte
+const showNightmare = computed(() => !!labels.value.nightmare || !!form.value.nightmare)
+const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 0) > MIN_CHARACTERS)
+
+const showEndChapter = ref(false)
+
+// Lieux retirés
+const showReplacementModal = ref(false)
+const replacementForm = ref({ fromNumber: null as number | null, toNumber: null as number | null })
+const replacementError = ref('')
+const locationNotice = ref('')
+const replacements = computed<Replacement[]>(() => campaign.value?.replacements ?? [])
+const removedNumbers = computed(() => new Set(replacements.value.map(r => r.fromNumber)))
+
+function effectiveLocation(number: number) {
+  return resolveLocation(number, replacements.value)
 }
 
-const AVAILABLE_CHARACTERS = ['Iunis', 'Gerdwyn', 'Elgan', 'Osbert']
+function locationName(number: number) {
+  return campaign.value?.locations.find(l => l.number === number)?.name
+}
 
 // Status management
 const showStatusModal = ref(false)
@@ -176,9 +223,8 @@ function scrollToStatusLetter(letter: string) {
 
 // Personnages disponibles (non encore dans la campagne)
 const availableCharacterTypes = computed(() => {
-  if (!campaign.value) return AVAILABLE_CHARACTERS
-  const usedTypes = campaign.value.characters.map((c: Character) => c.characterType)
-  return AVAILABLE_CHARACTERS.filter(t => !usedTypes.includes(t))
+  const usedTypes = campaign.value?.characters.map((c: Character) => c.characterType) ?? []
+  return selectableCharacters(game.value, usedTypes)
 })
 
 // Locations filtrees par recherche
@@ -188,10 +234,22 @@ const filteredLocations = computed(() => {
     return campaign.value.locations
   }
   const query = searchQuery.value.trim().toLowerCase()
+  // Chercher un lieu retiré fait aussi apparaître son remplaçant
+  const asked = parseInt(query)
+  const target = Number.isInteger(asked) ? effectiveLocation(asked) : null
   return campaign.value.locations.filter(loc =>
     loc.number.toString().includes(query) ||
-    loc.name.toLowerCase().includes(query)
+    loc.name.toLowerCase().includes(query) ||
+    loc.number === target
   )
+})
+
+// Bandeau quand la recherche porte exactement sur un lieu retiré
+const searchReplacement = computed(() => {
+  const asked = parseInt(searchQuery.value.trim())
+  if (!Number.isInteger(asked) || String(asked) !== searchQuery.value.trim()) return null
+  const target = effectiveLocation(asked)
+  return target !== asked ? { from: asked, to: target } : null
 })
 
 // Charger la campagne et ses lieux
@@ -367,7 +425,7 @@ function getExploredCount(entries: Entry[]) {
 
 function openCharacterModal() {
   characterForm.value = {
-    characterType: availableCharacterTypes.value[0] || '',
+    characterType: availableCharacterTypes.value[0]?.name || '',
     playerName: ''
   }
   characterFormError.value = ''
@@ -419,7 +477,13 @@ async function updateCharacterStat(character: Character, stat: string, delta: nu
 
 async function updateCharacterLocation(character: Character, event: Event) {
   const input = event.target as HTMLInputElement
-  const value = input.value ? parseInt(input.value) : null
+  const asked = input.value ? parseInt(input.value) : null
+  // Un lieu retiré mène à son remplaçant (le serveur fait la même chose)
+  const value = asked !== null ? effectiveLocation(asked) : null
+  locationNotice.value = asked !== null && value !== asked
+    ? `${character.characterType} : le lieu ${asked} est retiré, il va au lieu ${value}.`
+    : ''
+  if (asked !== null && value !== asked) input.value = String(value)
 
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}`, {
@@ -434,6 +498,10 @@ async function updateCharacterLocation(character: Character, event: Event) {
 
 async function deleteCharacter() {
   if (!deleteCharacterConfirm.value) return
+  if (!canDeleteCharacter.value) {
+    deleteCharacterConfirm.value = null
+    return
+  }
 
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/characters/${deleteCharacterConfirm.value.id}`, {
@@ -447,12 +515,42 @@ async function deleteCharacter() {
 }
 
 function getCharacterColor(type: string) {
-  switch (type) {
-    case 'Iunis': return 'from-blue-600 to-blue-800'
-    case 'Gerdwyn': return 'from-emerald-600 to-emerald-800'
-    case 'Elgan': return 'from-purple-600 to-purple-800'
-    case 'Osbert': return 'from-orange-600 to-orange-800'
-    default: return 'from-stone-600 to-stone-800'
+  return findCharacter(game.value, type)?.color ?? 'from-stone-600 to-stone-800'
+}
+
+// === Lieux retirés ===
+
+function openReplacementModal() {
+  replacementForm.value = { fromNumber: null, toNumber: null }
+  replacementError.value = ''
+  showReplacementModal.value = true
+}
+
+async function saveReplacement() {
+  replacementError.value = ''
+  const { fromNumber, toNumber } = replacementForm.value
+  if (!fromNumber || !toNumber) {
+    replacementError.value = 'Indiquez le lieu retiré et son remplaçant'
+    return
+  }
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/replacements`, {
+      method: 'POST',
+      body: { fromNumber, toNumber }
+    })
+    replacementForm.value = { fromNumber: null, toNumber: null }
+    await loadCampaign()
+  } catch (e: any) {
+    replacementError.value = e.data?.statusMessage || "Erreur lors de l'enregistrement"
+  }
+}
+
+async function deleteReplacement(replacement: Replacement) {
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/replacements/${replacement.id}`, { method: 'DELETE' })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur suppression lieu retiré:', e)
   }
 }
 
@@ -479,6 +577,20 @@ function isBoxChecked(status: StatusItem, boxNumber: number): boolean {
   if (!status.checkedBoxes) return false
   const checked = status.checkedBoxes.split(',').map(Number)
   return checked.includes(boxNumber)
+}
+
+function checkedCount(status: StatusItem): number {
+  return status.checkedBoxes ? status.checkedBoxes.split(',').filter(n => Number(n) > 0).length : 0
+}
+
+// La consigne d'un statut devient active quand ses cases précises sont toutes cochées,
+// ou quand assez de cases quelconques le sont
+function isNoteActive(status: StatusItem): boolean {
+  if (!status.note) return false
+  if (status.noteBoxes) {
+    return status.noteBoxes.split(',').map(Number).every(n => isBoxChecked(status, n))
+  }
+  return status.noteAt !== null && checkedCount(status) >= status.noteAt
 }
 
 async function toggleStatusBox(status: StatusItem, boxNumber: number) {
@@ -544,13 +656,7 @@ async function createSave() {
         characters: campaign.value.characters.map((char: Character) => ({
           characterType: char.characterType,
           playerName: char.playerName,
-          food: char.food,
-          wealth: char.wealth,
-          experience: char.experience,
-          magic: char.magic,
-          energy: char.energy,
-          health: char.health,
-          terror: char.terror,
+          ...pickStats(char as unknown as Record<string, unknown>),
           locationNumber: char.locationNumber
         }))
       }
@@ -611,7 +717,9 @@ const wsEvents = [
   'entry.created', 'entry.updated', 'entry.deleted',
   'character.created', 'character.updated', 'character.deleted',
   'status.updated',
-  'save.created', 'save.deleted', 'save.restored'
+  'save.created', 'save.deleted', 'save.restored',
+  'replacement.updated', 'replacement.deleted',
+  'chapter.updated'
 ]
 
 onMounted(async () => {
@@ -642,7 +750,13 @@ onUnmounted(() => {
               Campagnes
             </NuxtLink>
             <h1 class="text-3xl font-bold text-amber-400">{{ campaign?.name || 'Chargement...' }}</h1>
-            <p class="text-stone-400 mt-1">Gestion des Lieux</p>
+            <p class="text-stone-400 mt-1">
+              {{ game.title }}
+              <template v-if="game.chapters.length">
+                · Chapitre en cours :
+                <span class="font-semibold text-amber-400">{{ campaign?.currentChapter ?? 'aucun' }}</span>
+              </template>
+            </p>
           </div>
           <div class="flex gap-3">
             <button
@@ -663,6 +777,19 @@ onUnmounted(() => {
               </svg>
               Statuts
             </button>
+            <button
+                v-if="game.hasReplacements"
+                @click="openReplacementModal"
+                class="px-4 py-3 bg-red-800 hover:bg-red-700 rounded-lg font-semibold transition-colors flex items-center gap-2"
+            >
+              Lieux retirés
+              <span v-if="replacements.length" class="px-2 py-0.5 bg-black/30 rounded text-sm">{{ replacements.length }}</span>
+            </button>
+            <button
+                v-if="campaign && game.chapters.length"
+                @click="showEndChapter = true"
+                class="px-4 py-3 bg-amber-700 hover:bg-amber-600 rounded-lg font-semibold transition-colors"
+            >{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
             <NuxtLink
                 :to="`/campaigns/${campaignId}/chapters`"
                 class="px-4 py-3 bg-yellow-700 hover:bg-yellow-600 rounded-lg font-semibold transition-colors flex items-center gap-2"
@@ -706,11 +833,11 @@ onUnmounted(() => {
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              Personnages ({{ campaign.characters.length }}/4)
+              Personnages ({{ campaign.characters.length }}/{{ MAX_CHARACTERS }})
             </h2>
             <div class="flex items-center gap-3">
               <button
-                  v-if="campaign.characters.length < 4"
+                  v-if="campaign.characters.length < MAX_CHARACTERS"
                   @click.stop="openCharacterModal"
                   class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors flex items-center gap-2 text-sm"
               >
@@ -736,10 +863,18 @@ onUnmounted(() => {
               v-show="charactersExpanded"
               class="p-4 pt-0"
           >
+            <p v-if="campaign.characters.length < MIN_CHARACTERS" class="mb-3 p-3 bg-amber-900/30 border border-amber-700 rounded-lg text-amber-200 text-sm">
+              Une équipe compte au moins {{ MIN_CHARACTERS }} personnages, même menés par un seul joueur : ajoutez-en un.
+            </p>
+            <p v-if="locationNotice" class="mb-3 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-200 text-sm flex items-start justify-between gap-3">
+              <span>{{ locationNotice }}</span>
+              <button class="text-red-300 hover:text-white" title="Fermer" @click="locationNotice = ''">✕</button>
+            </p>
+
             <!-- No characters -->
             <div v-if="campaign.characters.length === 0" class="text-center py-8">
               <p class="text-stone-400">Aucun personnage dans cette campagne</p>
-              <p class="text-stone-500 text-sm mt-1">Ajoutez jusqu'a 4 personnages</p>
+              <p class="text-stone-500 text-sm mt-1">Ajoutez de {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages</p>
             </div>
 
             <!-- Characters grid -->
@@ -752,6 +887,7 @@ onUnmounted(() => {
             >
               <!-- Delete button -->
               <button
+                  v-if="canDeleteCharacter"
                   @click="deleteCharacterConfirm = char"
                   class="absolute top-2 right-2 p-1 text-white/50 hover:text-red-400 hover:bg-black/20 rounded transition-colors"
                   title="Supprimer"
@@ -795,38 +931,35 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Resources -->
+              <!-- Caractéristiques (Tainted Grail) -->
+              <div v-if="game.hasTraits" class="grid grid-cols-3 gap-1 text-xs mb-1">
+                <div
+                    v-for="t in TRAITS"
+                    :key="t.key"
+                    class="flex items-center justify-between bg-black/30 rounded px-2 py-1"
+                    :title="t.label"
+                >
+                  <span class="text-white/70">{{ t.short }}</span>
+                  <div class="flex items-center gap-1">
+                    <button @click="updateCharacterStat(char, t.key, -1)" class="text-white/50 hover:text-white">-</button>
+                    <span class="w-4 text-center text-white font-semibold">{{ char[t.key] }}</span>
+                    <button @click="updateCharacterStat(char, t.key, 1)" class="text-white/50 hover:text-white">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Resources (selon le jeu) -->
               <div class="grid grid-cols-2 gap-1 text-xs">
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-white/70">Nourr.</span>
+                <div
+                    v-for="res in game.resources"
+                    :key="res.key"
+                    class="flex items-center justify-between bg-black/20 rounded px-2 py-1"
+                >
+                  <span class="text-white/70">{{ res.label }}</span>
                   <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'food', -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white">{{ char.food }}</span>
-                    <button @click="updateCharacterStat(char, 'food', 1)" class="text-white/50 hover:text-white">+</button>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-white/70">Richesse</span>
-                  <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'wealth', -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white">{{ char.wealth }}</span>
-                    <button @click="updateCharacterStat(char, 'wealth', 1)" class="text-white/50 hover:text-white">+</button>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-white/70">Exp.</span>
-                  <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'experience', -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white">{{ char.experience }}</span>
-                    <button @click="updateCharacterStat(char, 'experience', 1)" class="text-white/50 hover:text-white">+</button>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-white/70">Magie</span>
-                  <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'magic', -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white">{{ char.magic }}</span>
-                    <button @click="updateCharacterStat(char, 'magic', 1)" class="text-white/50 hover:text-white">+</button>
+                    <button @click="updateCharacterStat(char, res.key, -1)" class="text-white/50 hover:text-white">-</button>
+                    <span class="w-4 text-center text-white">{{ char[res.key] }}</span>
+                    <button @click="updateCharacterStat(char, res.key, 1)" class="text-white/50 hover:text-white">+</button>
                   </div>
                 </div>
               </div>
@@ -877,6 +1010,13 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <!-- Recherche d'un lieu retiré -->
+        <div v-if="searchReplacement" class="mb-4 max-w-md p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-200 text-sm">
+          Le lieu {{ searchReplacement.from }} est retiré : prenez le lieu
+          <span class="font-bold text-amber-400">{{ searchReplacement.to }}</span>
+          <template v-if="locationName(searchReplacement.to)"> ({{ locationName(searchReplacement.to) }})</template>.
+        </div>
+
         <!-- Empty state -->
         <div v-if="campaign.locations.length === 0" class="text-center py-16">
           <svg class="w-16 h-16 mx-auto text-stone-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -899,8 +1039,8 @@ onUnmounted(() => {
               <tr>
                 <th class="text-left py-2 px-3 font-medium w-16">#</th>
                 <th class="text-left py-2 px-3 font-medium">Nom du lieu</th>
-                <th class="text-center py-2 px-3 font-medium w-24">Rêve/Vision</th>
-                <th class="text-center py-2 px-3 font-medium w-24">Menhir/pierre</th>
+                <th class="text-center py-2 px-3 font-medium w-24">{{ labels.dream }}</th>
+                <th class="text-center py-2 px-3 font-medium w-24">{{ labels.menhir }}</th>
                 <th class="text-right py-2 px-3 font-medium w-24"></th>
               </tr>
             </thead>
@@ -911,14 +1051,19 @@ onUnmounted(() => {
                 class="border-t border-stone-700/50 hover:bg-stone-700/30 cursor-pointer group"
                 @click="openViewModal(location)"
               >
-                <td class="py-2 px-3 font-bold text-amber-400">{{ location.number }}</td>
-                <td class="py-2 px-3 text-white">{{ location.name }}</td>
+                <td class="py-2 px-3 font-bold" :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-amber-400'">{{ location.number }}</td>
+                <td class="py-2 px-3">
+                  <span :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-white'">{{ location.name }}</span>
+                  <span v-if="removedNumbers.has(location.number)" class="ml-2 px-2 py-0.5 bg-red-900/50 text-red-300 rounded text-xs">
+                    retiré → {{ effectiveLocation(location.number) }}
+                  </span>
+                </td>
                 <td class="py-2 px-3 text-center">
-                  <span v-if="location.dream" class="text-blue-400" title="Texte de Rêve/Vision renseigné">✓</span>
+                  <span v-if="location.dream" class="text-blue-400" :title="`Texte de ${labels.dream} renseigné`">✓</span>
                   <span v-else class="text-stone-600">—</span>
                 </td>
                 <td class="py-2 px-3 text-center">
-                  <span v-if="location.hasMenhir" class="text-emerald-400" title="Menhir/pierre">✓</span>
+                  <span v-if="location.hasMenhir" class="text-emerald-400" :title="labels.menhir">✓</span>
                   <span v-else class="text-stone-600">—</span>
                 </td>
                 <td class="py-2 px-3 text-right">
@@ -1010,19 +1155,19 @@ onUnmounted(() => {
             </div>
 
             <!-- Dream / Nightmare -->
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid gap-4" :class="showNightmare ? 'grid-cols-2' : 'grid-cols-1'">
               <div>
-                <label class="block text-sm font-medium text-blue-400 mb-2">Rêve/Vision</label>
+                <label class="block text-sm font-medium text-blue-400 mb-2">{{ labels.dream }}</label>
                 <textarea
                     v-model="form.dream"
                     rows="2"
                     :disabled="isReadOnly"
                     class="w-full px-4 py-3 bg-blue-900/20 border border-blue-800 rounded-lg focus:border-blue-500 focus:outline-none resize-none disabled:opacity-70 disabled:cursor-default"
-                    placeholder="Information du Rêve/Vision..."
+                    :placeholder="`Information : ${labels.dream}...`"
                 ></textarea>
               </div>
-              <div>
-                <label class="block text-sm font-medium text-purple-400 mb-2">Cauchemar</label>
+              <div v-if="showNightmare">
+                <label class="block text-sm font-medium text-purple-400 mb-2">{{ labels.nightmare || 'Cauchemar' }}</label>
                 <textarea
                     v-model="form.nightmare"
                     rows="2"
@@ -1042,7 +1187,7 @@ onUnmounted(() => {
                     :disabled="isReadOnly"
                     class="w-5 h-5 rounded text-emerald-600 bg-stone-700 border-stone-600 disabled:cursor-default"
                 />
-                <span>Présence d'un Menhir/pierre</span>
+                <span>Présence : {{ labels.menhir }}</span>
               </label>
               <div v-if="form.hasMenhir">
                 <input
@@ -1050,7 +1195,7 @@ onUnmounted(() => {
                     type="text"
                     :disabled="isReadOnly"
                     class="w-full px-4 py-3 bg-emerald-900/20 border border-emerald-800 rounded-lg focus:border-emerald-500 focus:outline-none disabled:opacity-70 disabled:cursor-default"
-                    placeholder="Note sur le Menhir/pierre..."
+                    :placeholder="`Note : ${labels.menhir}...`"
                 />
               </div>
             </div>
@@ -1215,18 +1360,18 @@ onUnmounted(() => {
               <label class="block text-sm font-medium text-stone-400 mb-3">Personnage *</label>
               <div class="grid grid-cols-2 gap-3">
                 <button
-                    v-for="charType in availableCharacterTypes"
-                    :key="charType"
+                    v-for="charDef in availableCharacterTypes"
+                    :key="charDef.name"
                     type="button"
-                    @click="characterForm.characterType = charType"
+                    @click="characterForm.characterType = charDef.name"
                     class="p-4 rounded-xl border-2 transition-all text-left"
-                    :class="characterForm.characterType === charType
+                    :class="characterForm.characterType === charDef.name
                       ? 'border-amber-500 bg-amber-500/20'
                       : 'border-stone-600 hover:border-stone-500 bg-stone-700/50'"
                 >
-                  <div class="font-bold text-white">{{ charType }}</div>
+                  <div class="font-bold text-white">{{ charDef.name }}</div>
                   <div class="text-xs text-stone-400 mt-1">
-                    E:{{ CHARACTER_DEFAULTS[charType].energy }} S:{{ CHARACTER_DEFAULTS[charType].health }} T:0
+                    {{ describeCharacter(charDef) }}
                   </div>
                 </button>
               </div>
@@ -1407,6 +1552,13 @@ onUnmounted(() => {
                 >
                   <td class="py-4 px-4">
                     <span class="font-medium text-white">{{ status.name }}</span>
+                    <p
+                        v-if="status.note"
+                        class="mt-1 text-xs rounded px-2 py-1"
+                        :class="isNoteActive(status) ? 'bg-amber-500/20 text-amber-200 font-semibold' : 'text-stone-400'"
+                    >
+                      <span v-if="isNoteActive(status)">⚠ </span>{{ status.note }}
+                    </p>
                   </td>
                   <td class="py-4 px-4">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -1436,6 +1588,97 @@ onUnmounted(() => {
             <div v-if="!statusLoading && statuses.length > 0" class="mt-4 text-sm text-stone-500 text-center">
               {{ filteredStatuses.length }} / {{ statuses.length }} statut(s)
             </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <EndChapterModal
+        v-if="showEndChapter && campaign"
+        :campaign="campaign"
+        @close="showEndChapter = false"
+        @done="showEndChapter = false; loadCampaign()"
+    />
+
+    <!-- Lieux retirés -->
+    <Teleport to="body">
+      <div
+          v-if="showReplacementModal"
+          class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+          @click.self="showReplacementModal = false"
+      >
+        <div class="bg-stone-800 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+          <div class="p-6 border-b border-stone-700 flex items-center justify-between">
+            <h2 class="text-xl font-bold text-red-400">Lieux retirés</h2>
+            <button
+                class="w-11 h-11 flex items-center justify-center text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg"
+                title="Fermer"
+                @click="showReplacementModal = false"
+            >✕</button>
+          </div>
+
+          <div class="p-6 space-y-5">
+            <p class="text-sm text-stone-400">
+              Quand un lieu est retiré, chaque fois qu'il est demandé on prend son remplaçant à la place.
+            </p>
+
+            <form class="space-y-3" @submit.prevent="saveReplacement">
+              <div v-if="replacementError" class="p-3 bg-red-900/50 border border-red-700 rounded-lg text-red-300 text-sm">
+                {{ replacementError }}
+              </div>
+              <div class="flex items-end gap-2">
+                <div class="flex-1">
+                  <label class="block text-xs text-stone-400 mb-1">Lieu retiré</label>
+                  <input
+                      v-model.number="replacementForm.fromNumber"
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      class="w-full min-h-[44px] px-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+                <span class="pb-3 text-stone-400">→</span>
+                <div class="flex-1">
+                  <label class="block text-xs text-stone-400 mb-1">Remplacé par</label>
+                  <input
+                      v-model.number="replacementForm.toNumber"
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      class="w-full min-h-[44px] px-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <button
+                  type="submit"
+                  class="w-full min-h-[44px] px-4 py-2 bg-red-700 hover:bg-red-600 rounded-lg font-semibold transition-colors"
+              >Retirer ce lieu</button>
+              <p class="text-xs text-stone-500">Retirer un lieu déjà retiré change son remplaçant.</p>
+            </form>
+
+            <div v-if="replacements.length === 0" class="text-center py-4 text-stone-500 text-sm">
+              Aucun lieu retiré
+            </div>
+            <ul v-else class="divide-y divide-stone-700">
+              <li v-for="r in replacements" :key="r.id" class="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <span class="line-through text-stone-400">{{ r.fromNumber }}</span>
+                  <span class="text-stone-500"> → </span>
+                  <span class="font-bold text-amber-400">{{ r.toNumber }}</span>
+                  <span v-if="effectiveLocation(r.fromNumber) !== r.toNumber" class="text-stone-400">
+                    → {{ effectiveLocation(r.fromNumber) }}
+                  </span>
+                  <span v-if="locationName(effectiveLocation(r.fromNumber))" class="text-stone-400 text-sm">
+                    ({{ locationName(effectiveLocation(r.fromNumber)) }})
+                  </span>
+                </span>
+                <button
+                    class="w-11 h-11 shrink-0 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+                    title="Remettre ce lieu en jeu"
+                    @click="deleteReplacement(r)"
+                >✕</button>
+              </li>
+            </ul>
           </div>
         </div>
       </div>
@@ -1521,7 +1764,10 @@ onUnmounted(() => {
               >
                 <div class="flex items-start justify-between mb-3">
                   <div>
-                    <h3 class="font-bold text-white">{{ save.name }}</h3>
+                    <h3 class="font-bold text-white">
+                      {{ save.name }}
+                      <span v-if="save.chapter" class="ml-2 px-2 py-0.5 bg-amber-900/50 text-amber-300 rounded text-xs font-semibold">Chapitre {{ save.chapter }}</span>
+                    </h3>
                     <p class="text-sm text-stone-400">{{ formatDate(save.createdAt) }}</p>
                   </div>
                   <div class="flex gap-2">

@@ -10,10 +10,18 @@ datasource db {
 model Campaign {
   id              Int              @id @default(autoincrement())
   name            String
-  // Progression des chapitres : 10 entiers (0-6) separes par virgule.
-  // Chaque entier = nombre de parts allumees sur un fromage decoupe en 6.
+  // Jeu joue : "kings-of-ruin" ou une des quatre parties de Tainted Grail
+  // (voir utils/games.ts). Fixe a la creation.
+  game            String           @default("kings-of-ruin")
+  // Progression des chapitres : un entier par chapitre, separes par virgule.
+  // Chaque entier = nombre de parts allumees sur le fromage du chapitre ;
+  // le nombre de chapitres et de parts depend du jeu.
   chapterSlices   String           @default("0,0,0,0,0,0,0,0,0,0")
+  // Chapitre en cours (libelle : "1", "3A"...) et chapitres termines, dans l'ordre
+  currentChapter  String?
+  chapterHistory  String           @default("")
   locations       Location[]
+  replacements    LocationReplacement[]
   characters      Character[]
   campaignStatuses CampaignStatus[]
   saves           Save[]
@@ -25,6 +33,7 @@ model Campaign {
 model Save {
   id              Int              @id @default(autoincrement())
   name            String           // Nom de la sauvegarde (ex: "Tour 5", "Avant boss")
+  chapter         String?          // Chapitre en cours au moment de la sauvegarde
   campaignId      Int
   campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   characters      SaveCharacter[]
@@ -34,7 +43,7 @@ model Save {
 // Etat d'un personnage dans une sauvegarde
 model SaveCharacter {
   id            Int       @id @default(autoincrement())
-  characterType String    // "Iunis", "Gerdwyn", "Elgan", "Osbert"
+  characterType String    // Nom du personnage (voir utils/games.ts)
   playerName    String
 
   // Ressources
@@ -42,6 +51,16 @@ model SaveCharacter {
   wealth        Int
   experience    Int
   magic         Int
+  prosperity    Int       @default(0)  // Tainted Grail uniquement
+  reputation    Int       @default(0)  // Tainted Grail uniquement
+
+  // Caracteristiques (Tainted Grail uniquement)
+  aggression    Int       @default(0)
+  courage       Int       @default(0)
+  pragmatism    Int       @default(0)
+  empathy       Int       @default(0)
+  caution       Int       @default(0)
+  spirituality  Int       @default(0)
 
   // Stats
   energy        Int
@@ -55,12 +74,30 @@ model SaveCharacter {
   save          Save      @relation(fields: [saveId], references: [id], onDelete: Cascade)
 }
 
-// Statuts globaux (seedes)
+// Statuts propres a chaque jeu (seedes)
 model Status {
   id              Int              @id @default(autoincrement())
-  name            String           @unique
+  game            String           @default("kings-of-ruin")
+  name            String
   checkboxCount   Int              // Nombre de checkbox (1 a N)
+  note            String?          // Consigne imprimee a cote du statut
+  noteAt          Int?             // La consigne s'applique des que ce nombre de cases (quelconques) est coche
+  noteBoxes       String?          // ... ou des que ces cases precises sont toutes cochees : "1,2,3"
   campaignStatuses CampaignStatus[]
+
+  @@unique([game, name])
+}
+
+// Lieu retire : chaque fois que le lieu fromNumber est demande, on prend toNumber.
+model LocationReplacement {
+  id          Int       @id @default(autoincrement())
+  fromNumber  Int
+  toNumber    Int
+  campaignId  Int
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([campaignId, fromNumber])
 }
 
 // Statuts par campagne (quelles checkbox sont cochees)
@@ -77,7 +114,7 @@ model CampaignStatus {
 
 model Character {
   id            Int       @id @default(autoincrement())
-  characterType String    // "Iunis", "Gerdwyn", "Elgan", "Osbert"
+  characterType String    // Nom du personnage (voir utils/games.ts)
   playerName    String    // Prenom du joueur
 
   // Ressources
@@ -85,6 +122,16 @@ model Character {
   wealth        Int       @default(0)  // Richesse
   experience    Int       @default(0)  // Experience
   magic         Int       @default(0)  // Magie
+  prosperity    Int       @default(0)  // Prosperite (Tainted Grail uniquement)
+  reputation    Int       @default(0)  // Reputation (Tainted Grail uniquement)
+
+  // Caracteristiques (Tainted Grail uniquement)
+  aggression    Int       @default(0)
+  courage       Int       @default(0)
+  pragmatism    Int       @default(0)
+  empathy       Int       @default(0)
+  caution       Int       @default(0)
+  spirituality  Int       @default(0)
 
   // Stats
   energy        Int       // Energie (valeur initiale selon personnage)

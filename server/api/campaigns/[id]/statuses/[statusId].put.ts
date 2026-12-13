@@ -18,7 +18,8 @@ export default defineEventHandler(async (event) => {
     where: { id: statusId }
   })
 
-  if (!status) {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
+  if (!status || !campaign || status.game !== campaign.game) {
     throw createError({
       statusCode: 404,
       statusMessage: 'Statut non trouve'

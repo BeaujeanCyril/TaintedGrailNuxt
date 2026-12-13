@@ -1,0 +1,336 @@
+// Définition des jeux pris en charge. Partagé entre le serveur et les pages :
+// tout ce qui différencie Kings of Ruin des quatre parties de Tainted Grail
+// passe par ici, jamais par un nom écrit en dur ailleurs.
+
+export type GameId =
+  | 'kings-of-ruin'
+  | 'tg-chute-avalon'
+  | 'tg-age-legendes'
+  | 'tg-dernier-chevalier'
+  | 'tg-mort-rouge'
+
+export type ResourceKey = 'food' | 'wealth' | 'reputation' | 'magic' | 'experience' | 'prosperity'
+
+export type TraitKey = 'aggression' | 'courage' | 'pragmatism' | 'empathy' | 'caution' | 'spirituality'
+
+// Caractéristiques des personnages de Tainted Grail, dans l'ordre de la fiche
+export const TRAITS: { key: TraitKey; label: string; short: string }[] = [
+  { key: 'aggression', label: 'Agression', short: 'Agr.' },
+  { key: 'courage', label: 'Courage', short: 'Cour.' },
+  { key: 'pragmatism', label: 'Pragmatisme', short: 'Prag.' },
+  { key: 'empathy', label: 'Empathie', short: 'Emp.' },
+  { key: 'caution', label: 'Prudence', short: 'Prud.' },
+  { key: 'spirituality', label: 'Spiritualité', short: 'Spir.' }
+]
+
+// Tous les compteurs d'un personnage, tels qu'ils sont en base
+export const CHARACTER_STATS = [
+  'food', 'wealth', 'reputation', 'magic', 'experience', 'prosperity',
+  'energy', 'health', 'terror',
+  'aggression', 'courage', 'pragmatism', 'empathy', 'caution', 'spirituality'
+] as const
+export type CharacterStat = typeof CHARACTER_STATS[number]
+
+// Ne garde que les compteurs entiers d'un objet (corps de requête, personnage…)
+export function pickStats(source: Record<string, unknown>): Partial<Record<CharacterStat, number>> {
+  const out: Partial<Record<CharacterStat, number>> = {}
+  for (const key of CHARACTER_STATS) {
+    const v = source?.[key]
+    if (typeof v === 'number' && Number.isInteger(v)) out[key] = v
+  }
+  return out
+}
+
+export interface CharacterDef {
+  name: string
+  // null = valeur de départ pas encore renseignée (le personnage démarre à 0)
+  energy: number | null
+  health: number | null
+  traits?: Partial<Record<TraitKey, number>>
+  start?: Partial<Record<ResourceKey, number>> // ressources de départ
+  // Support physique (Tainted Grail) : il fixe l'énergie, la santé et la couleur.
+  // Deux personnages du même support ne peuvent pas être dans la même équipe.
+  support?: string
+  color: string // classes Tailwind du dégradé de la carte
+}
+
+export interface SupportDef {
+  id: string
+  label: string
+  energy: number
+  health: number
+  terror: number
+  color: string
+}
+
+export interface ChapterDef {
+  label: string // "1", "3A", "3B"…
+  parts: number // nombre de parts du fromage
+}
+
+export interface GameDef {
+  id: GameId
+  title: string
+  short: string
+  // Libellés des champs d'un lieu. null = champ absent dans ce jeu.
+  labels: {
+    dream: string
+    nightmare: string | null
+    menhir: string
+  }
+  resources: { key: ResourceKey; label: string }[]
+  hasTraits: boolean
+  characters: CharacterDef[]
+  // Chapitres dans l'ordre. Vide = pas encore renseigné.
+  chapters: ChapterDef[]
+  // Lieux retirés : « au lieu du lieu X, prendre le lieu Y ».
+  hasReplacements: boolean
+}
+
+export const MIN_CHARACTERS = 2
+export const MAX_CHARACTERS = 4
+
+const PALETTE = [
+  'from-blue-600 to-blue-800',
+  'from-emerald-600 to-emerald-800',
+  'from-purple-600 to-purple-800',
+  'from-orange-600 to-orange-800',
+  'from-rose-600 to-rose-800',
+  'from-cyan-600 to-cyan-800',
+  'from-lime-600 to-lime-800',
+  'from-fuchsia-600 to-fuchsia-800',
+  'from-amber-600 to-amber-800',
+  'from-teal-600 to-teal-800',
+  'from-indigo-600 to-indigo-800',
+  'from-red-600 to-red-800',
+  'from-sky-600 to-sky-800',
+  'from-violet-600 to-violet-800',
+  'from-green-600 to-green-800'
+]
+
+function withColors(list: Omit<CharacterDef, 'color'>[]): CharacterDef[] {
+  return list.map((c, i) => ({ ...c, color: PALETTE[i % PALETTE.length] }))
+}
+
+// Supports de Tainted Grail : un par couleur, valeurs de base communes à ses personnages.
+export const TG_SUPPORTS: SupportDef[] = [
+  { id: 'support-1', label: 'Support vert', energy: 7, health: 7, terror: 0, color: 'from-green-600 to-green-800' },
+  { id: 'support-2', label: 'Support mauve', energy: 6, health: 9, terror: 0, color: 'from-purple-600 to-purple-800' },
+  { id: 'support-3', label: 'Support brun', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
+  { id: 'support-4', label: 'Support gris', energy: 6, health: 8, terror: 0, color: 'from-slate-500 to-slate-700' }
+]
+
+// Personnage joué sur un support : il en prend l'énergie, la santé et la couleur
+function onSupport(supportId: string, c: Omit<CharacterDef, 'color' | 'energy' | 'health' | 'support'>): CharacterDef {
+  const s = TG_SUPPORTS.find(x => x.id === supportId)!
+  return { ...c, support: s.id, energy: s.energy, health: s.health, color: s.color }
+}
+
+export function findSupport(id: string | undefined): SupportDef | undefined {
+  return TG_SUPPORTS.find(s => s.id === id)
+}
+
+// Caractéristiques dans l'ordre Agression, Courage, Pragmatisme, Empathie, Prudence, Spiritualité
+function traits(...values: number[]): Partial<Record<TraitKey, number>> {
+  return Object.fromEntries(TRAITS.map((t, i) => [t.key, values[i] ?? 0]))
+}
+
+// Chapitres numérotés simplement : chapters(6, 6, 6) -> 1, 2, 3
+function numbered(...parts: number[]): ChapterDef[] {
+  return parts.map((p, i) => ({ label: String(i + 1), parts: p }))
+}
+
+// Personnages de Tainted Grail : liste commune aux quatre parties, tous jouables partout.
+// La mort rouge n'a pas de personnages à elle : on y reprend ceux d'une autre campagne.
+const TG_CHARACTERS: CharacterDef[] = [
+  // La chute d'Avalon
+  onSupport('support-2', { name: 'Beor', traits: traits(2, 1, 1, 0, 1, 0), start: { food: 3, wealth: 1 } }),
+  onSupport('support-1', { name: 'Ailei', traits: traits(0, 1, 1, 2, 1, 0), start: { food: 3, reputation: 1 } }),
+  onSupport('support-3', { name: 'Larve', traits: traits(1, 1, 0, 0, 1, 2), start: { food: 2, magic: 2 } }),
+  onSupport('support-4', { name: 'Arev', traits: traits(1, 1, 1, 1, 1, 0), start: { food: 2, wealth: 1, magic: 1 } }),
+  // L'âge des légendes
+  onSupport('support-2', { name: 'Caolin', traits: traits(1, 0, 1, 2, 1, 0), start: { food: 4 } }),
+  onSupport('support-3', { name: 'Duana', traits: traits(1, 1, 1, 1, 0, 1), start: { food: 2, magic: 2 } }),
+  onSupport('support-1', { name: 'Naazir', traits: traits(1, 1, 1, 1, 1, 0), start: { food: 2, wealth: 2 } }),
+  onSupport('support-4', { name: 'Thébalt', traits: traits(1, 2, 0, 1, 0, 1), start: { food: 2, wealth: 1, magic: 1 } }),
+  // Le dernier chevalier
+  onSupport('support-2', { name: 'Dagan', traits: traits(2, 0, 1, 0, 1, 1), start: { food: 2, wealth: 1, reputation: 1 } }),
+  onSupport('support-3', { name: 'Mabd', traits: traits(1, 2, 0, 1, 0, 1), start: { food: 1, reputation: 3, magic: 1 } }),
+  onSupport('support-1', { name: 'Fyul', traits: traits(0, 1, 1, 1, 2, 0), start: { food: 2, magic: 2 } }),
+  onSupport('support-4', { name: 'Sloan', traits: traits(0, 2, 0, 0, 2, 1), start: { food: 1, wealth: 3, magic: 1 } }),
+  // Jouable dans toutes les parties. Couleur à part (rouge), hors des quatre supports.
+  // TODO: son énergie et sa santé de départ.
+  { name: 'Niamh', energy: null, health: null, traits: traits(1, 1, 1, 1, 1, 1), start: { food: 1, wealth: 1 }, color: 'from-red-600 to-red-800' }
+]
+
+const TG_CHAPTERS: Record<string, ChapterDef[]> = {
+  'tg-chute-avalon': [
+    { label: '1', parts: 6 },
+    { label: '2', parts: 3 },
+    { label: '3A', parts: 5 },
+    { label: '3B', parts: 2 },
+    { label: '4A', parts: 3 },
+    { label: '4B', parts: 4 },
+    ...[3, 2, 2, 2, 2, 3, 2, 1, 2, 1, 1].map((parts, i) => ({ label: String(i + 5), parts }))
+  ],
+  'tg-age-legendes': numbered(6, 3, 4, 2, 1, 3, 1, 4, 1, 3, 1, 3, 2, 3, 1),
+  'tg-dernier-chevalier': numbered(5, 5, 3, 4, 3, 4, 1, 2, 1, 3, 1, 3, 6, 3, 3),
+  'tg-mort-rouge': numbered(1, 3, 4, 2, 2, 3, 2)
+}
+
+function tainted(id: GameId, subtitle: string): GameDef {
+  return {
+    id,
+    title: `Tainted Grail : ${subtitle}`,
+    short: subtitle,
+    labels: { dream: 'Rêve', nightmare: 'Cauchemar', menhir: 'Menhir' },
+    resources: [
+      { key: 'food', label: 'Nourr.' },
+      { key: 'wealth', label: 'Richesse' },
+      { key: 'reputation', label: 'Réput.' },
+      { key: 'magic', label: 'Magie' },
+      { key: 'experience', label: 'Exp.' },
+      { key: 'prosperity', label: 'Prospérité' }
+    ],
+    hasTraits: true,
+    characters: TG_CHARACTERS,
+    chapters: TG_CHAPTERS[id] ?? [],
+    hasReplacements: true
+  }
+}
+
+export const GAMES: GameDef[] = [
+  {
+    id: 'kings-of-ruin',
+    title: 'Tainted Grail : Kings of Ruin',
+    short: 'Kings of Ruin',
+    labels: { dream: 'Vision', nightmare: null, menhir: 'Pierre' },
+    resources: [
+      { key: 'food', label: 'Nourr.' },
+      { key: 'wealth', label: 'Richesse' },
+      { key: 'experience', label: 'Exp.' },
+      { key: 'magic', label: 'Magie' }
+    ],
+    hasTraits: false,
+    characters: withColors([
+      { name: 'Iunis', energy: 6, health: 9 },
+      { name: 'Gerdwyn', energy: 6, health: 8 },
+      { name: 'Elgan', energy: 6, health: 7 },
+      { name: 'Osbert', energy: 7, health: 5 }
+    ]),
+    chapters: numbered(6, 6, 6, 6, 6, 6, 6, 6, 6, 6),
+    hasReplacements: false
+  },
+  tainted('tg-chute-avalon', "La chute d'Avalon"),
+  tainted('tg-age-legendes', "L'âge des légendes"),
+  tainted('tg-dernier-chevalier', 'Le dernier chevalier'),
+  tainted('tg-mort-rouge', 'La mort rouge')
+]
+
+export const DEFAULT_GAME: GameId = 'kings-of-ruin'
+
+export function getGame(id: string | null | undefined): GameDef {
+  return GAMES.find(g => g.id === id) ?? GAMES.find(g => g.id === DEFAULT_GAME)!
+}
+
+export function isGameId(id: unknown): id is GameId {
+  return typeof id === 'string' && GAMES.some(g => g.id === id)
+}
+
+export function findCharacter(game: GameDef, name: string): CharacterDef | undefined {
+  return game.characters.find(c => c.name === name)
+}
+
+// Résumé court d'un personnage pour les listes de choix : "É 6 · S 9" ou "Agr. 2 · Cour. 1…"
+export function describeCharacter(c: CharacterDef): string {
+  const parts: string[] = []
+  const support = findSupport(c.support)
+  if (support) parts.push(support.label)
+  if (c.energy !== null) parts.push(`É ${c.energy}`)
+  if (c.health !== null) parts.push(`S ${c.health}`)
+  if (c.traits) parts.push(TRAITS.map(t => `${t.short} ${c.traits![t.key] ?? 0}`).join(' '))
+  return parts.join(' · ')
+}
+
+// Progression des chapitres : chaîne "a,b,c" -> tableau borné à la structure du jeu.
+export function parseChapterSlices(raw: string | null | undefined, chapters: ChapterDef[]): number[] {
+  const values = (raw || '').split(',').map(s => parseInt(s))
+  return chapters.map((chapter, i) => {
+    const n = values[i]
+    return Number.isInteger(n) ? Math.max(0, Math.min(chapter.parts, n)) : 0
+  })
+}
+
+// Suit les remplacements X -> Y -> Z jusqu'au lieu effectif. Protégé contre les boucles.
+export function resolveLocation(number: number, replacements: { fromNumber: number; toNumber: number }[]): number {
+  const map = new Map(replacements.map(r => [r.fromNumber, r.toNumber]))
+  const seen = new Set<number>()
+  let current = number
+  while (map.has(current) && !seen.has(current)) {
+    seen.add(current)
+    current = map.get(current)!
+  }
+  return current
+}
+
+// ===== Déroulé des chapitres =====
+// Les chapitres « 3A » et « 3B » sont deux branches exclusives : dès que l'une est engagée,
+// l'autre ne sera pas jouée. Le chapitre suivant n'est pas forcément le numéro suivant.
+
+export interface ChapterState {
+  currentChapter: string | null // libellé du chapitre en cours
+  chapterHistory: string // libellés des chapitres terminés, dans l'ordre : "1,2,3A"
+  chapterSlices: string
+}
+
+// "3A" -> "3", "12" -> "12"
+export function chapterGroup(label: string): string {
+  return label.replace(/[^0-9]+$/, '')
+}
+
+export function parseHistory(raw: string | null | undefined): string[] {
+  return (raw || '').split(',').map(s => s.trim()).filter(Boolean)
+}
+
+// Chapitres engagés : terminés, en cours, ou dont au moins une part est allumée
+export function engagedChapters(chapters: ChapterDef[], state: ChapterState): Set<string> {
+  const engaged = new Set(parseHistory(state.chapterHistory))
+  if (state.currentChapter) engaged.add(state.currentChapter)
+  parseChapterSlices(state.chapterSlices, chapters).forEach((n, i) => {
+    if (n > 0) engaged.add(chapters[i].label)
+  })
+  return engaged
+}
+
+// Branches écartées : un autre chapitre du même numéro a été engagé
+export function discardedChapters(chapters: ChapterDef[], state: ChapterState): Set<string> {
+  const engaged = engagedChapters(chapters, state)
+  const discarded = new Set<string>()
+  for (const c of chapters) {
+    if (engaged.has(c.label)) continue
+    const rival = chapters.some(o => o.label !== c.label && chapterGroup(o.label) === chapterGroup(c.label) && engaged.has(o.label))
+    if (rival) discarded.add(c.label)
+  }
+  return discarded
+}
+
+// Proposition par défaut : le premier chapitre après le chapitre en cours qui n'est ni écarté ni
+// terminé, ni une branche du chapitre qu'on vient de finir. Les joueurs peuvent en choisir un autre.
+export function suggestNextChapter(chapters: ChapterDef[], state: ChapterState): string | null {
+  const done = new Set(parseHistory(state.chapterHistory))
+  const current = state.currentChapter
+  if (current) done.add(current)
+  // Finir le chapitre en cours écarte aussi ses branches sœurs
+  const discarded = discardedChapters(chapters, { ...state, chapterHistory: [...done].join(',') })
+  const start = current ? chapters.findIndex(c => c.label === current) + 1 : 0
+  const next = chapters.slice(start).find(c => !done.has(c.label) && !discarded.has(c.label))
+  return next?.label ?? null
+}
+
+// Personnages encore choisissables à côté de ceux déjà pris : pas deux fois le même,
+// et pas deux personnages du même support (un seul support physique par couleur)
+export function selectableCharacters(game: GameDef, taken: string[]): CharacterDef[] {
+  const takenDefs = taken.map(n => findCharacter(game, n)).filter(Boolean) as CharacterDef[]
+  const usedSupports = new Set(takenDefs.map(c => c.support).filter(Boolean))
+  return game.characters.filter(c => !taken.includes(c.name) && !(c.support && usedSupports.has(c.support)))
+}
