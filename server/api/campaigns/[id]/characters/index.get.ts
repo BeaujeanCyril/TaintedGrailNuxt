@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const characters = await prisma.character.findMany({
     where: { campaignId },
-    orderBy: { createdAt: 'asc' }
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
   })
 
   return characters

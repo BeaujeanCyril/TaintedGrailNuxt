@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
         orderBy: { number: 'asc' }
       },
       characters: {
-        orderBy: { createdAt: 'asc' }
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
       },
       replacements: {
         orderBy: { fromNumber: 'asc' }

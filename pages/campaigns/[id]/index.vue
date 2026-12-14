@@ -86,6 +86,8 @@ interface Campaign {
   chapterSlices: string
   currentChapter: string | null
   chapterHistory: string
+  precursorLocation: number | null
+  guardianLocation: number | null
   locations: Location[]
   characters: Character[]
   replacements: Replacement[]
@@ -496,6 +498,56 @@ async function updateCharacterLocation(character: Character, event: Event) {
   }
 }
 
+// Corriger le prénom du joueur d'un personnage
+const editingPlayer = ref<number | null>(null)
+const playerDraft = ref('')
+
+function startEditPlayer(character: Character) {
+  editingPlayer.value = character.id
+  playerDraft.value = character.playerName
+}
+
+async function savePlayerName(character: Character) {
+  const name = playerDraft.value.trim()
+  editingPlayer.value = null
+  if (!name || name === character.playerName) return
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}`, {
+      method: 'PUT',
+      body: { playerName: name }
+    })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur mise a jour joueur:', e)
+  }
+}
+
+// Précurseur et gardien : lieu où ils se trouvent, s'ils sont en jeu
+const MARKERS = [
+  { key: 'precursorLocation', label: 'Précurseur' },
+  { key: 'guardianLocation', label: 'Gardien' }
+] as const
+
+async function updateMarker(key: typeof MARKERS[number]['key'], event: Event) {
+  const input = event.target as HTMLInputElement
+  const asked = input.value ? parseInt(input.value) : null
+  const value = asked !== null ? effectiveLocation(asked) : null
+  const label = MARKERS.find(m => m.key === key)!.label
+  locationNotice.value = asked !== null && value !== asked
+    ? `${label} : le lieu ${asked} est retiré, il va au lieu ${value}.`
+    : ''
+  if (asked !== null && value !== asked) input.value = String(value)
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/markers`, {
+      method: 'PUT',
+      body: { [key]: value }
+    })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur mise a jour ' + label + ':', e)
+  }
+}
+
 async function deleteCharacter() {
   if (!deleteCharacterConfirm.value) return
   if (!canDeleteCharacter.value) {
@@ -898,9 +950,26 @@ onUnmounted(() => {
               </button>
 
               <!-- Character info -->
-              <div class="mb-3">
+              <div class="mb-3 pr-6">
                 <h3 class="font-bold text-white text-lg">{{ char.characterType }}</h3>
-                <p class="text-white/70 text-sm">{{ char.playerName }}</p>
+                <input
+                    v-if="editingPlayer === char.id"
+                    v-model="playerDraft"
+                    type="text"
+                    class="w-full min-h-[44px] px-2 bg-black/30 border border-white/30 rounded text-white focus:outline-none focus:border-amber-400"
+                    @keyup.enter="savePlayerName(char)"
+                    @keyup.esc="editingPlayer = null"
+                    @blur="savePlayerName(char)"
+                />
+                <button
+                    v-else
+                    type="button"
+                    class="min-h-[44px] -my-2 flex items-center gap-1 text-white/70 hover:text-white text-sm"
+                    title="Modifier le nom du joueur"
+                    @click="startEditPlayer(char)"
+                >
+                  {{ char.playerName }} <span class="text-white/40">✎</span>
+                </button>
               </div>
 
               <!-- Stats -->
@@ -983,6 +1052,29 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
+
+            <!-- Précurseur et gardien -->
+            <div v-if="game.hasGuardians" class="mt-4 flex flex-wrap gap-3">
+              <label
+                  v-for="m in MARKERS"
+                  :key="m.key"
+                  class="flex items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2"
+              >
+                <span class="text-sm text-stone-300">{{ m.label }} au lieu</span>
+                <input
+                    :value="campaign[m.key] ?? ''"
+                    type="number"
+                    min="1"
+                    inputmode="numeric"
+                    placeholder="—"
+                    class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+                    @change="updateMarker(m.key, $event)"
+                />
+                <span v-if="campaign[m.key] && locationName(campaign[m.key]!)" class="text-sm text-stone-400">
+                  {{ locationName(campaign[m.key]!) }}
+                </span>
+              </label>
+            </div>
         </div>
         </div>
 

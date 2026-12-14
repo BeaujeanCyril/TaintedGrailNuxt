@@ -80,6 +80,8 @@ export interface GameDef {
   }
   resources: { key: ResourceKey; label: string }[]
   hasTraits: boolean
+  // Ligne « Précurseur / Gardien » sous les personnages (Tainted Grail)
+  hasGuardians: boolean
   characters: CharacterDef[]
   // Chapitres dans l'ordre. Vide = pas encore renseigné.
   chapters: ChapterDef[]
@@ -188,11 +190,11 @@ function tainted(id: GameId, subtitle: string): GameDef {
       { key: 'food', label: 'Nourr.' },
       { key: 'wealth', label: 'Richesse' },
       { key: 'reputation', label: 'Réput.' },
-      { key: 'magic', label: 'Magie' },
       { key: 'experience', label: 'Exp.' },
-      { key: 'prosperity', label: 'Prospérité' }
+      { key: 'magic', label: 'Magie' }
     ],
     hasTraits: true,
+    hasGuardians: true,
     characters: TG_CHARACTERS,
     chapters: TG_CHAPTERS[id] ?? [],
     hasReplacements: true
@@ -212,6 +214,7 @@ export const GAMES: GameDef[] = [
       { key: 'magic', label: 'Magie' }
     ],
     hasTraits: false,
+    hasGuardians: false,
     characters: withColors([
       { name: 'Iunis', energy: 6, health: 9 },
       { name: 'Gerdwyn', energy: 6, health: 8 },

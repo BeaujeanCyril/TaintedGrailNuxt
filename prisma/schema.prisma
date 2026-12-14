@@ -20,6 +20,9 @@ model Campaign {
   // Chapitre en cours (libelle : "1", "3A"...) et chapitres termines, dans l'ordre
   currentChapter  String?
   chapterHistory  String           @default("")
+  // Lieu ou se trouvent eventuellement le precurseur et le gardien (Tainted Grail)
+  precursorLocation Int?
+  guardianLocation  Int?
   locations       Location[]
   replacements    LocationReplacement[]
   characters      Character[]

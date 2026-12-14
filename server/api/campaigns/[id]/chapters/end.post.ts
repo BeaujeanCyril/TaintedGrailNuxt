@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    include: { characters: { orderBy: { createdAt: 'asc' } } }
+    include: { characters: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } }
   })
   if (!campaign) {
     throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
