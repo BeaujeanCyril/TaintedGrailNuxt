@@ -125,6 +125,7 @@ model GameLocation {
   spot        Int?     // emplacement partagé : même valeur pour une carte et celles qui la remplacent
   spotEdited  Boolean  @default(false) // emplacement fixé à la main : l'import ne le change plus
   isRule      Boolean  @default(false) // carte de règle rangée parmi les lieux : pas un lieu, absente de la carte du jeu
+  apart       Boolean  @default(false) // lieu hors de la carte principale : jamais accroché à elle par une proposition
 
   @@id([game, number])
 }

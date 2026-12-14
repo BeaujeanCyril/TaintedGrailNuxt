@@ -22,11 +22,12 @@ const [locations, links, attach, settings] = await Promise.all([
 const games = {}
 const of = game => (games[game] ??= { settings: {}, locations: {}, links: [], attach: [] })
 for (const l of locations) {
-  if (!l.symbols.length && l.spot === null && !l.isRule) continue
+  if (!l.symbols.length && l.spot === null && !l.isRule && !l.apart) continue
   of(l.game).locations[l.number] = {
     ...(l.symbols.length ? { symbols: l.symbols } : {}),
     ...(l.spot !== null ? { spot: l.spot } : {}),
-    ...(l.isRule ? { isRule: true } : {})
+    ...(l.isRule ? { isRule: true } : {}),
+    ...(l.apart ? { apart: true } : {})
   }
 }
 for (const r of links) of(r.game).links.push([r.number, r.direction, r.neighbor])

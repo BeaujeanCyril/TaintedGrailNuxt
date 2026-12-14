@@ -21,7 +21,7 @@ for (const [game, g] of Object.entries(games)) {
     if (force) {
       await tx.gameLocationLink.deleteMany({ where: { game } })
       await tx.gameLocationAttach.deleteMany({ where: { game } })
-      await tx.gameLocation.updateMany({ where: { game }, data: { symbols: [], spot: null, spotEdited: false, isRule: false } })
+      await tx.gameLocation.updateMany({ where: { game }, data: { symbols: [], spot: null, spotEdited: false, isRule: false, apart: false } })
     }
     await tx.gameLocationLink.createMany({ data: g.links.map(side), skipDuplicates: true })
     await tx.gameLocationAttach.createMany({ data: g.attach.map(side), skipDuplicates: true })
@@ -34,7 +34,8 @@ for (const [game, g] of Object.entries(games)) {
         data: {
           ...(v.symbols && (force || !current.symbols.length) ? { symbols: v.symbols } : {}),
           ...(v.spot && (force || current.spot === null) ? { spot: v.spot, spotEdited: true } : {}),
-          ...(v.isRule ? { isRule: true } : {})
+          ...(v.isRule ? { isRule: true } : {}),
+          ...(v.apart ? { apart: true } : {})
         }
       })
     }

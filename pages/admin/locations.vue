@@ -7,7 +7,7 @@ import { DIRECTIONS, NO_NEIGHBOR, type Direction } from '~/utils/directions'
 
 import { locationSymbolsFor, type LocationSymbol } from '~/utils/locationSymbols'
 
-interface GameLocation { number: number; name: string; image: string | null; symbols: LocationSymbol[]; isRule?: boolean }
+interface GameLocation { number: number; name: string; image: string | null; symbols: LocationSymbol[]; isRule?: boolean; apart?: boolean }
 type Links = Record<number, Partial<Record<Direction, number>>>
 type Row = Record<Direction, string>
 
@@ -32,9 +32,9 @@ const symbolLabels = computed(() => locationSymbolsFor(getGame(game.value)))
 const adding = ref({ number: '', name: '' })
 const addError = ref('')
 
-function onSaved(saved: { number: number; name: string; symbols: LocationSymbol[]; isRule?: boolean }) {
+function onSaved(saved: { number: number; name: string; symbols: LocationSymbol[]; isRule?: boolean; apart?: boolean }) {
   const row = locations.value.find(l => l.number === saved.number)
-  if (row) { row.name = saved.name; row.symbols = saved.symbols; row.isRule = saved.isRule }
+  if (row) { row.name = saved.name; row.symbols = saved.symbols; row.isRule = saved.isRule; row.apart = saved.apart }
   editing.value = null
   flash(saved.number)
 }
@@ -228,6 +228,7 @@ onMounted(load)
                 <td class="py-1 px-3">
                   <span class="flex flex-wrap gap-1">
                     <span v-if="l.isRule" class="px-2 py-0.5 rounded bg-stone-700 border border-stone-500 text-stone-200 text-xs whitespace-nowrap">Règle, pas un lieu</span>
+                    <span v-if="l.apart" class="px-2 py-0.5 rounded bg-stone-700 border border-stone-500 text-stone-200 text-xs whitespace-nowrap">À part de la carte</span>
                     <span
                         v-for="s in symbolLabels.filter(x => l.symbols?.includes(x.key))"
                         :key="s.key"

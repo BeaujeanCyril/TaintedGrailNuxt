@@ -5,9 +5,9 @@
 // glisser une carte sur une case libre la relie aux cartes qui touchent cette case.
 import { GAMES, getGame } from '~/utils/games'
 import { DIRECTIONS } from '~/utils/directions'
-import { buildMap, mergeSpots, sideOf, type Links, type Suggestions } from '~/utils/gameMap'
+import { buildMap, mergeSpots, sideOf, withoutCrossing, type Links, type Suggestions } from '~/utils/gameMap'
 
-interface Info { number: number; name: string; image: string | null; spot: number | null; isRule?: boolean }
+interface Info { number: number; name: string; image: string | null; spot: number | null; isRule?: boolean; apart?: boolean }
 const BOOK = 999
 
 const route = useRoute()
@@ -34,11 +34,13 @@ const moving = ref<number | null>(null) // carte en cours de déplacement (gliss
 
 // Le Livre des Secrets et les cartes de règle ne sont pas des lieux : ils restent hors de la carte
 const allNumbers = computed(() => Object.keys(locations.value).map(Number).filter(n => n !== BOOK && !locations.value[n].isRule))
+// Lieux à part : aucune proposition ne les accroche à la carte principale
+const apart = computed(() => new Set(allNumbers.value.filter(n => locations.value[n].apart)))
 // Les cartes d'un même emplacement (une carte et celles qui la remplacent) n'en font qu'une sur la carte
 const merged = computed(() => mergeSpots(
   allNumbers.value,
   Object.fromEntries(allNumbers.value.map(n => [n, locations.value[n].spot])),
-  { links: rawLinks.value, attach: rawAttach.value, suggestions: rawSuggestions.value }))
+  { links: rawLinks.value, attach: rawAttach.value, suggestions: withoutCrossing(rawSuggestions.value, apart.value) }))
 const numbers = computed(() => merged.value.reps)
 const data = computed(() => merged.value.data)
 const threshold = computed(() => (useProposals.value ? maxScore.value : -1))

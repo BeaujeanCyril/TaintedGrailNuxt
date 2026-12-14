@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
     image: r.image,
     symbols: r.symbols,
     spot: r.spot,
-    isRule: r.isRule
+    isRule: r.isRule,
+    apart: r.apart
   }))
 })

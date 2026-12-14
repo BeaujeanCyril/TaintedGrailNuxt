@@ -82,6 +82,19 @@ export function mergeSpots(numbers: number[], spots: Record<number, number | nul
   return { reps: Object.keys(variants).map(Number), variants, data }
 }
 
+// Retire les propositions qui relieraient un lieu « à part » à la carte principale : ces lieux
+// forment leur propre groupe, même quand leur dessin ressemble à celui d'une carte du plateau.
+export function withoutCrossing(suggestions: Suggestions, apart: Set<number>): Suggestions {
+  if (!apart.size) return suggestions
+  const out: Suggestions = {}
+  for (const [n, sides] of Object.entries(suggestions)) {
+    const mine = apart.has(Number(n))
+    out[Number(n)] = Object.fromEntries(Object.entries(sides).map(([d, list]) =>
+      [d, (list ?? []).filter(c => apart.has(c.number) === mine)]))
+  }
+  return out
+}
+
 // Une proposition n'est retenue que si elle est réciproque (chaque carte désigne l'autre en
 // premier), assez nette (écart sous le seuil) et si le côté d'en face n'a pas déjà une voisine.
 // Un côté noté « pas de passage » peut quand même recevoir une proposition : elle sera une accroche.
