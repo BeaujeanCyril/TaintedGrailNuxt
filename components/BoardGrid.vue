@@ -178,7 +178,7 @@ watch(() => focus.value?.number, center)
 const pending = ref<Pending | null>(null)
 const selected = ref<number | null>(null) // carte dont le panneau est ouvert
 const target = ref<{ x: number; y: number } | null>(null) // case libre où l'on pose une carte
-const targetNumber = ref('')
+const targetSuggestion = ref<number | null>(null)
 const error = ref('')
 // Par côté : un numéro, « aucune carte », ou rien (on ne sait pas encore)
 const linkForm = ref({} as Record<Direction, { value: string; none: boolean }>)
@@ -220,7 +220,7 @@ async function place(number: number, x: number, y: number) {
     method: 'POST',
     body: { number: effective(number), x, y }
   }), 'Impossible de poser la carte')
-  if (ok) { pending.value = null; target.value = null; targetNumber.value = '' }
+  if (ok) { pending.value = null; target.value = null }
 }
 
 async function setRevealed(tile: BoardTile, revealed: boolean) {
@@ -274,15 +274,6 @@ async function saveLinks() {
   }), "Impossible d'enregistrer les côtés de la carte")
 }
 
-function placeTarget() {
-  const number = parseInt(targetNumber.value.trim())
-  if (!target.value || !Number.isInteger(number) || number < 1) {
-    error.value = 'Indiquez le numéro du lieu à poser'
-    return
-  }
-  place(number, target.value.x, target.value.y)
-}
-
 function onCell(c: Cell) {
   if (!props.editable) return
   error.value = ''
@@ -297,7 +288,7 @@ function onCell(c: Cell) {
   if (p && p.kind !== 'char') return place(p.number, c.x, c.y)
   selected.value = null
   target.value = { x: c.x, y: c.y }
-  targetNumber.value = c.suggestion ? String(c.suggestion) : ''
+  targetSuggestion.value = c.suggestion ?? null
 }
 
 function startDrag(p: Pending, event: DragEvent) {
@@ -344,19 +335,15 @@ watch(() => props.links, resetLinkForm)
       ><span class="font-bold text-amber-300">{{ n }}</span> {{ locationName(n) }}</button>
     </div>
 
-    <!-- Panneau : poser une carte sur la case choisie -->
-    <form v-if="editable && target" class="mb-2 p-3 bg-stone-800 border border-stone-600 rounded-lg flex flex-wrap items-center gap-2" @submit.prevent="placeTarget">
-      <label for="board-target" class="text-stone-200">Poser ici le lieu</label>
-      <input
-          id="board-target"
-          v-model="targetNumber"
-          type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
-          class="w-24 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
-      />
-      <span v-if="targetNumber && gameLocations[Number(targetNumber)]" class="text-sm text-stone-400">{{ gameLocations[Number(targetNumber)].name }}</span>
-      <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Poser</button>
-      <button type="button" class="tool" @click="target = null">Annuler</button>
-    </form>
+    <!-- Case libre touchée : petite fenêtre pour donner le numéro du lieu à poser -->
+    <BoardPlaceModal
+        v-if="editable && target"
+        :suggestion="targetSuggestion"
+        :names="gameLocations"
+        :error="error"
+        @place="n => target && place(n, target.x, target.y)"
+        @close="target = null"
+    />
 
     <!-- Panneau : la carte choisie -->
     <div v-if="editable && selectedTile" class="mb-2 p-3 bg-stone-800 border border-stone-600 rounded-lg space-y-3">
