@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
     name: r.name,
     image: r.image,
     symbols: r.symbols,
-    spot: r.spot
+    spot: r.spot,
+    isRule: r.isRule
   }))
 })

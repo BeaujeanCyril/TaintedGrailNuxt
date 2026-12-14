@@ -5,7 +5,7 @@ import { getGame } from '~/utils/games'
 import { locationSymbolsFor, type LocationSymbol } from '~/utils/locationSymbols'
 
 interface FullLocation {
-  number: number; name: string; symbols: LocationSymbol[]
+  number: number; name: string; symbols: LocationSymbol[]; isRule: boolean
   dream: string | null; nightmare: string | null; menhirCost: string | null; image: string | null
 }
 
@@ -21,7 +21,7 @@ const texts = computed(() => ([
   { key: 'nightmare' as const, label: def.value.labels.nightmare }
 ]).filter(t => t.label))
 
-const form = ref<{ name: string; symbols: LocationSymbol[]; dream: string; nightmare: string; menhirCost: string } | null>(null)
+const form = ref<{ name: string; symbols: LocationSymbol[]; isRule: boolean; dream: string; nightmare: string; menhirCost: string } | null>(null)
 const image = ref<string | null>(null)
 const loading = ref(true)
 const saving = ref(false)
@@ -36,6 +36,7 @@ async function load() {
     form.value = {
       name: l.name,
       symbols: [...(l.symbols ?? [])],
+      isRule: !!l.isRule,
       dream: l.dream ?? '',
       nightmare: l.nightmare ?? '',
       menhirCost: l.menhirCost ?? ''
@@ -101,6 +102,11 @@ onMounted(load)
             </button>
           </div>
         </fieldset>
+
+        <label class="min-h-[44px] flex items-center gap-2 text-sm text-stone-300">
+          <input v-model="form.isRule" type="checkbox" class="w-5 h-5" />
+          Ce n'est pas un lieu mais une carte de règle (elle n'apparaît pas sur la carte du jeu)
+        </label>
 
         <label v-for="t in texts" :key="t.key" class="block text-sm text-stone-300">
           {{ t.label }}

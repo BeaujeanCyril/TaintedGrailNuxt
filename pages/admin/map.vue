@@ -7,7 +7,7 @@ import { GAMES, getGame } from '~/utils/games'
 import { DIRECTIONS } from '~/utils/directions'
 import { buildMap, mergeSpots, sideOf, type Links, type Suggestions } from '~/utils/gameMap'
 
-interface Info { number: number; name: string; image: string | null; spot: number | null }
+interface Info { number: number; name: string; image: string | null; spot: number | null; isRule?: boolean }
 const BOOK = 999
 
 const route = useRoute()
@@ -30,7 +30,8 @@ const message = ref('')
 const busy = ref(false)
 const moving = ref<number | null>(null) // carte en cours de déplacement (glissée, ou choisie puis une case touchée)
 
-const allNumbers = computed(() => Object.keys(locations.value).map(Number).filter(n => n !== BOOK))
+// Le Livre des Secrets et les cartes de règle ne sont pas des lieux : ils restent hors de la carte
+const allNumbers = computed(() => Object.keys(locations.value).map(Number).filter(n => n !== BOOK && !locations.value[n].isRule))
 // Les cartes d'un même emplacement (une carte et celles qui la remplacent) n'en font qu'une sur la carte
 const merged = computed(() => mergeSpots(
   allNumbers.value,

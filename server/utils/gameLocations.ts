@@ -11,13 +11,14 @@ export function requireGame(value: unknown) {
 
 // Champs modifiables d'une carte Lieu : nom, symboles, textes. Un texte vide est effacé.
 export function gameLocationData(body: any) {
-  const data: { name?: string; symbols?: string[]; dream?: string | null; nightmare?: string | null; menhirCost?: string | null; spot?: number | null; spotEdited?: boolean } = {}
+  const data: { name?: string; symbols?: string[]; dream?: string | null; nightmare?: string | null; menhirCost?: string | null; spot?: number | null; spotEdited?: boolean; isRule?: boolean } = {}
   if (body && 'name' in body) {
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     if (!name) throw createError({ statusCode: 400, statusMessage: 'Le nom du lieu est requis' })
     data.name = name
   }
   if (body && 'symbols' in body) data.symbols = cleanLocationSymbols(body.symbols)
+  if (body && 'isRule' in body) data.isRule = body.isRule === true
   // Emplacement partagé : le numéro d'une carte du même emplacement, ou null si la carte est seule
   if (body && 'spot' in body) {
     if (body.spot !== null && (!Number.isInteger(body.spot) || body.spot < 1)) {

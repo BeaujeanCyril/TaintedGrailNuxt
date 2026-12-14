@@ -11,7 +11,9 @@
     "postinstall": "nuxt prepare && prisma generate",
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts",
-    "content:import": "node scripts/import-content.mjs"
+    "content:import": "node scripts/import-content.mjs",
+    "reference:export": "node scripts/reference-export.mjs",
+    "reference:seed": "node scripts/reference-seed.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.8.2",
