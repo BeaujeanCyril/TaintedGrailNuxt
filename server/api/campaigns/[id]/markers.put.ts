@@ -2,8 +2,8 @@ import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation } from '~/utils/games'
 
-// Lieu du précurseur et du gardien. Corps : { precursorLocation?, guardianLocation? },
-// un nombre pour le placer, null pour le retirer du plateau.
+// Lieu du précurseur et du gardien, nom du gardien.
+// Corps : { precursorLocation?, guardianLocation?, guardianName? } ; un lieu à null le retire du plateau.
 const FIELDS = ['precursorLocation', 'guardianLocation'] as const
 
 export default defineEventHandler(async (event) => {
@@ -25,7 +25,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Ce jeu n\'a ni précurseur ni gardien' })
   }
 
-  const data: Partial<Record<typeof FIELDS[number], number | null>> = {}
+  const data: Partial<Record<typeof FIELDS[number], number | null>> & { guardianName?: string | null } = {}
+  if (body && 'guardianName' in body) {
+    const name = typeof body.guardianName === 'string' ? body.guardianName.trim() : ''
+    data.guardianName = name || null
+  }
   for (const field of FIELDS) {
     if (!(field in (body ?? {}))) continue
     const v = body[field]

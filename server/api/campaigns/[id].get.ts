@@ -22,10 +22,17 @@ export default defineEventHandler(async (event) => {
         orderBy: { number: 'asc' }
       },
       characters: {
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { traitCards: { orderBy: [{ trait: 'asc' }, { number: 'asc' }] } }
+      },
+      secrets: {
+        orderBy: { number: 'asc' }
       },
       replacements: {
         orderBy: { fromNumber: 'asc' }
+      },
+      menhirs: {
+        orderBy: { id: 'asc' }
       }
     }
   })

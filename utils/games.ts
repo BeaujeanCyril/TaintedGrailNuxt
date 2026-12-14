@@ -9,6 +9,9 @@ export type GameId =
   | 'tg-dernier-chevalier'
   | 'tg-mort-rouge'
 
+// Numérotation des lieux et des secrets : commune aux quatre boîtes Tainted Grail, propre à Kings of Ruin
+export type LocationFamily = 'tainted-grail' | 'kings-of-ruin'
+
 export type ResourceKey = 'food' | 'wealth' | 'reputation' | 'magic' | 'experience' | 'prosperity'
 
 export type TraitKey = 'aggression' | 'courage' | 'pragmatism' | 'empathy' | 'caution' | 'spirituality'
@@ -72,6 +75,7 @@ export interface GameDef {
   id: GameId
   title: string
   short: string
+  locationFamily: LocationFamily
   // Libellés des champs d'un lieu. null = champ absent dans ce jeu.
   labels: {
     dream: string
@@ -185,6 +189,7 @@ function tainted(id: GameId, subtitle: string): GameDef {
     id,
     title: `Tainted Grail : ${subtitle}`,
     short: subtitle,
+    locationFamily: 'tainted-grail',
     labels: { dream: 'Rêve', nightmare: 'Cauchemar', menhir: 'Menhir' },
     resources: [
       { key: 'food', label: 'Nourr.' },
@@ -206,6 +211,7 @@ export const GAMES: GameDef[] = [
     id: 'kings-of-ruin',
     title: 'Tainted Grail : Kings of Ruin',
     short: 'Kings of Ruin',
+    locationFamily: 'kings-of-ruin',
     labels: { dream: 'Vision', nightmare: null, menhir: 'Pierre' },
     resources: [
       { key: 'food', label: 'Nourr.' },

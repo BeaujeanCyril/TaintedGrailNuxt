@@ -23,6 +23,9 @@ model Campaign {
   // Lieu ou se trouvent eventuellement le precurseur et le gardien (Tainted Grail)
   precursorLocation Int?
   guardianLocation  Int?
+  guardianName      String?
+  menhirs         Menhir[]
+  secrets         CampaignSecret[]
   locations       Location[]
   replacements    LocationReplacement[]
   characters      Character[]
@@ -91,6 +94,53 @@ model Status {
   @@unique([game, name])
 }
 
+// Referentiel des noms de ce qui est numerote : lieux et secrets (seede).
+// La numerotation est commune aux quatre boites Tainted Grail mais propre a
+// Kings of Ruin : la famille fait partie de la cle.
+model Reference {
+  kind    String  // "location" ou "secret"
+  family  String  // "tainted-grail" ou "kings-of-ruin" (voir utils/games.ts)
+  number  Int
+  name    String
+
+  @@id([kind, family, number])
+}
+
+// Secret detenu dans une campagne : par le groupe (characterId vide) ou par un personnage
+model CampaignSecret {
+  id          Int        @id @default(autoincrement())
+  number      Int
+  campaignId  Int
+  campaign    Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  characterId Int?
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  createdAt   DateTime   @default(now())
+
+  @@unique([campaignId, number])
+}
+
+// Carte de caracteristique achetee par un personnage (plusieurs par caracteristique)
+model TraitCard {
+  id          Int       @id @default(autoincrement())
+  trait       String    // aggression, courage... (voir TRAITS dans utils/games.ts)
+  number      Int
+  characterId Int
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([characterId, number])
+}
+
+// Menhir pose sur le plateau (Tainted Grail) : son intensite et son lieu
+model Menhir {
+  id              Int       @id @default(autoincrement())
+  intensity       Int       @default(0)
+  locationNumber  Int?
+  campaignId      Int
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdAt       DateTime  @default(now())
+}
+
 // Lieu retire : chaque fois que le lieu fromNumber est demande, on prend toNumber.
 model LocationReplacement {
   id          Int       @id @default(autoincrement())
@@ -148,6 +198,9 @@ model Character {
   campaign      Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  secrets       CampaignSecret[]
+  traitCards    TraitCard[]
 
   @@unique([campaignId, characterType])
 }

@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { REFERENCES } from './references'
 
 const prisma = new PrismaClient()
 
@@ -344,6 +345,25 @@ const STATUSES_BY_GAME: Record<string, StatusSeed[]> = {
 }
 
 async function main() {
+  // Référentiels (lieux, secrets), un par famille de numérotation
+  for (const [kind, families] of Object.entries(REFERENCES)) {
+    for (const [family, names] of Object.entries(families)) {
+      const numbers = new Set<number>()
+      for (const [number] of names) {
+        if (numbers.has(number)) throw new Error(`${kind} ${number} présent deux fois dans le référentiel ${family}`)
+        numbers.add(number)
+      }
+      for (const [number, name] of names) {
+        await prisma.reference.upsert({
+          where: { kind_family_number: { kind, family, number } },
+          update: { name },
+          create: { kind, family, number, name }
+        })
+      }
+      console.log(`Seeding référentiel ${kind} ${family} (${names.length})...`)
+    }
+  }
+
   let total = 0
   for (const [game, statuses] of Object.entries(STATUSES_BY_GAME)) {
     console.log(`Seeding ${game} (${statuses.length} statuts)...`)

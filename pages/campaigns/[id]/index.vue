@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
+import type { TraitKey } from '~/utils/games'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
@@ -41,6 +42,19 @@ interface Character {
   health: number
   terror: number
   locationNumber: number | null
+  traitCards: TraitCard[]
+}
+
+interface TraitCard {
+  id: number
+  trait: TraitKey
+  number: number
+}
+
+interface CampaignSecret {
+  id: number
+  number: number
+  characterId: number | null
 }
 
 interface SaveCharacter {
@@ -79,6 +93,12 @@ interface Replacement {
   toNumber: number
 }
 
+interface Menhir {
+  id: number
+  intensity: number
+  locationNumber: number | null
+}
+
 interface Campaign {
   id: number
   name: string
@@ -88,6 +108,9 @@ interface Campaign {
   chapterHistory: string
   precursorLocation: number | null
   guardianLocation: number | null
+  guardianName: string | null
+  menhirs: Menhir[]
+  secrets: CampaignSecret[]
   locations: Location[]
   characters: Character[]
   replacements: Replacement[]
@@ -161,8 +184,20 @@ function effectiveLocation(number: number) {
   return resolveLocation(number, replacements.value)
 }
 
+// Référentiel commun des noms de lieux, chargé une fois
+const locationNames = ref<Record<string, string>>({})
+const secretNames = ref<Record<string, string>>({})
+
+// Nom d'un lieu : celui saisi dans la campagne, sinon celui du référentiel
 function locationName(number: number) {
-  return campaign.value?.locations.find(l => l.number === number)?.name
+  return campaign.value?.locations.find(l => l.number === number)?.name || locationNames.value[number]
+}
+
+// Nouveau lieu : le numéro saisi préremplit le nom depuis le référentiel
+function prefillLocationName() {
+  if (modalMode.value === 'create' && !form.value.name.trim() && form.value.number) {
+    form.value.name = locationNames.value[form.value.number] ?? ''
+  }
 }
 
 // Status management
@@ -523,28 +558,182 @@ async function savePlayerName(character: Character) {
 }
 
 // Précurseur et gardien : lieu où ils se trouvent, s'ils sont en jeu
-const MARKERS = [
-  { key: 'precursorLocation', label: 'Précurseur' },
-  { key: 'guardianLocation', label: 'Gardien' }
-] as const
+// Lit un numéro de lieu saisi (champ texte, sans flèches) et applique les lieux retirés.
+// Renvoie undefined si la saisie n'est pas un numéro valide.
+function readLocationInput(input: HTMLInputElement, label: string): number | null | undefined {
+  const raw = input.value.trim()
+  if (!raw) return null
+  const asked = parseInt(raw)
+  if (!Number.isInteger(asked) || asked < 1 || String(asked) !== raw) return undefined
+  const value = effectiveLocation(asked)
+  locationNotice.value = value !== asked ? `${label} : le lieu ${asked} est retiré, il va au lieu ${value}.` : ''
+  input.value = String(value)
+  return value
+}
 
-async function updateMarker(key: typeof MARKERS[number]['key'], event: Event) {
-  const input = event.target as HTMLInputElement
-  const asked = input.value ? parseInt(input.value) : null
-  const value = asked !== null ? effectiveLocation(asked) : null
-  const label = MARKERS.find(m => m.key === key)!.label
-  locationNotice.value = asked !== null && value !== asked
-    ? `${label} : le lieu ${asked} est retiré, il va au lieu ${value}.`
-    : ''
-  if (asked !== null && value !== asked) input.value = String(value)
+async function updateMarkerLocation(key: 'precursorLocation' | 'guardianLocation', label: string, event: Event) {
+  const value = readLocationInput(event.target as HTMLInputElement, label)
+  if (value === undefined) return
   try {
-    await $fetch(`/api/campaigns/${campaignId.value}/markers`, {
-      method: 'PUT',
-      body: { [key]: value }
-    })
+    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body: { [key]: value } })
     await loadCampaign()
   } catch (e) {
     console.error('Erreur mise a jour ' + label + ':', e)
+  }
+}
+
+async function updateGuardianName(event: Event) {
+  const name = (event.target as HTMLInputElement).value
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body: { guardianName: name } })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur mise a jour gardien:', e)
+  }
+}
+
+// Menhirs posés sur le plateau
+async function addMenhir() {
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/menhirs`, { method: 'POST', body: {} })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur ajout menhir:', e)
+  }
+}
+
+async function updateMenhir(menhir: Menhir, field: 'intensity' | 'locationNumber', event: Event) {
+  const input = event.target as HTMLInputElement
+  let value: number | null | undefined
+  if (field === 'locationNumber') {
+    value = readLocationInput(input, 'Menhir')
+  } else {
+    const n = parseInt(input.value.trim())
+    value = Number.isInteger(n) && n >= 0 ? n : undefined
+  }
+  if (value === undefined) {
+    input.value = String(menhir[field] ?? '')
+    return
+  }
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/menhirs/${menhir.id}`, { method: 'PUT', body: { [field]: value } })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur mise a jour menhir:', e)
+  }
+}
+
+// ===== Secrets : du groupe, ou d'un personnage =====
+const secretForm = ref({ number: '', owner: '' }) // owner '' = le groupe
+const secretError = ref('')
+
+// Secrets rangés par propriétaire : le groupe d'abord, puis chaque personnage
+const secretGroups = computed(() => {
+  const secrets = campaign.value?.secrets ?? []
+  const groups = [{ key: 'group', label: 'Groupe', items: secrets.filter(s => s.characterId === null) }]
+  for (const c of campaign.value?.characters ?? []) {
+    groups.push({ key: String(c.id), label: c.characterType, items: secrets.filter(s => s.characterId === c.id) })
+  }
+  return groups.filter(g => g.items.length || g.key === 'group')
+})
+
+async function addSecret() {
+  secretError.value = ''
+  const number = parseInt(secretForm.value.number.trim())
+  if (!Number.isInteger(number) || number < 1) {
+    secretError.value = 'Indiquez le numéro du secret'
+    return
+  }
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/secrets`, {
+      method: 'POST',
+      body: { number, characterId: secretForm.value.owner ? Number(secretForm.value.owner) : null }
+    })
+    secretForm.value.number = ''
+    await loadCampaign()
+  } catch (e: any) {
+    secretError.value = e.data?.statusMessage || "Erreur lors de l'ajout du secret"
+  }
+}
+
+async function moveSecret(secret: CampaignSecret, event: Event) {
+  const owner = (event.target as HTMLSelectElement).value
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/secrets/${secret.id}`, {
+      method: 'PUT',
+      body: { characterId: owner ? Number(owner) : null }
+    })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur déplacement secret:', e)
+  }
+}
+
+async function deleteSecret(secret: CampaignSecret) {
+  if (!confirm(`Retirer le secret ${secret.number} ?`)) return
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/secrets/${secret.id}`, { method: 'DELETE' })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur suppression secret:', e)
+  }
+}
+
+// ===== Cartes de caractéristique (achetables dès 2 dans la caractéristique) =====
+const MIN_TRAIT_FOR_CARD = 2
+const cardFormFor = ref<number | null>(null) // personnage dont le formulaire est ouvert
+const cardForm = ref({ trait: '' as TraitKey | '', number: '' })
+const cardError = ref('')
+
+function traitShort(key: string) {
+  return TRAITS.find(t => t.key === key)?.short ?? key
+}
+
+function buyableTraits(character: Character) {
+  return TRAITS.filter(t => character[t.key] >= MIN_TRAIT_FOR_CARD)
+}
+
+function openCardForm(character: Character) {
+  cardFormFor.value = character.id
+  cardForm.value = { trait: buyableTraits(character)[0]?.key ?? '', number: '' }
+  cardError.value = ''
+}
+
+async function addCard(character: Character) {
+  cardError.value = ''
+  const number = parseInt(cardForm.value.number.trim())
+  if (!cardForm.value.trait || !Number.isInteger(number) || number < 1) {
+    cardError.value = 'Choisissez la caractéristique et le numéro'
+    return
+  }
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}/cards`, {
+      method: 'POST',
+      body: { trait: cardForm.value.trait, number }
+    })
+    cardFormFor.value = null
+    await loadCampaign()
+  } catch (e: any) {
+    cardError.value = e.data?.statusMessage || "Erreur lors de l'ajout de la carte"
+  }
+}
+
+async function deleteCard(character: Character, card: TraitCard) {
+  if (!confirm(`Retirer la carte ${card.number} (${traitShort(card.trait)}) de ${character.characterType} ?`)) return
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}/cards/${card.id}`, { method: 'DELETE' })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur suppression carte:', e)
+  }
+}
+
+async function deleteMenhir(menhir: Menhir) {
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/menhirs/${menhir.id}`, { method: 'DELETE' })
+    await loadCampaign()
+  } catch (e) {
+    console.error('Erreur suppression menhir:', e)
   }
 }
 
@@ -771,11 +960,21 @@ const wsEvents = [
   'status.updated',
   'save.created', 'save.deleted', 'save.restored',
   'replacement.updated', 'replacement.deleted',
-  'chapter.updated'
+  'chapter.updated',
+  'menhir.updated', 'menhir.deleted',
+  'secret.updated', 'secret.deleted',
+  'card.updated', 'card.deleted'
 ]
 
 onMounted(async () => {
   await loadCampaign()
+  // Le référentiel dépend du jeu : Kings of Ruin a sa propre numérotation
+  $fetch<Record<string, string>>('/api/references', { query: { kind: 'location', game: campaign.value?.game } })
+    .then(names => { locationNames.value = names })
+    .catch(e => console.error('Erreur chargement noms de lieux:', e))
+  $fetch<Record<string, string>>('/api/references', { query: { kind: 'secret', game: campaign.value?.game } })
+    .then(names => { secretNames.value = names })
+    .catch(e => console.error('Erreur chargement noms de secrets:', e))
   wsEvents.forEach(t => sync.on(t, () => loadCampaign()))
   sync.connect()
 })
@@ -1017,6 +1216,50 @@ onUnmounted(() => {
                 </div>
               </div>
 
+              <!-- Cartes de caractéristique -->
+              <div v-if="game.hasTraits" class="mb-2 text-xs">
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="text-white/70 mr-1">Cartes :</span>
+                  <span v-if="!char.traitCards.length" class="text-white/40">aucune</span>
+                  <button
+                      v-for="card in char.traitCards"
+                      :key="card.id"
+                      type="button"
+                      class="min-h-[32px] px-2 bg-black/30 rounded text-white hover:bg-red-900/60"
+                      :title="`Retirer la carte ${card.number}`"
+                      @click="deleteCard(char, card)"
+                  >{{ traitShort(card.trait) }} {{ card.number }}</button>
+                  <button
+                      v-if="cardFormFor !== char.id"
+                      type="button"
+                      class="min-h-[32px] px-2 border border-white/30 rounded text-white/80 hover:bg-black/30"
+                      @click="openCardForm(char)"
+                  >+ Carte</button>
+                </div>
+                <div v-if="cardFormFor === char.id" class="mt-2 bg-black/30 rounded p-2 space-y-2">
+                  <p v-if="!buyableTraits(char).length" class="text-white/70">
+                    Il faut au moins {{ MIN_TRAIT_FOR_CARD }} dans une caractéristique pour acheter une carte.
+                  </p>
+                  <div v-else class="flex gap-1">
+                    <select
+                        v-model="cardForm.trait"
+                        class="flex-1 min-w-0 min-h-[44px] px-1 bg-black/40 border border-white/30 rounded text-white"
+                    >
+                      <option v-for="t in buyableTraits(char)" :key="t.key" :value="t.key">{{ t.label }}</option>
+                    </select>
+                    <input
+                        v-model="cardForm.number"
+                        type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
+                        class="w-16 min-h-[44px] text-center bg-black/40 border border-white/30 rounded text-white"
+                        @keyup.enter="addCard(char)"
+                    />
+                    <button type="button" class="min-h-[44px] px-3 bg-amber-600 hover:bg-amber-500 rounded font-semibold" @click="addCard(char)">OK</button>
+                  </div>
+                  <p v-if="cardError" class="text-red-300">{{ cardError }}</p>
+                  <button type="button" class="text-white/60 hover:text-white" @click="cardFormFor = null">Fermer</button>
+                </div>
+              </div>
+
               <!-- Resources (selon le jeu) -->
               <div class="grid grid-cols-2 gap-1 text-xs">
                 <div
@@ -1052,30 +1295,133 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
-
-            <!-- Précurseur et gardien -->
-            <div v-if="game.hasGuardians" class="mt-4 flex flex-wrap gap-3">
-              <label
-                  v-for="m in MARKERS"
-                  :key="m.key"
-                  class="flex items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2"
-              >
-                <span class="text-sm text-stone-300">{{ m.label }} au lieu</span>
-                <input
-                    :value="campaign[m.key] ?? ''"
-                    type="number"
-                    min="1"
-                    inputmode="numeric"
-                    placeholder="—"
-                    class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
-                    @change="updateMarker(m.key, $event)"
-                />
-                <span v-if="campaign[m.key] && locationName(campaign[m.key]!)" class="text-sm text-stone-400">
-                  {{ locationName(campaign[m.key]!) }}
-                </span>
-              </label>
-            </div>
         </div>
+        </div>
+
+        <!-- Précurseur, gardien et menhirs : hors du cadre des personnages -->
+        <div v-if="game.hasGuardians" class="mb-8 bg-stone-800/40 rounded-xl border border-stone-700 p-4 space-y-2">
+              <div class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
+                <span class="font-semibold text-stone-200 w-24">Précurseur :</span>
+                <span class="text-sm text-stone-400">Lieu</span>
+                <input
+                    :value="campaign.precursorLocation ?? ''"
+                    type="text" inputmode="numeric" pattern="[0-9]*" placeholder="—"
+                    class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+                    @change="updateMarkerLocation('precursorLocation', 'Précurseur', $event)"
+                />
+                <span v-if="campaign.precursorLocation && locationName(campaign.precursorLocation)" class="text-sm text-stone-400">
+                  {{ locationName(campaign.precursorLocation) }}
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
+                <span class="font-semibold text-stone-200 w-24">Gardien :</span>
+                <input
+                    :value="campaign.guardianName ?? ''"
+                    type="text" placeholder="Nom du gardien"
+                    class="flex-1 min-w-[8rem] min-h-[44px] px-3 bg-black/30 border border-stone-600 rounded text-white focus:outline-none focus:border-amber-500"
+                    @change="updateGuardianName($event)"
+                />
+                <span class="text-sm text-stone-400">Lieu</span>
+                <input
+                    :value="campaign.guardianLocation ?? ''"
+                    type="text" inputmode="numeric" pattern="[0-9]*" placeholder="—"
+                    class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+                    @change="updateMarkerLocation('guardianLocation', 'Gardien', $event)"
+                />
+                <span v-if="campaign.guardianLocation && locationName(campaign.guardianLocation)" class="text-sm text-stone-400">
+                  {{ locationName(campaign.guardianLocation) }}
+                </span>
+              </div>
+
+              <div
+                  v-for="m in campaign.menhirs"
+                  :key="m.id"
+                  class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2"
+              >
+                <span class="font-semibold text-emerald-300 w-24">Menhir :</span>
+                <input
+                    :value="m.intensity"
+                    type="text" inputmode="numeric" pattern="[0-9]*"
+                    class="w-14 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+                    title="Intensité"
+                    @change="updateMenhir(m, 'intensity', $event)"
+                />
+                <span class="text-stone-500">;</span>
+                <span class="text-sm text-stone-400">Lieu</span>
+                <input
+                    :value="m.locationNumber ?? ''"
+                    type="text" inputmode="numeric" pattern="[0-9]*" placeholder="—"
+                    class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+                    @change="updateMenhir(m, 'locationNumber', $event)"
+                />
+                <span v-if="m.locationNumber && locationName(m.locationNumber)" class="text-sm text-stone-400">
+                  {{ locationName(m.locationNumber) }}
+                </span>
+                <button
+                    type="button"
+                    class="ml-auto w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+                    title="Retirer ce menhir"
+                    @click="deleteMenhir(m)"
+                >✕</button>
+              </div>
+
+              <button
+                  type="button"
+                  class="min-h-[44px] px-4 bg-emerald-800/60 hover:bg-emerald-700/60 border border-emerald-700 rounded-lg text-sm font-semibold"
+                  @click="addMenhir"
+              >+ Ajouter un menhir</button>
+        </div>
+
+        <!-- Secrets : du groupe ou d'un personnage -->
+        <div class="mb-8 bg-stone-800/40 rounded-xl border border-stone-700 p-4">
+          <h2 class="text-xl font-bold text-amber-400 mb-3">Secrets ({{ campaign.secrets.length }})</h2>
+
+          <form class="flex flex-wrap items-center gap-2 mb-3" @submit.prevent="addSecret">
+            <input
+                v-model="secretForm.number"
+                type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
+                class="w-20 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
+            />
+            <span v-if="secretForm.number && secretNames[secretForm.number]" class="text-sm text-stone-400">
+              {{ secretNames[secretForm.number] }}
+            </span>
+            <select
+                v-model="secretForm.owner"
+                class="min-h-[44px] px-2 bg-black/30 border border-stone-600 rounded text-white"
+            >
+              <option value="">Groupe</option>
+              <option v-for="c in campaign.characters" :key="c.id" :value="String(c.id)">{{ c.characterType }}</option>
+            </select>
+            <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ajouter</button>
+          </form>
+          <p v-if="secretError" class="mb-3 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">{{ secretError }}</p>
+
+          <div v-for="g in secretGroups" :key="g.key" class="mb-2">
+            <h3 class="text-sm font-semibold text-stone-400 mb-1">{{ g.label }}</h3>
+            <p v-if="!g.items.length" class="text-sm text-stone-500">Aucun secret</p>
+            <ul v-else class="divide-y divide-stone-700/60">
+              <li v-for="s in g.items" :key="s.id" class="flex flex-wrap items-center gap-2 py-1">
+                <span class="font-bold text-amber-400 w-12">{{ s.number }}</span>
+                <span class="flex-1 min-w-[6rem] text-stone-300">{{ secretNames[s.number] ?? '' }}</span>
+                <select
+                    :value="s.characterId === null ? '' : String(s.characterId)"
+                    class="min-h-[44px] px-2 bg-black/30 border border-stone-600 rounded text-white text-sm"
+                    title="Propriétaire"
+                    @change="moveSecret(s, $event)"
+                >
+                  <option value="">Groupe</option>
+                  <option v-for="c in campaign.characters" :key="c.id" :value="String(c.id)">{{ c.characterType }}</option>
+                </select>
+                <button
+                    type="button"
+                    class="w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+                    title="Retirer ce secret"
+                    @click="deleteSecret(s)"
+                >✕</button>
+              </li>
+            </ul>
+          </div>
         </div>
 
         <!-- Locations Section -->
@@ -1229,6 +1575,7 @@ onUnmounted(() => {
                     type="number"
                     min="1"
                     :disabled="isReadOnly"
+                    @change="prefillLocationName"
                     class="w-full px-4 py-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none disabled:opacity-70 disabled:cursor-default"
                     required
                 />
