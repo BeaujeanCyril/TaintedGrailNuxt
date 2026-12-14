@@ -1,0 +1,136 @@
+<script setup lang="ts">
+// Écran du groupe : ce que la table regarde pendant que le lecteur lit.
+// On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
+import { getGame } from '~/utils/games'
+import { useBoardData } from '~/composables/useBoardData'
+
+type View = 'board' | 'scene' | 'both'
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'board', label: 'Plateau' },
+  { key: 'scene', label: 'Lieu en cours' },
+  { key: 'both', label: 'Les deux' }
+]
+
+const route = useRoute()
+const campaignId = computed(() => parseInt(route.params.id as string))
+const { campaign, gameLocations, links, loading } = useBoardData(campaignId)
+const game = computed(() => getGame(campaign.value?.game))
+
+const view = ref<View>('both')
+const screen = ref<HTMLElement | null>(null)
+const fullscreen = ref(false)
+const card = ref<{ image: string; lang: string | null } | null>(null) // carte du verset en cours
+
+const scene = computed(() => {
+  const number = campaign.value?.readingLocation
+  if (!number) return null
+  const known = gameLocations.value[number]
+  return { number, name: known?.name ?? `Lieu ${number}`, image: known?.image ?? null }
+})
+
+function setView(v: View) {
+  view.value = v
+  try { localStorage.setItem('tg-table-view', v) } catch {}
+}
+
+function onFullscreenChange() {
+  fullscreen.value = !!document.fullscreenElement
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await screen.value?.requestFullscreen()
+  } catch (e) {
+    console.error('Plein écran refusé:', e)
+  }
+}
+
+// La carte de rencontre du verset en cours, s'il en a une (le texte du verset n'est pas gardé)
+watch(() => campaign.value?.readingVerse, async (verseId) => {
+  card.value = null
+  if (!verseId) return
+  try {
+    const verse = await $fetch<{ image: string | null; imageLang: string | null }>('/api/game-verses', { query: { id: verseId } })
+    if (verse.image && campaign.value?.readingVerse === verseId) card.value = { image: verse.image, lang: verse.imageLang }
+  } catch {
+    // verset inconnu : pas de carte
+  }
+}, { immediate: true })
+
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem('tg-table-view')
+    if (saved && VIEWS.some(v => v.key === saved)) view.value = saved as View
+  } catch {}
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+})
+onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscreenChange))
+</script>
+
+<template>
+  <div ref="screen" class="min-h-screen bg-stone-900 text-white flex flex-col">
+    <header v-if="!fullscreen" class="bg-stone-800/50 border-b border-stone-700 py-4">
+      <div class="container mx-auto px-4">
+        <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
+        <h1 class="text-2xl font-bold text-amber-400 mt-1">{{ campaign?.name || 'Chargement…' }}</h1>
+        <p class="text-stone-400">{{ game.title }}</p>
+        <CampaignTabs :campaign-id="campaignId" active="table" />
+      </div>
+    </header>
+
+    <div class="px-4 py-2 flex flex-wrap items-center gap-2">
+      <span class="text-sm text-stone-400">Afficher :</span>
+      <button
+          v-for="v in VIEWS"
+          :key="v.key"
+          type="button"
+          class="min-h-[44px] px-4 rounded-lg font-semibold"
+          :class="view === v.key ? 'bg-amber-600' : 'bg-stone-700 hover:bg-stone-600'"
+          :aria-pressed="view === v.key"
+          @click="setView(v.key)"
+      >{{ v.label }}</button>
+      <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-700 hover:bg-stone-600 ml-auto" @click="toggleFullscreen">
+        {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
+      </button>
+    </div>
+
+    <p v-if="loading" class="px-4 text-stone-400">Chargement…</p>
+    <main v-else-if="campaign" class="flex-1 px-4 pb-4 grid gap-4" :class="view === 'both' ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''">
+      <section v-if="view !== 'scene'" class="min-w-0">
+        <p v-if="!campaign.boardTiles.length" class="text-stone-400">Le plateau est vide : posez les cartes depuis l'onglet Exploration.</p>
+        <BoardGrid
+            v-else
+            :campaign="campaign"
+            :game-locations="gameLocations"
+            :links="links"
+            :height-class="fullscreen ? 'h-[calc(100dvh-8.5rem)]' : 'h-[calc(100dvh-19rem)] min-h-[420px]'"
+        />
+      </section>
+
+      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center">
+        <template v-if="scene">
+          <p class="text-stone-400 text-sm uppercase tracking-wide">Lieu {{ scene.number }}</p>
+          <h2 class="text-3xl font-bold text-amber-400 text-center mb-3">{{ scene.name }}</h2>
+          <div class="flex flex-wrap justify-center gap-4 w-full">
+            <img
+                v-if="scene.image"
+                :src="`/content/${scene.image}.jpg`"
+                :alt="`Illustration : ${scene.name}`"
+                class="rounded-xl object-contain max-w-full"
+                :class="view === 'scene' ? 'max-h-[calc(100dvh-14rem)]' : 'max-h-[60dvh]'"
+            />
+            <img
+                v-if="card"
+                :src="`/content/${card.image}.jpg`"
+                alt="Carte de rencontre en cours"
+                class="rounded-xl object-contain max-w-full"
+                :class="view === 'scene' ? 'max-h-[calc(100dvh-14rem)]' : 'max-h-[60dvh]'"
+            />
+          </div>
+        </template>
+        <p v-else class="text-stone-400 mt-8 text-center">Rien n'est en cours de lecture. L'illustration apparaîtra quand le lecteur ouvrira un lieu.</p>
+      </section>
+    </main>
+  </div>
+</template>

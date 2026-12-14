@@ -1,59 +1,15 @@
 <script setup lang="ts">
-// Espace Exploration : on part d'un lieu (celui d'un personnage, un lieu connu, ou un numéro)
+// Espace Exploration : le plateau, puis l'accès direct à un lieu par son numéro
 import { getGame, resolveLocation } from '~/utils/games'
-
-interface Character { id: number; characterType: string; locationNumber: number | null }
-interface Campaign {
-  id: number
-  name: string
-  game: string
-  characters: Character[]
-  locations: { id: number; number: number; name: string }[]
-  replacements: { fromNumber: number; toNumber: number }[]
-}
-interface GameLocation { number: number; name: string; image: string | null }
+import { useBoardData } from '~/composables/useBoardData'
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
-const campaign = ref<Campaign | null>(null)
-const gameLocations = ref<Record<number, GameLocation>>({})
-const loading = ref(true)
+const { campaign, gameLocations, links, loading, reload } = useBoardData(campaignId)
+const game = computed(() => getGame(campaign.value?.game))
 const openNumber = ref('')
 const openError = ref('')
-
-const game = computed(() => getGame(campaign.value?.game))
 const BOOK_OF_SECRETS = 999
-
-// Un lieu retiré est toujours remplacé par son successeur
-function effective(number: number) {
-  return resolveLocation(number, campaign.value?.replacements ?? [])
-}
-
-function card(number: number) {
-  const g = gameLocations.value[number]
-  return {
-    number,
-    name: g?.name ?? campaign.value?.locations.find(l => l.number === number)?.name ?? `Lieu ${number}`,
-    image: g?.image ?? null
-  }
-}
-
-// Lieux où se trouvent les personnages, avec qui s'y trouve
-const partyLocations = computed(() => {
-  const byNumber = new Map<number, string[]>()
-  for (const c of campaign.value?.characters ?? []) {
-    if (!c.locationNumber) continue
-    const n = effective(c.locationNumber)
-    byNumber.set(n, [...(byNumber.get(n) ?? []), c.characterType])
-  }
-  return [...byNumber.entries()].map(([number, who]) => ({ ...card(number), who }))
-})
-
-const knownLocations = computed(() =>
-  (campaign.value?.locations ?? [])
-    .map(l => card(effective(l.number)))
-    .filter((l, i, all) => all.findIndex(x => x.number === l.number) === i)
-    .sort((a, b) => a.number - b.number))
 
 async function open() {
   openError.value = ''
@@ -62,38 +18,26 @@ async function open() {
     openError.value = 'Indiquez un numéro de lieu'
     return
   }
-  await navigateTo(`/campaigns/${campaignId.value}/explore/${effective(number)}`)
+  // Un lieu retiré est toujours remplacé par son successeur
+  await navigateTo(`/campaigns/${campaignId.value}/explore/${resolveLocation(number, campaign.value?.replacements ?? [])}`)
 }
-
-onMounted(async () => {
-  try {
-    campaign.value = await $fetch<Campaign>(`/api/campaigns/${campaignId.value}`)
-    const rows = await $fetch<GameLocation[]>('/api/game-locations', { query: { game: campaign.value.game } })
-    gameLocations.value = Object.fromEntries(rows.map(r => [r.number, r]))
-  } catch (e: any) {
-    if (e.statusCode === 404) await navigateTo('/')
-    console.error('Erreur chargement exploration:', e)
-  } finally {
-    loading.value = false
-  }
-})
 </script>
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <header class="bg-stone-800/50 border-b border-stone-700 py-6">
+    <header class="bg-stone-800/50 border-b border-stone-700 py-4">
       <div class="container mx-auto px-4">
         <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
-        <h1 class="text-3xl font-bold text-amber-400 mt-2">{{ campaign?.name || 'Chargement…' }}</h1>
-        <p class="text-stone-400 mt-1">{{ game.title }}</p>
+        <h1 class="text-2xl font-bold text-amber-400 mt-1">{{ campaign?.name || 'Chargement…' }}</h1>
+        <p class="text-stone-400">{{ game.title }}</p>
         <CampaignTabs :campaign-id="campaignId" active="explore" />
       </div>
     </header>
 
-    <main class="container mx-auto px-4 py-8">
+    <main class="container mx-auto px-4 py-6">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else-if="campaign">
-        <form class="mb-8 flex flex-wrap items-center gap-2" @submit.prevent="open">
+        <form class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="open">
           <label for="open-number" class="text-stone-300">Ouvrir le lieu</label>
           <input
               id="open-number"
@@ -110,28 +54,13 @@ onMounted(async () => {
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>
         </form>
 
-        <template v-for="section in [
-          { title: 'Où sont les personnages', items: partyLocations, empty: 'Aucun personnage n\'a de lieu : indiquez-le dans la fiche de sauvegarde.' },
-          { title: 'Lieux connus', items: knownLocations, empty: 'Aucun lieu enregistré dans cette campagne.' }
-        ]" :key="section.title">
-          <h2 class="text-xl font-bold text-amber-400 mb-3">{{ section.title }}</h2>
-          <p v-if="!section.items.length" class="text-stone-500 mb-8">{{ section.empty }}</p>
-          <div v-else class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
-            <NuxtLink
-                v-for="l in section.items"
-                :key="l.number"
-                :to="`/campaigns/${campaignId}/explore/${l.number}`"
-                class="relative block rounded-xl overflow-hidden border border-stone-700 hover:border-amber-500 bg-stone-800 aspect-[2/3]"
-            >
-              <img v-if="l.image" :src="`/content/${l.image}.thumb.jpg`" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover" />
-              <div class="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/90 to-transparent">
-                <p class="text-amber-400 font-bold text-sm">{{ l.number }}</p>
-                <p class="text-white text-sm font-semibold leading-tight">{{ l.name }}</p>
-                <p v-if="'who' in l" class="text-stone-300 text-xs mt-1">{{ (l as any).who.join(', ') }}</p>
-              </div>
-            </NuxtLink>
-          </div>
-        </template>
+        <h2 class="text-xl font-bold text-amber-400 mb-2">Plateau</h2>
+        <p v-if="!campaign.boardTiles.length" class="text-stone-400 text-sm mb-2">
+          Le plateau est vide. Touchez la case du milieu, tapez le numéro de votre carte Lieu et posez-la.
+          Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
+          et un bouton permet de les dévoiler le moment venu.
+        </p>
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" editable @changed="reload" />
       </template>
     </main>
   </div>

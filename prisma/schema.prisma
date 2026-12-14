@@ -24,6 +24,10 @@ model Campaign {
   precursorLocation Int?
   guardianLocation  Int?
   guardianName      String?
+  // Ce que le lecteur est en train de lire, pour l'ecran du groupe (lieu, et verset GameVerse.id)
+  readingLocation   Int?
+  readingVerse      Int?
+  boardTiles      BoardTile[]
   menhirs         Menhir[]
   secrets         CampaignSecret[]
   locations       Location[]
@@ -133,6 +137,32 @@ model GameVerse {
   imageLang      String? // "fr", ou "en" quand la carte n'existe pas en francais
 
   @@unique([game, locationNumber, number])
+}
+
+// Carte Lieu posee sur le plateau d'une campagne. x croit vers la droite, y vers le bas.
+model BoardTile {
+  id         Int      @id @default(autoincrement())
+  number     Int
+  x          Int
+  y          Int
+  revealed   Boolean  @default(true) // false : carte posee face cachee, pas encore devoilee
+  campaignId Int
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, number])
+  @@unique([campaignId, x, y])
+}
+
+// Cle de direction d'une carte Lieu : le numero imprime sur un de ses 4 cotes
+// (N, E, S, W). neighbor = 0 : on sait qu'il n'y a pas de carte de ce cote.
+// Saisi au fil du jeu et partage par toutes les campagnes du meme jeu.
+model GameLocationLink {
+  game      String
+  number    Int
+  direction String
+  neighbor  Int
+
+  @@id([game, number, direction])
 }
 
 // Secret detenu dans une campagne : par le groupe (characterId vide) ou par un personnage

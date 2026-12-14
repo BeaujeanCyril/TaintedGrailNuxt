@@ -33,7 +33,8 @@ export default defineEventHandler(async (event) => {
       },
       menhirs: {
         orderBy: { id: 'asc' }
-      }
+      },
+      boardTiles: true
     }
   })
 

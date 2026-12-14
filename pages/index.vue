@@ -180,6 +180,10 @@ onMounted(loadCampaigns)
             <h1 class="text-3xl font-bold text-amber-400">Tainted Grail</h1>
             <p class="text-stone-400 mt-1">Choisissez une campagne</p>
           </div>
+          <NuxtLink
+              to="/admin/locations"
+              class="ml-auto min-h-[44px] px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center"
+          >Cartes Lieu</NuxtLink>
           <a
               href="https://cyriongames.fr"
               class="px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center gap-2"

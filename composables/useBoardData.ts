@@ -1,0 +1,63 @@
+// Données dont le plateau a besoin : la campagne, les lieux du jeu et les clés de direction.
+// Se recharge tout seul quand un autre appareil change quelque chose.
+import { useCampaignSync } from '~/composables/useCampaignSync'
+import type { Direction } from '~/utils/directions'
+
+export interface BoardTile { id: number; number: number; x: number; y: number; revealed: boolean }
+export interface BoardCampaign {
+  id: number
+  name: string
+  game: string
+  characters: { id: number; characterType: string; locationNumber: number | null }[]
+  menhirs: { id: number; intensity: number; locationNumber: number | null }[]
+  locations: { id: number; number: number; name: string }[]
+  replacements: { fromNumber: number; toNumber: number }[]
+  boardTiles: BoardTile[]
+  guardianLocation: number | null
+  guardianName: string | null
+  precursorLocation: number | null
+  readingLocation: number | null
+  readingVerse: number | null
+}
+export interface GameLocationInfo { number: number; name: string; image: string | null }
+export type BoardLinks = Record<number, Partial<Record<Direction, number>>>
+
+const EVENTS = [
+  'board.updated', 'links.updated', 'reading.updated', 'campaign.updated',
+  'character.created', 'character.updated', 'character.deleted',
+  'menhir.updated', 'menhir.deleted', 'replacement.updated', 'replacement.deleted',
+  'location.created', 'location.updated', 'location.deleted'
+]
+
+export function useBoardData(campaignId: Ref<number>) {
+  const campaign = ref<BoardCampaign | null>(null)
+  const gameLocations = ref<Record<number, GameLocationInfo>>({})
+  const links = ref<BoardLinks>({})
+  const loading = ref(true)
+
+  async function reload() {
+    campaign.value = await $fetch<BoardCampaign>(`/api/campaigns/${campaignId.value}`)
+    links.value = await $fetch<BoardLinks>('/api/game-links', { query: { game: campaign.value.game } })
+  }
+
+  // Créé dès le setup : onBeforeUnmount ne peut pas être enregistré après un await
+  const sync = useCampaignSync(campaignId.value)
+  onBeforeUnmount(() => sync.disconnect())
+
+  onMounted(async () => {
+    try {
+      await reload()
+      const rows = await $fetch<GameLocationInfo[]>('/api/game-locations', { query: { game: campaign.value!.game } })
+      gameLocations.value = Object.fromEntries(rows.map(r => [r.number, r]))
+    } catch (e: any) {
+      if (e.statusCode === 404) await navigateTo('/')
+      console.error('Erreur chargement du plateau:', e)
+    } finally {
+      loading.value = false
+    }
+    EVENTS.forEach(t => sync.on(t, () => reload().catch(e => console.error('Erreur rechargement:', e))))
+    sync.connect()
+  })
+
+  return { campaign, gameLocations, links, loading, reload }
+}

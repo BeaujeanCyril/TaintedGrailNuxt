@@ -63,12 +63,22 @@ async function load() {
       return
     }
     verse.value = found
+    publish(found.id)
   } catch {
     verse.value = null
     missing.value = true
+    publish(null)
   } finally {
     loading.value = false
   }
+}
+
+// L'écran du groupe suit la lecture : on lui dit quel lieu et quel verset sont ouverts
+function publish(verseId: number | null) {
+  $fetch(`/api/campaigns/${props.campaignId}/reading`, {
+    method: 'PUT',
+    body: { location: props.location, verse: verseId }
+  }).catch(e => console.error('Erreur synchro de la lecture:', e))
 }
 
 // Une issue sans texte de résultat mène tout droit à la suite ; sinon on montre d'abord le résultat
