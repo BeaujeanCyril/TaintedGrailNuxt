@@ -3,6 +3,7 @@
 // Le verset en cours vit dans l'adresse (?v=<id>) : le retour arrière du navigateur
 // remonte donc le fil de la lecture, et un lien se partage tel quel.
 import { renderGameText } from '~/utils/gameText'
+import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 interface Outcome {
   req: string | null
@@ -47,7 +48,9 @@ function isPlainStep(e: { outcomes: { req: string | null }[] }) {
   return e.outcomes.length === 1 && !e.outcomes[0].req
 }
 const hasRealConditions = computed(() => conditions.value.some(e => !isPlainStep(e)))
-const isEntry = computed(() => verse.value?.number === verse.value?.entryNumber)
+// Verset du Livre des Secrets lu depuis un autre lieu
+const inBook = computed(() => !!verse.value && verse.value.locationNumber !== props.location)
+const isEntry = computed(() => !inBook.value && verse.value?.number === verse.value?.entryNumber)
 
 function exploreLink(location: number, verseId?: number) {
   return { path: `/campaigns/${props.campaignId}/explore/${location}`, query: verseId ? { v: String(verseId) } : {} }
@@ -63,8 +66,10 @@ async function load() {
     const found = await $fetch<Verse>('/api/game-verses', {
       query: v ? { id: v } : { game: props.game, location: props.location }
     })
-    // Un renvoi peut viser un verset d'un autre lieu : on change alors de page
-    if (found.locationNumber !== props.location) {
+    // Un renvoi peut viser un verset d'un autre lieu : on change alors de page.
+    // Sauf pour le Livre des Secrets, où le journal envoie souvent lire un verset : ce n'est pas
+    // un lieu, on le lit donc sans quitter celui qu'on explore.
+    if (found.locationNumber !== props.location && found.locationNumber !== BOOK_OF_SECRETS) {
       await navigateTo(exploreLink(found.locationNumber, found.id), { replace: true })
       return
     }
@@ -96,11 +101,22 @@ async function choose(key: string, outcome: Outcome) {
   picked.value = picked.value === key ? null : key
 }
 
+// Une issue dont le résultat annonce « Fin de l'exploration » ramène au plateau, sauf si elle
+// renvoie à un verset ou à un autre lieu. Dans les données, un renvoi au lieu en cours (ou au
+// Livre des Secrets) accompagne souvent cette fin : il ne compte pas comme une suite.
+function endsExploration(outcome: Outcome) {
+  const stays = !outcome.location || outcome.location === props.location || outcome.location === BOOK_OF_SECRETS
+  return !outcome.verse && stays && /fin de l[’']exploration/i.test(outcome.res ?? '')
+}
+
 async function follow(outcome: Outcome) {
-  if (outcome.verse) {
+  if (endsExploration(outcome)) {
+    await navigateTo(`/campaigns/${props.campaignId}/explore`)
+  } else if (outcome.verse) {
     await navigateTo(exploreLink(props.location, outcome.verse))
   } else if (outcome.location) {
-    await navigateTo(exploreLink(outcome.location))
+    // Depuis un verset du Livre des Secrets, « retour au livre » veut dire : retour au lieu exploré
+    await navigateTo(exploreLink(outcome.location === BOOK_OF_SECRETS ? props.location : outcome.location))
   }
 }
 
@@ -123,9 +139,10 @@ async function goToNumber() {
 }
 
 function followLabel(outcome: Outcome) {
+  if (endsExploration(outcome)) return 'Retour au plateau'
   if (outcome.verse) return 'Continuer'
   // Dans l'appli d'origine, la plupart de ces issues visent le lieu en cours : on repart de son entrée
-  if (outcome.location === props.location) return 'Revenir au début du lieu'
+  if (outcome.location === props.location || outcome.location === BOOK_OF_SECRETS) return 'Revenir au début du lieu'
   if (outcome.location) return `Aller au lieu ${outcome.location}`
   return ''
 }
@@ -141,14 +158,14 @@ watch(() => [props.game, props.location, route.query.v], async () => {
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <h2 class="text-xl font-bold text-amber-400">
         Journal d'exploration
-        <span v-if="verse" class="text-sm font-normal text-stone-400">· verset {{ verse.number }}</span>
+        <span v-if="verse" class="text-sm font-normal text-stone-400">· <template v-if="inBook">{{ verse.locationName || 'Livre des Secrets' }}, </template>verset {{ verse.number }}</span>
       </h2>
       <div class="flex items-center gap-2">
         <NuxtLink
             v-if="verse && !isEntry"
             :to="exploreLink(location)"
             class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm"
-        >Début du lieu</NuxtLink>
+        >{{ inBook ? 'Revenir au lieu' : 'Début du lieu' }}</NuxtLink>
         <form class="flex items-center gap-1" @submit.prevent="goToNumber">
           <label class="sr-only" for="journal-jump">Aller au verset</label>
           <input

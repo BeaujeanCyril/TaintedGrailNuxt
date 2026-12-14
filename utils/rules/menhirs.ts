@@ -22,3 +22,8 @@ export function parseMenhirDial(raw: string): MenhirDial | undefined {
   if (text === '' || text === MENHIR_INACTIVE || text === '—') return null
   return /^[0-9]+$/.test(text) ? parseInt(text) : undefined
 }
+
+// Cadran d'un menhir qu'on vient d'activer : 8 à un joueur, 7 à deux, 6 à trois, 5 à quatre (livret, mise en place).
+export function menhirStartDial(characters: number): number {
+  return 9 - Math.min(Math.max(characters, 1), 4)
+}

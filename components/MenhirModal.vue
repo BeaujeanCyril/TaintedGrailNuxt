@@ -1,0 +1,114 @@
+<script setup lang="ts">
+// Fenêtre d'un menhir de Tainted Grail, ouverte depuis son symbole sur la carte : on y lit le coût
+// d'activation, puis on indique qu'on le paie. Le menhir s'active alors pour la durée prévue
+// (voir utils/rules/menhirs.ts). Kings of Ruin aura sa propre fenêtre.
+import { renderGameText } from '~/utils/gameText'
+import { isMenhirActive, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
+
+const props = defineProps<{
+  campaignId: number
+  game: string
+  number: number
+  name: string
+  label: string                                     // nom du menhir dans ce jeu
+  menhir: { id: number; intensity: MenhirDial } | null  // menhir déjà posé sur ce lieu
+  characters: number
+}>()
+const emit = defineEmits<{ changed: []; close: [] }>()
+
+const cost = ref<string | null>(null)
+const loading = ref(true)
+const saving = ref(false)
+const error = ref('')
+const active = computed(() => isMenhirActive(props.menhir?.intensity))
+const dial = ref(String(active.value ? props.menhir!.intensity : menhirStartDial(props.characters)))
+
+async function save(intensity: MenhirDial) {
+  saving.value = true
+  error.value = ''
+  try {
+    if (props.menhir) {
+      await $fetch(`/api/campaigns/${props.campaignId}/menhirs/${props.menhir.id}`, { method: 'PUT', body: { intensity } })
+    } else {
+      await $fetch(`/api/campaigns/${props.campaignId}/menhirs`, { method: 'POST', body: { intensity, locationNumber: props.number } })
+    }
+    emit('changed')
+    emit('close')
+  } catch (e: any) {
+    error.value = e.data?.statusMessage || "Impossible d'enregistrer le menhir"
+  } finally {
+    saving.value = false
+  }
+}
+
+function activate() {
+  const value = parseMenhirDial(dial.value)
+  if (value === undefined || value === null) {
+    error.value = 'Indiquez la durée : un nombre de 0 à 9'
+    return
+  }
+  save(value)
+}
+
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') emit('close')
+}
+
+onMounted(async () => {
+  document.addEventListener('keydown', onKey)
+  try {
+    const l = await $fetch<{ menhirCost: string | null }>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
+    cost.value = l.menhirCost
+  } catch {
+    cost.value = null
+  } finally {
+    loading.value = false
+  }
+})
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+        class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="menhir-title"
+        @click.self="emit('close')"
+    >
+      <form class="w-full max-w-md max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl" @submit.prevent="activate">
+        <p class="text-sm uppercase tracking-wide text-stone-400">Lieu {{ number }} · {{ name }}</p>
+        <h2 id="menhir-title" class="text-lg font-bold text-amber-400">{{ label }}</h2>
+        <p class="mb-3 text-sm" :class="active ? 'text-emerald-400' : 'text-stone-400'">
+          {{ active ? `Actif, cadran ${menhir!.intensity}` : 'Inactif' }}
+        </p>
+
+        <h3 class="text-xs uppercase tracking-wide text-stone-400 mb-1">Coût d'activation</h3>
+        <p v-if="loading" class="text-stone-400 text-sm">Chargement…</p>
+        <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" v-html="renderGameText(cost)" />
+        <p v-else class="text-stone-400 text-sm">Pas de coût connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
+
+        <label for="menhir-dial" class="block mt-4 text-sm text-stone-300">Durée : valeur du cadran</label>
+        <input
+            id="menhir-dial"
+            v-model="dial"
+            type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+            class="w-24 min-h-[44px] px-3 text-center text-xl bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
+        />
+        <p class="mt-1 text-xs text-stone-400">
+          Prévu pour {{ characters }} personnage(s) : {{ menhirStartDial(characters) }}. Le cadran descend jusqu'à 0, sa dernière journée d'effet.
+        </p>
+
+        <p v-if="error" class="mt-2 text-sm text-red-400" role="alert">{{ error }}</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="submit" :disabled="saving" class="flex-1 min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 rounded-lg font-semibold text-white">
+            {{ active ? 'Changer le cadran' : 'Coût payé : activer' }}
+          </button>
+          <button v-if="active" type="button" :disabled="saving" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 disabled:opacity-50 rounded-lg text-white" @click="save(null)">Rendre inactif</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="emit('close')">Annuler</button>
+        </div>
+      </form>
+    </div>
+  </Teleport>
+</template>

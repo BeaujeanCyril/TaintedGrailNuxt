@@ -8,6 +8,7 @@
 import { findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
+import type { TileAction } from '~/components/BoardTileSymbols.vue'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 
 type Pending =
@@ -210,6 +211,24 @@ onMounted(() => {
   showNumbers.value = readFlag('tg-board-numbers')
 })
 
+const menhirAt = ref<number | null>(null) // lieu dont la fenêtre du menhir est ouverte
+const dreamAt = ref<number | null>(null)  // lieu dont la fenêtre des rêves est ouverte
+const exploreAt = ref<number | null>(null) // lieu dont la fenêtre d'exploration est ouverte par son symbole
+
+// Un symbole cliquable de la carte ouvre sa fenêtre, que le volet de gestion soit ouvert ou non
+function openTile(action: TileAction, number: number) {
+  if (action === 'menhir') menhirAt.value = number
+  else if (action === 'dream') dreamAt.value = number
+  else exploreAt.value = number
+}
+const exploreTile = computed(() => {
+  const number = exploreAt.value ?? (managing.value ? null : selected.value)
+  return number === null ? null : tiles.value.find(t => t.number === number) ?? null
+})
+
+// Volet de gestion ouvert : toucher une carte la sélectionne pour la gérer, au lieu de proposer de l'explorer
+const managing = ref(false)
+
 const target = ref<{ x: number; y: number } | null>(null) // case libre où l'on pose une carte
 const targetSuggestion = ref<number | null>(null)
 const targetClosed = ref(false)
@@ -331,6 +350,11 @@ async function setTargetClosed(closed: boolean) {
   if (ok) target.value = null
 }
 
+function closeExplore() {
+  exploreAt.value = null
+  if (!managing.value) selected.value = null
+}
+
 function onCell(c: Cell) {
   if (!props.editable) return
   error.value = ''
@@ -373,6 +397,7 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" @click="center">Recentrer</button>
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
       <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
+      <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null">Gestion</button>
       <p v-if="pending" class="flex items-center gap-2 text-amber-300 text-sm">
         {{ pendingLabel }}
         <button type="button" class="tool" @click="pending = null">Annuler</button>
@@ -409,20 +434,55 @@ watch(() => props.links, resetLinkForm)
         @close="target = null"
     />
 
-    <!-- Panneau : la carte choisie -->
-    <div v-if="editable && selectedTile" class="mb-2 p-3 bg-stone-800 border border-stone-600 rounded-lg space-y-3">
+    <!-- Symbole du menhir touché : coût d'activation et activation -->
+    <MenhirModal
+        v-if="editable && menhirAt !== null"
+        :campaign-id="campaign.id"
+        :game="campaign.game"
+        :number="menhirAt"
+        :name="locationName(menhirAt)"
+        :label="game.labels.menhir"
+        :menhir="menhirsAt(menhirAt)[0] ?? null"
+        :characters="campaign.characters.length"
+        @changed="emit('changed')"
+        @close="menhirAt = null"
+    />
+
+    <!-- Carte touchée, hors gestion : on demande seulement à l'explorer -->
+    <BoardTileModal
+        v-if="editable && exploreTile"
+        :campaign-id="campaign.id"
+        :number="exploreTile.number"
+        :name="locationName(exploreTile.number)"
+        :revealed="exploreTile.revealed"
+        @reveal="setRevealed(exploreTile, true); closeExplore()"
+        @close="closeExplore()"
+    />
+
+    <!-- Symbole Rêve touché : le rêve et le cauchemar du lieu -->
+    <LocationDreamModal
+        v-if="editable && dreamAt !== null"
+        :game="campaign.game"
+        :number="dreamAt"
+        :name="locationName(dreamAt)"
+        @close="dreamAt = null"
+    />
+
+    <!-- Volet de gestion : tout ce qui modifie la carte choisie (côtés, déplacement, retrait, pions) -->
+    <SideDrawer v-if="editable && managing" title="Gestion du plateau" @close="managing = false; selected = null">
+      <p v-if="error" class="p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm" role="alert">{{ error }}</p>
+      <p v-if="!selectedTile" class="text-stone-400">Touchez une carte du plateau pour la gérer : ses côtés, son déplacement, son retrait, les personnages à y amener.</p>
+      <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <p class="font-semibold text-white mr-2">
+        <p class="w-full font-semibold text-white">
           <span class="text-amber-400">{{ selectedTile.number }}</span>
           {{ selectedTile.revealed ? locationName(selectedTile.number) : 'Carte face cachée' }}
         </p>
         <button v-if="!selectedTile.revealed" type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="setRevealed(selectedTile, true)">Dévoiler</button>
-        <NuxtLink v-else :to="`/campaigns/${campaign.id}/explore/${selectedTile.number}`" class="min-h-[44px] px-4 flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</NuxtLink>
         <button type="button" class="tool" @click="pending = { kind: 'move', number: selectedTile.number }; selected = null">Déplacer la carte</button>
         <button v-if="selectedTile.revealed" type="button" class="tool" @click="setRevealed(selectedTile, false)">Remettre face cachée</button>
         <button type="button" class="tool" @click="removeTile(selectedTile)">Retirer du plateau</button>
         <button type="button" class="tool" @click="removeTile(selectedTile, true)">Liée par erreur : retirer</button>
-        <button type="button" class="tool" @click="selected = null">Fermer</button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -469,7 +529,8 @@ watch(() => props.links, resetLinkForm)
         </div>
         <button type="submit" class="mt-2 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Enregistrer les côtés</button>
       </form>
-    </div>
+      </template>
+    </SideDrawer>
 
     <!-- La grille -->
     <div ref="viewport" class="overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="heightClass || 'h-[70dvh]'">
@@ -513,6 +574,9 @@ watch(() => props.links, resetLinkForm)
                     :labels="symbolLabels"
                     :dials="menhirsAt(c.tile.number).map(m => m.intensity)"
                     :show-inactive="showNumbers"
+                    :clickable="editable"
+                    :menhir-clickable="game.hasGuardians"
+                    @open="action => openTile(action, c.tile!.number)"
                 />
               </p>
               <p v-if="showNames" class="absolute bottom-1 left-1 right-1 flex">
