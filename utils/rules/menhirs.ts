@@ -24,6 +24,7 @@ export function parseMenhirDial(raw: string): MenhirDial | undefined {
 }
 
 // Cadran d'un menhir qu'on vient d'activer : 8 à un joueur, 7 à deux, 6 à trois, 5 à quatre (livret, mise en place).
+// Activer un menhir déjà actif le ramène simplement à cette valeur : les durées ne se cumulent pas.
 export function menhirStartDial(characters: number): number {
   return 9 - Math.min(Math.max(characters, 1), 4)
 }

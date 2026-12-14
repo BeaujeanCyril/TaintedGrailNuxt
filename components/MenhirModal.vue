@@ -21,7 +21,8 @@ const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const active = computed(() => isMenhirActive(props.menhir?.intensity))
-const dial = ref(String(active.value ? props.menhir!.intensity : menhirStartDial(props.characters)))
+// Toujours la durée prévue : réactiver un menhir actif le ramène à cette valeur, sans cumul
+const dial = ref(String(menhirStartDial(props.characters)))
 
 async function save(intensity: MenhirDial) {
   saving.value = true
@@ -98,12 +99,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         />
         <p class="mt-1 text-xs text-stone-400">
           Prévu pour {{ characters }} personnage(s) : {{ menhirStartDial(characters) }}. Le cadran descend jusqu'à 0, sa dernière journée d'effet.
+          <template v-if="active">Réactiver ce menhir le ramène à cette valeur : les durées ne se cumulent pas.</template>
         </p>
 
         <p v-if="error" class="mt-2 text-sm text-red-400" role="alert">{{ error }}</p>
         <div class="mt-4 flex flex-wrap gap-2">
           <button type="submit" :disabled="saving" class="flex-1 min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 rounded-lg font-semibold text-white">
-            {{ active ? 'Changer le cadran' : 'Coût payé : activer' }}
+            {{ active ? 'Coût payé : réactiver' : 'Coût payé : activer' }}
           </button>
           <button v-if="active" type="button" :disabled="saving" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 disabled:opacity-50 rounded-lg text-white" @click="save(null)">Rendre inactif</button>
           <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="emit('close')">Annuler</button>
