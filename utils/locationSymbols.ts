@@ -2,14 +2,15 @@
 // le menhir et le rêve (voir labels dans utils/games.ts).
 import type { GameDef } from '~/utils/games'
 
-export type LocationSymbol = 'menhir' | 'dream' | 'friendly' | 'hostile' | 'lightning'
+export type LocationSymbol = 'menhir' | 'dream' | 'friendly' | 'hostile' | 'lightning' | 'sanctuary'
 
 export const LOCATION_SYMBOLS: { key: LocationSymbol; label: string }[] = [
   { key: 'menhir', label: 'Menhir' },
   { key: 'dream', label: 'Rêve' },
   { key: 'friendly', label: 'Communauté amicale' },
   { key: 'hostile', label: 'Communauté hostile' },
-  { key: 'lightning', label: 'Éclair' }
+  { key: 'lightning', label: 'Éclair' },
+  { key: 'sanctuary', label: 'Sanctuaire' }
 ]
 
 // Les symboles avec le nom que leur donne le jeu

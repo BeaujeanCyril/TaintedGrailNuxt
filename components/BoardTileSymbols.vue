@@ -22,7 +22,8 @@ const COLORS: Record<LocationSymbol, string> = {
   dream: 'text-indigo-200',
   friendly: 'text-emerald-300',
   hostile: 'text-red-400',
-  lightning: 'text-yellow-300'
+  lightning: 'text-yellow-300',
+  sanctuary: 'text-sky-300'
 }
 
 const active = computed(() => props.dials.filter(isMenhirActive))
