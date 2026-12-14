@@ -226,9 +226,13 @@ onMounted(load)
                   <span v-if="isComplete(l.number)" class="ml-1 text-emerald-400" title="Les quatre côtés sont renseignés">✓</span>
                 </td>
                 <td class="py-1 px-3">
-                  <span class="inline-flex gap-1 text-amber-300">
-                    <span v-for="s in symbolLabels.filter(x => l.symbols?.includes(x.key))" :key="s.key" :title="s.label">
-                      <LocationSymbolIcon :symbol="s.key" /><span class="sr-only">{{ s.label }}</span>
+                  <span class="flex flex-wrap gap-1">
+                    <span
+                        v-for="s in symbolLabels.filter(x => l.symbols?.includes(x.key))"
+                        :key="s.key"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/40 border border-stone-600 text-amber-300 text-xs whitespace-nowrap"
+                    >
+                      <LocationSymbolIcon :symbol="s.key" />{{ s.label }}
                     </span>
                   </span>
                 </td>
