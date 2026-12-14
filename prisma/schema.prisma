@@ -316,3 +316,15 @@ model GameSetting {
   game      String @id
   cardBleed Float? // marge rognée sur chaque bord des illustrations, en part de la largeur
 }
+
+// Cartes voisines par le dessin mais sans clé de direction entre elles : on ne passe pas de
+// l'une à l'autre (un mur, une falaise), mais elles se touchent sur la carte du jeu.
+// Ne sert qu'à disposer la carte dans l'administration ; le plateau des campagnes suit les clés.
+model GameLocationAttach {
+  game      String
+  number    Int
+  direction String
+  neighbor  Int
+
+  @@id([game, number, direction])
+}

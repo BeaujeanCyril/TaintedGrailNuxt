@@ -3,9 +3,10 @@ import { requireGame } from '~/server/utils/gameLocations'
 import { DIRECTIONS, NO_NEIGHBOR } from '~/utils/directions'
 
 // Déplace une carte sur la carte du jeu (administration) : { game, number, neighbors: { N?: 102, ... } }
-// La carte quitte ses anciennes voisines, puis est reliée à celles de sa nouvelle case, dans les
-// deux sens. neighbors vide : la carte est simplement détachée. Ses côtés notés « aucune carte »
-// sont gardés, sauf là où une voisine arrive.
+// La carte quitte ses anciennes voisines (clés et accroches), puis est reliée à celles de sa
+// nouvelle case, dans les deux sens. neighbors vide : la carte est simplement détachée.
+// Un côté noté « pas de passage », sur elle ou sur la voisine, reste tel quel : les deux cartes
+// sont alors seulement accrochées. Sinon le lien devient une clé de direction.
 // reject : [{ number, direction, neighbor }], les voisinages proposés que ce déplacement contredit ;
 // ils sont retirés des propositions, sinon la carte serait ramenée à son ancienne place.
 export default defineEventHandler(async (event) => {
@@ -31,8 +32,26 @@ export default defineEventHandler(async (event) => {
     // La carte quitte sa place : ses liens vers des cartes, et ceux des cartes qui la désignent
     await tx.gameLocationLink.deleteMany({ where: { game, number, neighbor: { not: NO_NEIGHBOR } } })
     await tx.gameLocationLink.deleteMany({ where: { game, neighbor: number } })
+    await tx.gameLocationAttach.deleteMany({ where: { game, OR: [{ number }, { neighbor: number }] } })
     for (const d of given) {
       const m: number = neighbors[d.key]
+      const [mine, theirs] = await Promise.all([
+        tx.gameLocationLink.findUnique({ where: { game_number_direction: { game, number, direction: d.key } } }),
+        tx.gameLocationLink.findUnique({ where: { game_number_direction: { game, number: m, direction: d.opposite } } })
+      ])
+      if (mine?.neighbor === NO_NEIGHBOR || theirs?.neighbor === NO_NEIGHBOR) {
+        // pas de passage entre elles : accroche seule ; la voisine quitte celle qu'elle avait là
+        const old = await tx.gameLocationAttach.findUnique({ where: { game_number_direction: { game, number: m, direction: d.opposite } } })
+        if (old) await tx.gameLocationAttach.deleteMany({ where: { game, number: old.neighbor, direction: d.key, neighbor: m } })
+        await tx.gameLocationAttach.deleteMany({ where: { game, number: m, direction: d.opposite } })
+        await tx.gameLocationAttach.createMany({
+          data: [
+            { game, number, direction: d.key, neighbor: m },
+            { game, number: m, direction: d.opposite, neighbor: number }
+          ]
+        })
+        continue
+      }
       // La voisine avait peut-être une autre carte de ce côté : celle-ci perd son lien retour
       const before = await tx.gameLocationLink.findUnique({
         where: { game_number_direction: { game, number: m, direction: d.opposite } }

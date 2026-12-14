@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Vérification des côtés d'une carte Lieu : la carte au centre, ses voisines autour, bord à bord,
-// pour juger à l'œil si les dessins se prolongent. Pour chaque côté : la voisine confirmée ou
-// proposée, les candidates de l'analyse d'image, et de quoi corriger.
+// pour juger à l'œil si les dessins se prolongent. Pour chaque côté : la voisine (clé de direction,
+// accroche sans passage, ou proposition), les candidates de l'analyse d'image, et de quoi corriger.
 import { DIRECTIONS, NO_NEIGHBOR, type Direction } from '~/utils/directions'
-import { sideOf, type Links, type Suggestions } from '~/utils/gameMap'
+import { sideOf, type MapData } from '~/utils/gameMap'
 
 interface Info { number: number; name: string; image: string | null }
 
@@ -11,8 +11,7 @@ const props = defineProps<{
   game: string
   number: number
   locations: Record<number, Info>
-  links: Links
-  suggestions: Suggestions
+  data: MapData
   maxScore: number
   bleed: number
 }>()
@@ -24,7 +23,7 @@ const saving = ref(false)
 const error = ref('')
 
 const sides = computed(() => Object.fromEntries(DIRECTIONS.map(d =>
-  [d.key, sideOf(props.number, d.key, props.links, props.suggestions, props.maxScore)])) as Record<Direction, ReturnType<typeof sideOf>>)
+  [d.key, sideOf(props.number, d.key, props.data, props.maxScore)])) as Record<Direction, ReturnType<typeof sideOf>>)
 const proposedCount = computed(() => DIRECTIONS.filter(d => sides.value[d.key].status === 'proposed').length)
 
 function label(d: Direction) {
@@ -32,7 +31,7 @@ function label(d: Direction) {
 }
 function shownNumber(d: Direction) {
   const s = sides.value[d]
-  return s.status === 'confirmed' || s.status === 'proposed' ? s.number : null
+  return s.status === 'confirmed' || s.status === 'proposed' || s.status === 'attached' ? s.number : null
 }
 // Écart entre deux bords : plus il est petit, plus les dessins se prolongent
 function confidence(score: number) {
@@ -52,23 +51,59 @@ async function save(links: Partial<Record<Direction, number | null>>) {
   }
 }
 
-function saveManual(d: Direction) {
-  const raw = manual.value[d].trim()
-  if (!/^[0-9]+$/.test(raw) || parseInt(raw) < 1) {
-    error.value = `Numéro invalide (${label(d).toLowerCase()})`
-    return
+// Accroche (ou décroche, avec null) une carte par le dessin, sans clé de direction
+async function attach(d: Direction, neighbor: number | null, quiet = false) {
+  saving.value = true
+  error.value = ''
+  try {
+    await $fetch('/api/game-map/attach', { method: 'PUT', body: { game: props.game, number: props.number, direction: d, neighbor } })
+    if (!quiet) emit('changed')
+  } catch (e: any) {
+    error.value = e.data?.statusMessage || "Erreur lors de l'enregistrement"
+  } finally {
+    saving.value = false
   }
-  manual.value[d] = ''
-  save({ [d]: parseInt(raw) })
 }
 
-function confirmProposed() {
+function manualNumber(d: Direction) {
+  const raw = manual.value[d].trim()
+  if (!/^[0-9]+$/.test(raw) || parseInt(raw) < 1) {
+    error.value = `Indiquez un numéro (${label(d).toLowerCase()})`
+    return null
+  }
+  manual.value[d] = ''
+  return parseInt(raw)
+}
+
+// « Passage » : clé de direction. « Accrocher » : les cartes se touchent, sans passage.
+async function saveManual(d: Direction, withKey: boolean) {
+  const n = manualNumber(d)
+  if (n === null) return
+  if (withKey) {
+    await attach(d, null, true)
+    await save({ [d]: n })
+  } else {
+    await attach(d, n)
+  }
+}
+
+// Efface tout ce qui est fixé de ce côté : la clé et l'accroche
+async function clearSide(d: Direction) {
+  await attach(d, null, true)
+  await save({ [d]: null })
+}
+
+// Une proposition devient une clé, sauf si un des deux côtés est noté sans passage : alors une accroche
+async function confirmProposed() {
   const links: Partial<Record<Direction, number>> = {}
   for (const d of DIRECTIONS) {
     const s = sides.value[d.key]
-    if (s.status === 'proposed') links[d.key] = s.number
+    if (s.status !== 'proposed') continue
+    if (s.noKey) await attach(d.key, s.number, true)
+    else links[d.key] = s.number
   }
-  save(links)
+  if (Object.keys(links).length) await save(links)
+  else emit('changed')
 }
 
 watch(() => props.number, () => { manual.value = { N: '', E: '', S: '', W: '' }; error.value = '' })
@@ -92,12 +127,12 @@ watch(() => props.number, () => { manual.value = { N: '', E: '', S: '', W: '' };
               @click="emit('open', shownNumber(key)!)"
           >
             <LocationTileImage v-if="locations[shownNumber(key)!]?.image" :image="locations[shownNumber(key)!].image!" :bleed="bleed" thumb />
-            <span class="absolute top-0.5 left-0.5 px-1 rounded font-bold text-xs" :class="sides[key].status === 'proposed' ? 'bg-amber-500 text-black' : 'bg-black/70 text-amber-300'">
+            <span class="absolute top-0.5 left-0.5 px-1 rounded font-bold text-xs" :class="sides[key].status === 'proposed' ? 'bg-amber-500 text-black' : sides[key].status === 'attached' ? 'bg-sky-700 text-white' : 'bg-black/70 text-amber-300'">
               {{ shownNumber(key) }}{{ sides[key].status === 'proposed' ? ' ?' : '' }}
             </span>
           </button>
           <span v-else-if="key" class="absolute inset-0 flex items-center justify-center text-xs text-stone-500">
-            {{ sides[key].status === 'none' ? 'aucune' : '?' }}
+            {{ sides[key].status === 'none' ? 'pas de passage' : '?' }}
           </span>
         </div>
       </template>
@@ -115,22 +150,23 @@ watch(() => props.number, () => { manual.value = { N: '', E: '', S: '', W: '' };
     <section v-for="d in DIRECTIONS" :key="d.key" class="p-3 bg-black/20 rounded-lg">
       <h3 class="font-semibold text-white">
         {{ d.label }} :
-        <span v-if="sides[d.key].status === 'confirmed'" class="text-emerald-400">{{ (sides[d.key] as any).number }} {{ locations[(sides[d.key] as any).number]?.name }} (confirmé)</span>
-        <span v-else-if="sides[d.key].status === 'none'" class="text-emerald-400">aucune carte (confirmé)</span>
-        <span v-else-if="sides[d.key].status === 'proposed'" class="text-amber-300">{{ (sides[d.key] as any).number }} {{ locations[(sides[d.key] as any).number]?.name }} (proposé)</span>
+        <span v-if="sides[d.key].status === 'confirmed'" class="text-emerald-400">{{ (sides[d.key] as any).number }} {{ locations[(sides[d.key] as any).number]?.name }} (passage)</span>
+        <span v-else-if="sides[d.key].status === 'attached'" class="text-sky-300">{{ (sides[d.key] as any).number }} {{ locations[(sides[d.key] as any).number]?.name }} (accrochée, sans passage)</span>
+        <span v-else-if="sides[d.key].status === 'none'" class="text-emerald-400">pas de passage, rien d'accroché</span>
+        <span v-else-if="sides[d.key].status === 'proposed'" class="text-amber-300">{{ (sides[d.key] as any).number }} {{ locations[(sides[d.key] as any).number]?.name }} (proposé{{ (sides[d.key] as any).noKey ? ', en accroche' : '' }})</span>
         <span v-else class="text-stone-400">inconnu</span>
       </h3>
 
       <!-- Candidates de l'analyse d'image -->
       <div class="mt-2 flex flex-wrap gap-2">
         <button
-            v-for="c in suggestions[number]?.[d.key] ?? []"
+            v-for="c in data.suggestions[number]?.[d.key] ?? []"
             :key="c.number"
             type="button"
             :disabled="saving"
             class="min-h-[44px] px-2 rounded-lg border border-stone-600 bg-stone-800 hover:bg-stone-700 text-left text-xs disabled:opacity-50"
-            :title="`Mettre ${c.number} de ce côté`"
-            @click="save({ [d.key]: c.number })"
+            :title="`Reprendre ${c.number} dans le champ ci-dessous`"
+            @click="manual[d.key] = String(c.number)"
         >
           <span class="font-bold text-amber-300 text-sm">{{ c.number }}</span>
           <span class="block text-stone-400">{{ confidence(c.score) }} · {{ c.score }}</span>
@@ -144,16 +180,16 @@ watch(() => props.number, () => { manual.value = { N: '', E: '', S: '', W: '' };
             v-model="manual[d.key]"
             type="text" inputmode="numeric" placeholder="N°"
             class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300"
-            @keyup.enter="saveManual(d.key)"
         />
-        <button type="button" :disabled="saving" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" @click="saveManual(d.key)">Mettre</button>
-        <button type="button" :disabled="saving" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" @click="save({ [d.key]: NO_NEIGHBOR })">Aucune</button>
+        <button type="button" :disabled="saving" class="min-h-[44px] px-3 bg-emerald-800 hover:bg-emerald-700 rounded-lg text-sm disabled:opacity-50" title="Clé de direction : on passe de l'une à l'autre" @click="saveManual(d.key, true)">Passage</button>
+        <button type="button" :disabled="saving" class="min-h-[44px] px-3 bg-sky-800 hover:bg-sky-700 rounded-lg text-sm disabled:opacity-50" title="Les cartes se touchent, sans passage entre elles" @click="saveManual(d.key, false)">Accrocher</button>
+        <button type="button" :disabled="saving" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" title="Aucune clé de direction de ce côté" @click="save({ [d.key]: NO_NEIGHBOR })">Pas de passage</button>
         <button
-            v-if="links[number]?.[d.key] !== undefined"
+            v-if="data.links[number]?.[d.key] !== undefined || data.attach[number]?.[d.key] !== undefined"
             type="button"
             :disabled="saving"
             class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50"
-            @click="save({ [d.key]: null })"
+            @click="clearSide(d.key)"
         >Effacer</button>
       </div>
     </section>

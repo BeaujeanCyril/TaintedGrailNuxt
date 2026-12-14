@@ -15,6 +15,7 @@ const router = useRouter()
 const game = ref(getGame(typeof route.query.game === 'string' ? route.query.game : null).id)
 const locations = ref<Record<number, Info>>({})
 const rawLinks = ref<Links>({})
+const rawAttach = ref<Links>({}) // cartes accrochées : voisines par le dessin, sans passage
 const rawSuggestions = ref<Suggestions>({})
 const loading = ref(true)
 const maxScore = ref(12)      // écart maximal d'une proposition retenue
@@ -34,13 +35,11 @@ const allNumbers = computed(() => Object.keys(locations.value).map(Number).filte
 const merged = computed(() => mergeSpots(
   allNumbers.value,
   Object.fromEntries(allNumbers.value.map(n => [n, locations.value[n].spot])),
-  rawLinks.value,
-  rawSuggestions.value))
+  { links: rawLinks.value, attach: rawAttach.value, suggestions: rawSuggestions.value }))
 const numbers = computed(() => merged.value.reps)
-const links = computed(() => merged.value.links)
-const suggestions = computed(() => merged.value.suggestions)
+const data = computed(() => merged.value.data)
 const threshold = computed(() => (useProposals.value ? maxScore.value : -1))
-const map = computed(() => buildMap(numbers.value, links.value, suggestions.value, threshold.value))
+const map = computed(() => buildMap(numbers.value, data.value, threshold.value))
 const sharedCount = computed(() => Object.values(merged.value.variants).filter(g => g.length > 1).length)
 const joinNumber = ref('')
 
@@ -78,16 +77,17 @@ const cellHeight = computed(() => {
 
 // Chaque voisinage proposé, une seule fois (de la carte au plus petit numéro)
 const proposals = computed(() => {
-  const list: { number: number; side: string; neighbor: number }[] = []
+  const list: { number: number; side: string; neighbor: number; noKey: boolean }[] = []
   for (const n of numbers.value) {
     for (const d of DIRECTIONS) {
-      const s = sideOf(n, d.key, links.value, suggestions.value, threshold.value)
-      if (s.status === 'proposed' && n < s.number) list.push({ number: n, side: d.key, neighbor: s.number })
+      const s = sideOf(n, d.key, data.value, threshold.value)
+      if (s.status === 'proposed' && n < s.number) list.push({ number: n, side: d.key, neighbor: s.number, noKey: s.noKey })
     }
   }
   return list
 })
-const confirmedCount = computed(() => numbers.value.reduce((sum, n) => sum + Object.keys(links.value[n] ?? {}).length, 0))
+const confirmedCount = computed(() => numbers.value.reduce((sum, n) => sum + Object.keys(data.value.links[n] ?? {}).length, 0))
+const attachedCount = computed(() => numbers.value.reduce((sum, n) => sum + Object.keys(data.value.attach[n] ?? {}).length, 0) / 2)
 
 // Cases libres où déposer une carte : celles qui touchent au moins une carte de l'île
 function freeCells(island: { tiles: { number: number; x: number; y: number }[] }) {
@@ -138,7 +138,7 @@ async function move(number: number, neighbors: Record<string, number>) {
   message.value = ''
   // Les voisinages proposés que ce déplacement contredit sont écartés, sinon ils ramèneraient la carte
   const reject = DIRECTIONS.flatMap((d) => {
-    const s = sideOf(number, d.key, links.value, suggestions.value, threshold.value)
+    const s = sideOf(number, d.key, data.value, threshold.value)
     if (s.status !== 'proposed' || neighbors[d.key] === s.number) return []
     // pour toutes les cartes des deux emplacements, sinon une variante referait la proposition
     const mine = merged.value.variants[number] ?? [number]
@@ -155,7 +155,11 @@ async function move(number: number, neighbors: Record<string, number>) {
 }
 
 async function loadLinks() {
-  rawLinks.value = await $fetch<Links>('/api/game-links', { query: { game: game.value } })
+  const query = { game: game.value }
+  ;[rawLinks.value, rawAttach.value] = await Promise.all([
+    $fetch<Links>('/api/game-links', { query }),
+    $fetch<Links>('/api/game-map/attach', { query })
+  ])
 }
 
 async function load() {
@@ -196,12 +200,18 @@ async function saveBleed(value: number | null) {
 // Confirme d'un coup toutes les propositions affichées ; la carte voisine reçoit le côté inverse
 async function confirmAll() {
   const list = proposals.value
-  if (!list.length || !confirm(`Confirmer les ${list.length} voisinages proposés ? Chacun reste modifiable ensuite.`)) return
+  const keys = list.filter(p => !p.noKey).length
+  const text = `Confirmer les ${list.length} voisinages proposés ?\n${keys} deviendront des clés de direction, ${list.length - keys} de simples accroches (pas de passage noté). Chacun reste modifiable ensuite.`
+  if (!list.length || !confirm(text)) return
   busy.value = true
   let failed = 0
   for (const p of list) {
     try {
-      await $fetch('/api/game-links', { method: 'PUT', body: { game: game.value, number: p.number, links: { [p.side]: p.neighbor } } })
+      if (p.noKey) {
+        await $fetch('/api/game-map/attach', { method: 'PUT', body: { game: game.value, number: p.number, direction: p.side, neighbor: p.neighbor } })
+      } else {
+        await $fetch('/api/game-links', { method: 'PUT', body: { game: game.value, number: p.number, links: { [p.side]: p.neighbor } } })
+      }
     } catch {
       failed++
     }
@@ -264,7 +274,7 @@ onMounted(load)
       <template v-else>
         <div class="flex flex-wrap items-center gap-3 mb-3 text-sm text-stone-300">
           <p>
-            {{ allNumbers.length }} cartes · {{ sharedCount }} emplacement(s) partagé(s) · {{ confirmedCount }} côté(s) confirmé(s) · {{ proposals.length }} voisinage(s) proposé(s)
+            {{ allNumbers.length }} cartes · {{ sharedCount }} emplacement(s) partagé(s) · {{ confirmedCount }} côté(s) saisi(s) · {{ attachedCount }} accroche(s) sans passage · {{ proposals.length }} voisinage(s) proposé(s)
             · {{ map.islands.length }} groupe(s) · {{ map.alone.length }} carte(s) sans voisine
           </p>
           <button
@@ -280,6 +290,7 @@ onMounted(load)
           Une étiquette orange avec « ? » marque une carte posée d'après une proposition, pas encore confirmée.
           Touchez une carte pour vérifier ses quatre côtés. Pour la déplacer, glissez-la sur une case libre en pointillés
           (ou « Déplacer » dans son volet, puis touchez la case) : ses voisines sont recalculées d'après sa nouvelle place.
+          Deux cartes peuvent se toucher sans qu'on passe de l'une à l'autre : elles sont alors « accrochées », et le côté reste noté sans passage.
         </p>
         <p v-if="moving !== null" class="mb-3 p-2 bg-amber-900/40 border border-amber-600 rounded text-amber-200 text-sm flex flex-wrap items-center gap-2">
           Touchez une case libre pour y poser la carte {{ moving }}.
@@ -382,8 +393,7 @@ onMounted(load)
           :game="game"
           :number="selected"
           :locations="locations"
-          :links="links"
-          :suggestions="suggestions"
+          :data="data"
           :max-score="threshold"
           :bleed="bleed"
           @changed="loadLinks"

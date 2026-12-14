@@ -1,15 +1,47 @@
-// Reconstruit la carte complète d'un jeu à partir des côtés de ses cartes Lieu : ceux qui sont
-// confirmés (clés de direction saisies) et, là où rien n'est saisi, ceux que propose l'analyse
-// des illustrations. Sert à l'administration ; aucune campagne n'entre en jeu ici.
+// Reconstruit la carte complète d'un jeu à partir des côtés de ses cartes Lieu. Sert à
+// l'administration ; aucune campagne n'entre en jeu ici. Trois sources, par ordre de poids :
+//   links        les clés de direction saisies (un numéro, ou 0 : pas de passage de ce côté)
+//   attach       les cartes accrochées : voisines par le dessin, sans clé entre elles
+//   suggestions  ce que propose l'analyse des illustrations, là où rien n'est encore fixé
 import { DIRECTIONS, NO_NEIGHBOR, type Direction } from '~/utils/directions'
 
 export interface Candidate { number: number; score: number }
 export type Suggestions = Record<number, Partial<Record<Direction, Candidate[]>>>
 export type Links = Record<number, Partial<Record<Direction, number>>>
+export interface MapData { links: Links; attach: Links; suggestions: Suggestions }
+
+export type Side =
+  | { status: 'confirmed'; number: number }                  // clé de direction saisie
+  | { status: 'attached'; number: number }                   // accrochée, sans passage
+  | { status: 'proposed'; number: number; score: number; noKey: boolean } // noKey : un des deux côtés est noté sans passage
+  | { status: 'none' }                                       // pas de passage, et rien d'accroché
+  | { status: 'unknown' }
+
+export interface MapTile { number: number; x: number; y: number; proposed: boolean }
+export interface Island { tiles: MapTile[]; minX: number; minY: number; cols: number; rows: number }
+
+function opposite(d: Direction) {
+  return DIRECTIONS.find(x => x.key === d)!.opposite
+}
+
+// Ramène une table de côtés aux représentantes des emplacements : un numéro l'emporte sur « 0 »
+function mergeSides(variants: Record<number, number[]>, rep: (n: number) => number, sides: Links) {
+  const out: Links = {}
+  for (const [r, group] of Object.entries(variants)) {
+    const id = Number(r)
+    for (const d of DIRECTIONS) {
+      const values = group.map(n => sides[n]?.[d.key]).filter((v): v is number => v !== undefined)
+      const neighbor = values.find(v => v !== NO_NEIGHBOR && rep(v) !== id)
+      if (neighbor !== undefined) (out[id] ??= {})[d.key] = rep(neighbor)
+      else if (values.includes(NO_NEIGHBOR)) (out[id] ??= {})[d.key] = NO_NEIGHBOR
+    }
+  }
+  return out
+}
 
 // Regroupe les cartes d'un même emplacement (une carte et celles qui la remplacent) sous une seule,
-// la représentante : côtés confirmés et propositions sont ramenés à elle. spots : numéro -> emplacement.
-export function mergeSpots(numbers: number[], spots: Record<number, number | null | undefined>, links: Links, suggestions: Suggestions) {
+// la représentante : côtés, accroches et propositions sont ramenés à elle. spots : numéro -> emplacement.
+export function mergeSpots(numbers: number[], spots: Record<number, number | null | undefined>, raw: MapData) {
   const groups = new Map<number, number[]>()
   for (const n of numbers) {
     const key = spots[n] ?? n
@@ -23,73 +55,60 @@ export function mergeSpots(numbers: number[], spots: Record<number, number | nul
     for (const n of group) repOf[n] = rep
   }
   const rep = (n: number) => repOf[n] ?? n
-  const mergedLinks: Links = {}
-  const mergedSuggestions: Suggestions = {}
+  const suggestions: Suggestions = {}
   for (const [r, group] of Object.entries(variants)) {
     const id = Number(r)
     for (const d of DIRECTIONS) {
-      // côté confirmé : le premier trouvé parmi les cartes de l'emplacement
-      for (const n of group) {
-        const v = links[n]?.[d.key]
-        if (v === undefined) continue
-        if (v !== NO_NEIGHBOR && rep(v) === id) continue
-        ;(mergedLinks[id] ??= {})[d.key] = v === NO_NEIGHBOR ? NO_NEIGHBOR : rep(v)
-        break
-      }
-      // propositions : les meilleures de tout le groupe, une seule par emplacement voisin
+      // les meilleures propositions de tout le groupe, une seule par emplacement voisin
       const best = new Map<number, number>()
       for (const n of group) {
-        for (const c of suggestions[n]?.[d.key] ?? []) {
+        for (const c of raw.suggestions[n]?.[d.key] ?? []) {
           const target = rep(c.number)
           if (target !== id && (best.get(target) ?? Infinity) > c.score) best.set(target, c.score)
         }
       }
       if (best.size) {
-        (mergedSuggestions[id] ??= {})[d.key] = [...best.entries()]
+        (suggestions[id] ??= {})[d.key] = [...best.entries()]
           .map(([number, score]) => ({ number, score }))
           .sort((a, b) => a.score - b.score)
       }
     }
   }
-  return { reps: Object.keys(variants).map(Number), variants, links: mergedLinks, suggestions: mergedSuggestions }
-}
-
-export type Side =
-  | { status: 'confirmed'; number: number }
-  | { status: 'none' }                              // confirmé : aucune carte de ce côté
-  | { status: 'proposed'; number: number; score: number }
-  | { status: 'unknown' }
-
-export interface MapTile { number: number; x: number; y: number; proposed: boolean }
-export interface Island { tiles: MapTile[]; minX: number; minY: number; cols: number; rows: number }
-
-function opposite(d: Direction) {
-  return DIRECTIONS.find(x => x.key === d)!.opposite
+  const data: MapData = {
+    links: mergeSides(variants, rep, raw.links),
+    attach: mergeSides(variants, rep, raw.attach),
+    suggestions
+  }
+  return { reps: Object.keys(variants).map(Number), variants, data }
 }
 
 // Une proposition n'est retenue que si elle est réciproque (chaque carte désigne l'autre en
-// premier), assez nette (écart sous le seuil) et si le côté d'en face n'est pas déjà saisi.
-export function sideOf(number: number, d: Direction, links: Links, suggestions: Suggestions, maxScore: number): Side {
-  const known = links[number]?.[d]
-  if (known === NO_NEIGHBOR) return { status: 'none' }
+// premier), assez nette (écart sous le seuil) et si le côté d'en face n'a pas déjà une voisine.
+// Un côté noté « pas de passage » peut quand même recevoir une proposition : elle sera une accroche.
+export function sideOf(number: number, d: Direction, data: MapData, maxScore: number): Side {
+  const known = data.links[number]?.[d]
   if (known) return { status: 'confirmed', number: known }
-  const best = suggestions[number]?.[d]?.[0]
-  if (!best || best.score > maxScore) return { status: 'unknown' }
+  const attached = data.attach[number]?.[d]
+  if (attached) return { status: 'attached', number: attached }
+  const fallback: Side = known === NO_NEIGHBOR ? { status: 'none' } : { status: 'unknown' }
+  const best = data.suggestions[number]?.[d]?.[0]
+  if (!best || best.score > maxScore) return fallback
   const back = opposite(d)
-  if (links[best.number]?.[back] !== undefined) return { status: 'unknown' }
-  if (suggestions[best.number]?.[back]?.[0]?.number !== number) return { status: 'unknown' }
-  return { status: 'proposed', number: best.number, score: best.score }
+  const theirs = data.links[best.number]?.[back]
+  if (theirs || data.attach[best.number]?.[back]) return fallback
+  if (data.suggestions[best.number]?.[back]?.[0]?.number !== number) return fallback
+  return { status: 'proposed', number: best.number, score: best.score, noKey: known === NO_NEIGHBOR || theirs === NO_NEIGHBOR }
 }
 
-// Pose les cartes en deux temps. D'abord les côtés confirmés : les cartes qu'ils relient forment
-// des blocs rigides. Ensuite les propositions, qui ne servent qu'à accrocher un bloc entier à un
-// autre, si toutes ses cartes tombent sur des cases libres. Une carte placée à la main n'est donc
-// jamais déplacée par une proposition. Chaque ensemble de cartes reliées forme une « île ».
-export function buildMap(numbers: number[], links: Links, suggestions: Suggestions, maxScore: number) {
+// Pose les cartes en deux temps. D'abord ce qui est fixé (clés et accroches) : les cartes ainsi
+// reliées forment des blocs rigides. Ensuite les propositions, qui ne servent qu'à accrocher un
+// bloc entier à un autre, si toutes ses cartes tombent sur des cases libres. Une carte placée à
+// la main n'est donc jamais déplacée par une proposition. Chaque ensemble relié forme une « île ».
+export function buildMap(numbers: number[], data: MapData, maxScore: number) {
   const known = new Set(numbers)
   const sorted = [...numbers].sort((a, b) => a - b)
 
-  // 1) blocs des côtés confirmés, en coordonnées locales
+  // 1) blocs fixés, en coordonnées locales
   const blockOf = new Map<number, number>()
   const blocks: { number: number; x: number; y: number }[][] = []
   for (const start of sorted) {
@@ -100,7 +119,7 @@ export function buildMap(numbers: number[], links: Links, suggestions: Suggestio
     for (let i = 0; i < tiles.length; i++) {
       const t = tiles[i]
       for (const d of DIRECTIONS) {
-        const m = links[t.number]?.[d.key]
+        const m = data.links[t.number]?.[d.key] || data.attach[t.number]?.[d.key]
         const x = t.x + d.dx
         const y = t.y + d.dy
         if (!m || !known.has(m) || blockOf.has(m) || cells.has(`${x},${y}`)) continue
@@ -124,7 +143,7 @@ export function buildMap(numbers: number[], links: Links, suggestions: Suggestio
     for (let i = 0; i < tiles.length; i++) {
       const t = tiles[i]
       for (const d of DIRECTIONS) {
-        const side = sideOf(t.number, d.key, links, suggestions, maxScore)
+        const side = sideOf(t.number, d.key, data, maxScore)
         if (side.status !== 'proposed') continue
         const other = blockOf.get(side.number)
         if (other === undefined || used.has(other)) continue
