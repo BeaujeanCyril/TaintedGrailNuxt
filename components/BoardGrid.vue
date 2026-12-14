@@ -25,9 +25,20 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [] }>()
 
 // Les illustrations sont dessinées pour se prolonger d'une carte à l'autre : les cartes se
-// touchent, sans espace ni bordure, et gardent la proportion exacte des images (1015 x 1488).
+// touchent, sans espace ni bordure. Chaque image déborde un peu de la carte (marge d'impression,
+// où le dessin de la voisine est déjà répété) : on rogne cette marge, sinon le raccord est décalé.
+// Mesuré sur les images de l'appli : environ 2 % de la largeur sur chaque bord.
 const GAP = 0
-const CARD_RATIO = 1015 / 1488
+const IMAGE_W = 1015
+const IMAGE_H = 1488
+const BLEED = Math.round(IMAGE_W * 0.02)
+const CARD_RATIO = (IMAGE_W - 2 * BLEED) / (IMAGE_H - 2 * BLEED)
+const IMAGE_BOX = {
+  left: `${(-BLEED / (IMAGE_W - 2 * BLEED)) * 100}%`,
+  top: `${(-BLEED / (IMAGE_H - 2 * BLEED)) * 100}%`,
+  width: `${(IMAGE_W / (IMAGE_W - 2 * BLEED)) * 100}%`,
+  height: `${(IMAGE_H / (IMAGE_H - 2 * BLEED)) * 100}%`
+}
 // Le formulaire des côtés se lit comme la carte : en croix, la carte au milieu
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
@@ -435,13 +446,15 @@ watch(() => props.links, resetLinkForm)
         >
           <template v-if="c.tile">
             <template v-if="c.tile.revealed">
-              <img
-                  v-if="gameLocations[c.tile.number]?.image"
-                  :src="`/content/${gameLocations[c.tile.number].image}${cell.w > 260 ? '' : '.thumb'}.jpg`"
-                  alt=""
-                  draggable="false"
-                  class="absolute inset-0 w-full h-full object-fill"
-              />
+              <span v-if="gameLocations[c.tile.number]?.image" class="absolute inset-0 overflow-hidden">
+                <img
+                    :src="`/content/${gameLocations[c.tile.number].image}${cell.w > 260 ? '' : '.thumb'}.jpg`"
+                    alt=""
+                    draggable="false"
+                    class="absolute max-w-none object-fill"
+                    :style="IMAGE_BOX"
+                />
+              </span>
               <span class="absolute top-1 left-1 px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
               <p class="absolute bottom-1 left-1 right-1 flex">
                 <span class="px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">{{ locationName(c.tile.number) }}</span>
