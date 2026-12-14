@@ -34,6 +34,22 @@ for (const { game, number, name, dream, nightmare, menhirCost, image } of locati
 }
 console.log(`${locations.length} lieux importés.`)
 
+// Voisines proposées par scripts/suggest-links.py : remplacées d'un bloc, jeu par jeu
+const suggestions = await read('suggestions.json').catch(() => null)
+if (!suggestions) {
+  console.log('Pas de suggestions.json : voisines proposées non importées.')
+} else {
+  for (const [game, cards] of Object.entries(suggestions)) {
+    const rows = Object.entries(cards).flatMap(([number, sides]) =>
+      Object.entries(sides).map(([direction, candidates]) => ({ game, number: Number(number), direction, candidates })))
+    await prisma.$transaction([
+      prisma.gameLinkSuggestion.deleteMany({ where: { game } }),
+      prisma.gameLinkSuggestion.createMany({ data: rows })
+    ])
+    console.log(`${game} : ${rows.length} côtés proposés`)
+  }
+}
+
 const verses = await read('verses.json').catch(() => null)
 if (!verses) {
   console.log('Pas de verses.json : journal non importé.')

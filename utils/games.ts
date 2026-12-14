@@ -91,6 +91,9 @@ export interface GameDef {
   chapters: ChapterDef[]
   // Lieux retirés : « au lieu du lieu X, prendre le lieu Y ».
   hasReplacements: boolean
+  // Marge d'impression des illustrations de lieu, en part de la largeur, rognée sur chaque bord
+  // pour que les cartes se raccordent sur le plateau. À régler par jeu.
+  cardBleed: number
 }
 
 export const MIN_CHARACTERS = 2
@@ -169,6 +172,14 @@ const TG_CHARACTERS: CharacterDef[] = [
   { name: 'Niamh', energy: null, health: null, traits: traits(1, 1, 1, 1, 1, 1), start: { food: 1, wealth: 1 }, color: 'from-red-600 to-red-800' }
 ]
 
+// Marge d'impression des illustrations de lieu : 2 % mesurés sur La Chute d'Avalon (101, 103, 104, 105).
+// Une boîte dont les cartes se raccordent autrement reçoit ici sa propre valeur.
+const DEFAULT_CARD_BLEED = 0.02
+const TG_CARD_BLEED: Partial<Record<GameId, number>> = {
+  // Mesuré sur 215 | 214 : le meilleur raccord est vers 47 px de recouvrement sur 900
+  'tg-dernier-chevalier': 0.026
+}
+
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-chute-avalon': [
     { label: '1', parts: 6 },
@@ -202,7 +213,8 @@ function tainted(id: GameId, subtitle: string): GameDef {
     hasGuardians: true,
     characters: TG_CHARACTERS,
     chapters: TG_CHAPTERS[id] ?? [],
-    hasReplacements: true
+    hasReplacements: true,
+    cardBleed: TG_CARD_BLEED[id] ?? DEFAULT_CARD_BLEED
   }
 }
 
@@ -228,7 +240,8 @@ export const GAMES: GameDef[] = [
       { name: 'Osbert', energy: 7, health: 5 }
     ]),
     chapters: numbered(6, 6, 6, 6, 6, 6, 6, 6, 6, 6),
-    hasReplacements: false
+    hasReplacements: false,
+    cardBleed: DEFAULT_CARD_BLEED
   },
   tainted('tg-chute-avalon', "La chute d'Avalon"),
   tainted('tg-age-legendes', "L'âge des légendes"),

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Symboles d'une carte Lieu, affichés à côté de son numéro.
 // Le menhir se colore quand un menhir actif s'y trouve, avec son cadran (voir utils/rules/menhirs.ts).
-// Sur l'écran du lecteur (clickable), trois symboles ouvrent une fenêtre : exploration, menhir, rêve.
+// Sur l'écran du lecteur (clickable), deux symboles ouvrent une fenêtre : menhir et rêve.
 import { isMenhirActive, type MenhirDial } from '~/utils/rules/menhirs'
 import type { LocationSymbol } from '~/utils/locationSymbols'
 
-export type TileAction = 'explore' | 'menhir' | 'dream'
+export type TileAction = 'menhir' | 'dream'
 
 const props = defineProps<{
   symbols: LocationSymbol[]                          // symboles imprimés sur la carte
@@ -41,18 +41,6 @@ function actionOf(key: LocationSymbol): TileAction | null {
 </script>
 
 <template>
-  <button
-      v-if="clickable && showInactive"
-      type="button"
-      class="symbol symbol-button bg-amber-600 text-white"
-      title="Explorer ce lieu"
-      @click.stop="emit('open', 'explore')"
-  >
-    <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <path d="M10 1a9 9 0 100 18 9 9 0 000-18zm4 5l-2.5 5.5L6 14l2.5-5.5z" fill-rule="evenodd" />
-    </svg>
-    <span class="sr-only">Explorer ce lieu</span>
-  </button>
   <component
       :is="actionOf('menhir') ? 'button' : 'span'"
       v-for="(dial, i) in active"

@@ -160,7 +160,7 @@ onMounted(load)
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <header class="bg-stone-800/50 border-b border-stone-700 py-4">
       <div class="container mx-auto px-4">
-        <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
+        <NuxtLink to="/admin" class="text-stone-400 hover:text-amber-400 text-sm">← Administration</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-1">Cartes Lieu</h1>
         <p class="text-stone-400 text-sm">Attention : cette page montre toutes les cartes du jeu, y compris celles que vous n'avez pas encore découvertes.</p>
       </div>

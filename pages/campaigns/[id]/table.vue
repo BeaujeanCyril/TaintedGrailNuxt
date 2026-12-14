@@ -14,7 +14,7 @@ const VIEWS: { key: View; label: string }[] = [
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
-const { campaign, gameLocations, links, loading } = useBoardData(campaignId)
+const { campaign, gameLocations, links, loading, cardBleed } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 
 const view = ref<View>('both')
@@ -44,6 +44,9 @@ const scene = computed(() => {
   const known = gameLocations.value[number]
   return { number, name: known?.name ?? `Lieu ${number}`, image: known?.image ?? null }
 })
+
+// Le plateau est à l'écran : ses boutons et ceux de la vue partagent alors une seule ligne
+const boardShown = computed(() => !loading.value && !!campaign.value?.boardTiles.length && view.value !== 'scene')
 
 function setView(v: View) {
   view.value = v
@@ -96,33 +99,27 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
       </div>
     </header>
 
-    <div class="px-4 py-2 flex flex-wrap items-center gap-2">
-      <span class="text-sm text-stone-400">Afficher :</span>
-      <button
-          v-for="v in VIEWS"
-          :key="v.key"
-          type="button"
-          class="min-h-[44px] px-4 rounded-lg font-semibold"
-          :class="view === v.key ? 'bg-amber-600' : 'bg-stone-700 hover:bg-stone-600'"
-          :aria-pressed="view === v.key"
-          @click="setView(v.key)"
-      >{{ v.label }}</button>
-      <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-700 hover:bg-stone-600 ml-auto" @click="toggleFullscreen">
-        {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
-      </button>
+    <!-- Sans plateau à l'écran, les boutons de vue ont leur propre ligne ; sinon ils sont dans sa barre -->
+    <div v-if="!boardShown" class="px-4 py-2 flex flex-wrap items-center gap-2">
+      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
     </div>
 
     <p v-if="loading" class="px-4 text-stone-400">Chargement…</p>
     <main v-else-if="campaign" class="flex-1 px-4 pb-4 grid gap-4" :class="view === 'both' ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''">
-      <section v-if="view !== 'scene'" class="min-w-0">
+      <section v-if="view !== 'scene'" class="min-w-0 pt-2">
         <p v-if="!campaign.boardTiles.length" class="text-stone-400">Le plateau est vide : posez les cartes depuis l'onglet Exploration.</p>
         <BoardGrid
             v-else
             :campaign="campaign"
             :game-locations="gameLocations"
             :links="links"
-            :height-class="fullscreen ? 'h-[calc(100dvh-8.5rem)]' : 'h-[calc(100dvh-19rem)] min-h-[420px]'"
-        />
+            :card-bleed="cardBleed"
+            :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
+        >
+          <template #toolbar>
+            <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+          </template>
+        </BoardGrid>
       </section>
 
       <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center">

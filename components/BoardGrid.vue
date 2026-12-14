@@ -23,28 +23,29 @@ const props = defineProps<{
   links: BoardLinks
   editable?: boolean
   heightClass?: string
+  cardBleed?: number // marge des illustrations réglée dans l'administration ; à défaut, celle du jeu
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
 // Les illustrations sont dessinées pour se prolonger d'une carte à l'autre : les cartes se
 // touchent, sans espace ni bordure. Chaque image déborde un peu de la carte (marge d'impression,
 // où le dessin de la voisine est déjà répété) : on rogne cette marge, sinon le raccord est décalé.
-// Mesuré sur les images de l'appli : environ 2 % de la largeur sur chaque bord.
+// La marge dépend du jeu (cardBleed dans utils/games.ts).
 const GAP = 0
 const IMAGE_W = 1015
 const IMAGE_H = 1488
-const BLEED = Math.round(IMAGE_W * 0.02)
-const CARD_RATIO = (IMAGE_W - 2 * BLEED) / (IMAGE_H - 2 * BLEED)
-const IMAGE_BOX = {
-  left: `${(-BLEED / (IMAGE_W - 2 * BLEED)) * 100}%`,
-  top: `${(-BLEED / (IMAGE_H - 2 * BLEED)) * 100}%`,
-  width: `${(IMAGE_W / (IMAGE_W - 2 * BLEED)) * 100}%`,
-  height: `${(IMAGE_H / (IMAGE_H - 2 * BLEED)) * 100}%`
-}
 // Le formulaire des côtés se lit comme la carte : en croix, la carte au milieu
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
 const game = computed(() => getGame(props.campaign.game))
+const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
+const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
+const imageBox = computed(() => ({
+  left: `${(-bleed.value / (IMAGE_W - 2 * bleed.value)) * 100}%`,
+  top: `${(-bleed.value / (IMAGE_H - 2 * bleed.value)) * 100}%`,
+  width: `${(IMAGE_W / (IMAGE_W - 2 * bleed.value)) * 100}%`,
+  height: `${(IMAGE_H / (IMAGE_H - 2 * bleed.value)) * 100}%`
+}))
 const tiles = computed(() => props.campaign.boardTiles)
 const tileAt = computed(() => new Map(tiles.value.map(t => [`${t.x},${t.y}`, t])))
 const placed = computed(() => new Set(tiles.value.map(t => t.number)))
@@ -147,9 +148,9 @@ const visible = ref(3) // nombre de cartes visibles en hauteur et en largeur
 const maxVisible = computed(() => Math.max(3, bounds.value.cols, bounds.value.rows))
 const cell = computed(() => {
   const n = visible.value
-  const h = Math.floor(Math.min((size.value.h - GAP * (n + 1)) / n, ((size.value.w - GAP * (n + 1)) / n) / CARD_RATIO))
+  const h = Math.floor(Math.min((size.value.h - GAP * (n + 1)) / n, ((size.value.w - GAP * (n + 1)) / n) / cardRatio.value))
   const height = Math.max(90, h)
-  return { h: height, w: Math.round(height * CARD_RATIO) }
+  return { h: height, w: Math.round(height * cardRatio.value) }
 })
 let observer: ResizeObserver | null = null
 
@@ -213,16 +214,14 @@ onMounted(() => {
 
 const menhirAt = ref<number | null>(null) // lieu dont la fenêtre du menhir est ouverte
 const dreamAt = ref<number | null>(null)  // lieu dont la fenêtre des rêves est ouverte
-const exploreAt = ref<number | null>(null) // lieu dont la fenêtre d'exploration est ouverte par son symbole
 
 // Un symbole cliquable de la carte ouvre sa fenêtre, que le volet de gestion soit ouvert ou non
 function openTile(action: TileAction, number: number) {
   if (action === 'menhir') menhirAt.value = number
-  else if (action === 'dream') dreamAt.value = number
-  else exploreAt.value = number
+  else dreamAt.value = number
 }
 const exploreTile = computed(() => {
-  const number = exploreAt.value ?? (managing.value ? null : selected.value)
+  const number = managing.value ? null : selected.value
   return number === null ? null : tiles.value.find(t => t.number === number) ?? null
 })
 
@@ -351,8 +350,7 @@ async function setTargetClosed(closed: boolean) {
 }
 
 function closeExplore() {
-  exploreAt.value = null
-  if (!managing.value) selected.value = null
+  selected.value = null
 }
 
 function onCell(c: Cell) {
@@ -390,6 +388,8 @@ watch(() => props.links, resetLinkForm)
   <div>
     <!-- Barre : zoom, et ce qu'on est en train de faire -->
     <div class="flex flex-wrap items-center gap-2 mb-2">
+      <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
+      <slot name="toolbar" />
       <button type="button" class="tool" :class="visible === 3 ? 'tool-on' : ''" @click="setVisible(3)">9 cartes</button>
       <button type="button" class="tool" aria-label="Agrandir les cartes" title="Agrandir les cartes" @click="setVisible(visible - 1)">+</button>
       <button type="button" class="tool" aria-label="Voir plus de cartes" title="Voir plus de cartes" @click="setVisible(visible + 1)">−</button>
@@ -564,7 +564,7 @@ watch(() => props.links, resetLinkForm)
                     alt=""
                     draggable="false"
                     class="absolute max-w-none object-fill"
-                    :style="IMAGE_BOX"
+                    :style="imageBox"
                 />
               </span>
               <p class="absolute top-1 left-1 right-1 flex flex-wrap items-center gap-1">

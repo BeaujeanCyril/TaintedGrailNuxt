@@ -297,3 +297,20 @@ model Entry {
 
   @@unique([locationId, number])
 }
+
+// Voisines proposées par l'analyse des illustrations (scripts/suggest-links.py), à valider
+// dans l'administration. candidates : [{ number, score }], la meilleure d'abord.
+model GameLinkSuggestion {
+  game       String
+  number     Int
+  direction  String
+  candidates Json
+
+  @@id([game, number, direction])
+}
+
+// Réglages d'un jeu modifiables dans l'administration ; absent ou null = valeur de utils/games.ts
+model GameSetting {
+  game      String @id
+  cardBleed Float? // marge rognée sur chaque bord des illustrations, en part de la largeur
+}

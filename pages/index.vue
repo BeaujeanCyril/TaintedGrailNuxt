@@ -46,9 +46,7 @@ function charactersFor(index: number) {
 
 function addTeamMember() {
   if (team.value.length >= MAX_CHARACTERS) return
-  // Un même joueur peut mener plusieurs personnages : on reprend le dernier prénom saisi
-  const last = team.value[team.value.length - 1]?.playerName ?? ''
-  team.value.push({ characterType: '', playerName: last })
+  team.value.push({ characterType: '', playerName: '' })
 }
 
 function removeTeamMember(index: number) {
@@ -181,9 +179,9 @@ onMounted(loadCampaigns)
             <p class="text-stone-400 mt-1">Choisissez une campagne</p>
           </div>
           <NuxtLink
-              to="/admin/locations"
+              to="/admin"
               class="ml-auto min-h-[44px] px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center"
-          >Cartes Lieu</NuxtLink>
+          >Administration</NuxtLink>
           <a
               href="https://cyriongames.fr"
               class="px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center gap-2"

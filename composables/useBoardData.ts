@@ -34,6 +34,7 @@ export function useBoardData(campaignId: Ref<number>) {
   const gameLocations = ref<Record<number, GameLocationInfo>>({})
   const links = ref<BoardLinks>({})
   const loading = ref(true)
+  const cardBleed = ref<number | undefined>(undefined) // réglage du jeu, modifiable dans l'administration
 
   async function reload() {
     campaign.value = await $fetch<BoardCampaign>(`/api/campaigns/${campaignId.value}`)
@@ -49,6 +50,7 @@ export function useBoardData(campaignId: Ref<number>) {
       await reload()
       const rows = await $fetch<GameLocationInfo[]>('/api/game-locations', { query: { game: campaign.value!.game } })
       gameLocations.value = Object.fromEntries(rows.map(r => [r.number, r]))
+      cardBleed.value = (await $fetch<{ cardBleed: number }>('/api/game-settings', { query: { game: campaign.value!.game } })).cardBleed
     } catch (e: any) {
       if (e.statusCode === 404) await navigateTo('/')
       console.error('Erreur chargement du plateau:', e)
@@ -59,5 +61,5 @@ export function useBoardData(campaignId: Ref<number>) {
     sync.connect()
   })
 
-  return { campaign, gameLocations, links, loading, reload }
+  return { campaign, gameLocations, links, loading, reload, cardBleed }
 }

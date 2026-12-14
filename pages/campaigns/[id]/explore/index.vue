@@ -5,7 +5,7 @@ import { useBoardData } from '~/composables/useBoardData'
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
-const { campaign, gameLocations, links, loading, reload } = useBoardData(campaignId)
+const { campaign, gameLocations, links, loading, reload, cardBleed } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 const openNumber = ref('')
 const openError = ref('')
@@ -60,7 +60,7 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et un bouton permet de les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" editable @changed="reload" />
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable @changed="reload" />
       </template>
     </main>
   </div>
