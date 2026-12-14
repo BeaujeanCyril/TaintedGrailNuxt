@@ -41,6 +41,12 @@ const top = ref<HTMLElement | null>(null)
 const body = computed(() => verse.value?.elements.filter(e => e.type === 0 && e.text) ?? [])
 const conditions = computed(() => verse.value?.elements.filter(e => e.type === -1 || e.type === 1) ?? [])
 const choices = computed(() => verse.value?.elements.filter(e => e.type === 2) ?? [])
+// Une « condition » à une seule issue et sans exigence n'en est pas une : c'est une simple suite
+// (souvent « Continuer. »). On l'affiche comme un bouton, sans l'intitulé « vérifiez ».
+function isPlainStep(e: { outcomes: { req: string | null }[] }) {
+  return e.outcomes.length === 1 && !e.outcomes[0].req
+}
+const hasRealConditions = computed(() => conditions.value.some(e => !isPlainStep(e)))
 const isEntry = computed(() => verse.value?.number === verse.value?.entryNumber)
 
 function exploreLink(location: number, verseId?: number) {
@@ -170,16 +176,16 @@ watch(() => [props.game, props.location, route.query.v], async () => {
       </figure>
 
       <div v-for="(group, g) in [conditions, choices]" :key="g" class="space-y-2" :class="g === 0 && conditions.length ? 'mb-4' : ''">
-        <p v-if="group.length" class="text-xs uppercase tracking-wide text-stone-400">
+        <p v-if="g === 0 ? hasRealConditions : group.length" class="text-xs uppercase tracking-wide text-stone-400">
           {{ g === 0 ? 'Avant de choisir, vérifiez' : 'Vos choix' }}
         </p>
         <div
             v-for="(e, i) in group"
             :key="`${g}-${i}`"
             class="rounded-lg border p-3"
-            :class="g === 0 ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
+            :class="g === 0 && !isPlainStep(e) ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
         >
-          <div v-if="e.text" class="game-text text-stone-100 mb-2" v-html="renderGameText(e.text)" />
+          <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="renderGameText(e.text)" />
           <div v-for="(o, j) in e.outcomes" :key="j" class="mt-2">
             <button
                 type="button"
@@ -188,6 +194,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
                 @click="choose(`${g}-${i}-${j}`, o)"
             >
               <span v-if="o.req" class="game-text block" v-html="renderGameText(o.req)" />
+              <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="renderGameText(e.text)" />
               <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
             </button>
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">

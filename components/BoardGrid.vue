@@ -177,6 +177,23 @@ watch(() => focus.value?.number, center)
 // ----- actions -----
 const pending = ref<Pending | null>(null)
 const selected = ref<number | null>(null) // carte dont le panneau est ouvert
+// Carte « immaculée » : on peut masquer les noms et les numéros des cartes visibles.
+// Choix d'affichage propre à l'écran, gardé dans le navigateur.
+const showNames = ref(true)
+const showNumbers = ref(true)
+function readFlag(key: string) {
+  try { return localStorage.getItem(key) !== '0' } catch { return true }
+}
+function toggleFlag(which: 'names' | 'numbers') {
+  const flag = which === 'names' ? showNames : showNumbers
+  flag.value = !flag.value
+  try { localStorage.setItem(`tg-board-${which}`, flag.value ? '1' : '0') } catch { /* stockage indisponible */ }
+}
+onMounted(() => {
+  showNames.value = readFlag('tg-board-names')
+  showNumbers.value = readFlag('tg-board-numbers')
+})
+
 const target = ref<{ x: number; y: number } | null>(null) // case libre où l'on pose une carte
 const targetSuggestion = ref<number | null>(null)
 const error = ref('')
@@ -313,6 +330,8 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" aria-label="Voir plus de cartes" title="Voir plus de cartes" @click="setVisible(visible + 1)">−</button>
       <button type="button" class="tool" :class="visible === maxVisible && visible !== 3 ? 'tool-on' : ''" @click="setVisible(maxVisible)">Tout voir</button>
       <button type="button" class="tool" @click="center">Recentrer</button>
+      <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
+      <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro des lieux" @click="toggleFlag('numbers')">Numéros</button>
       <p v-if="pending" class="flex items-center gap-2 text-amber-300 text-sm">
         {{ pendingLabel }}
         <button type="button" class="tool" @click="pending = null">Annuler</button>
@@ -442,8 +461,8 @@ watch(() => props.links, resetLinkForm)
                     :style="IMAGE_BOX"
                 />
               </span>
-              <span class="absolute top-1 left-1 px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
-              <p class="absolute bottom-1 left-1 right-1 flex">
+              <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="absolute top-1 left-1 px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
+              <p v-if="showNames" class="absolute bottom-1 left-1 right-1 flex">
                 <span class="px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">{{ locationName(c.tile.number) }}</span>
               </p>
             </template>
