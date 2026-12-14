@@ -106,6 +106,20 @@ model Reference {
   @@id([kind, family, number])
 }
 
+// Lieu tel que le jeu le definit (contenu de reference importe par scripts/import-content.mjs,
+// jamais saisi a la main). A distinguer de Location : les notes d'une campagne sur un lieu.
+model GameLocation {
+  game        String  // identifiant du jeu (voir utils/games.ts)
+  number      Int
+  name        String
+  dream       String?
+  nightmare   String?
+  menhirCost  String? // texte d'activation du menhir
+  image       String? // chemin sous CONTENT_DIR/images, sans extension
+
+  @@id([game, number])
+}
+
 // Secret detenu dans une campagne : par le groupe (characterId vide) ou par un personnage
 model CampaignSecret {
   id          Int        @id @default(autoincrement())

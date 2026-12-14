@@ -1,5 +1,6 @@
 // WebSocket handler par campagne. Path : /_ws/campaign/<campaignId>
 import { joinRoom, leaveRoom, broadcast } from '~/server/utils/wsHub'
+import { hasAccess } from '~/server/utils/access'
 
 function extractCampaignId(url: string | undefined): number | null {
   if (!url) return null
@@ -10,6 +11,11 @@ function extractCampaignId(url: string | undefined): number | null {
 }
 
 export default defineWebSocketHandler({
+  upgrade(request) {
+    if (!hasAccess(request.headers.get('cookie'))) {
+      return new Response('Mot de passe requis', { status: 401 })
+    }
+  },
   open(peer) {
     const url = (peer as any).request?.url || (peer as any).url || ''
     const campaignId = extractCampaignId(String(url))

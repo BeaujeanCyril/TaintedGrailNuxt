@@ -256,6 +256,8 @@ onUnmounted(() => {
           <span v-else class="text-sm text-stone-400">Le lieu {{ location.replacedBy.number }} n'est pas encore enregistré.</span>
         </div>
 
+        <GameLocationCard :game="location.game" :number="location.number" />
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Main content -->
           <div class="lg:col-span-2 space-y-6">

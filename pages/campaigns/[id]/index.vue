@@ -186,6 +186,8 @@ function effectiveLocation(number: number) {
 
 // Référentiel commun des noms de lieux, chargé une fois
 const locationNames = ref<Record<string, string>>({})
+// Illustration de chaque lieu du jeu (chemin sous /content), quand le contenu est importé
+const locationImages = ref<Record<string, string>>({})
 const secretNames = ref<Record<string, string>>({})
 
 // Nom d'un lieu : celui saisi dans la campagne, sinon celui du référentiel
@@ -970,8 +972,15 @@ onMounted(async () => {
   await loadCampaign()
   // Le référentiel dépend du jeu : Kings of Ruin a sa propre numérotation
   $fetch<Record<string, string>>('/api/references', { query: { kind: 'location', game: campaign.value?.game } })
-    .then(names => { locationNames.value = names })
+    .then(names => { locationNames.value = { ...names, ...locationNames.value } })
     .catch(e => console.error('Erreur chargement noms de lieux:', e))
+  // Les lieux du jeu priment sur le référentiel saisi à la main
+  $fetch<{ number: number; name: string; image: string | null }[]>('/api/game-locations', { query: { game: campaign.value?.game } })
+    .then(rows => {
+      locationNames.value = { ...locationNames.value, ...Object.fromEntries(rows.map(r => [r.number, r.name])) }
+      locationImages.value = Object.fromEntries(rows.filter(r => r.image).map(r => [r.number, r.image as string]))
+    })
+    .catch(e => console.error('Erreur chargement lieux du jeu:', e))
   $fetch<Record<string, string>>('/api/references', { query: { kind: 'secret', game: campaign.value?.game } })
     .then(names => { secretNames.value = names })
     .catch(e => console.error('Erreur chargement noms de secrets:', e))
@@ -1491,6 +1500,13 @@ onUnmounted(() => {
               >
                 <td class="py-2 px-3 font-bold" :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-amber-400'">{{ location.number }}</td>
                 <td class="py-2 px-3">
+                  <img
+                      v-if="locationImages[location.number]"
+                      :src="`/content/${locationImages[location.number]}.thumb.jpg`"
+                      alt=""
+                      loading="lazy"
+                      class="inline-block w-9 h-12 object-cover rounded mr-2 align-middle"
+                  />
                   <span :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-white'">{{ location.name }}</span>
                   <span v-if="removedNumbers.has(location.number)" class="ml-2 px-2 py-0.5 bg-red-900/50 text-red-300 rounded text-xs">
                     retiré → {{ effectiveLocation(location.number) }}

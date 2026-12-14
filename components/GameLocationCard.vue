@@ -1,0 +1,93 @@
+<script setup lang="ts">
+// Fiche d'un lieu telle que le jeu la définit : illustration, nom, rêve, cauchemar, menhir.
+// Les textes restent cachés tant qu'on ne les demande pas : ils se lisent à un moment précis du jeu.
+import { getGame } from '~/utils/games'
+import { renderGameText } from '~/utils/gameText'
+
+interface GameLocation {
+  game: string
+  number: number
+  name: string
+  dream: string | null
+  nightmare: string | null
+  menhirCost: string | null
+  image: string | null
+}
+
+const props = defineProps<{ game: string; number: number }>()
+
+const location = ref<GameLocation | null>(null)
+const opened = ref<Record<string, boolean>>({})
+const labels = computed(() => getGame(props.game).labels)
+
+const sections = computed(() => {
+  const l = location.value
+  if (!l) return []
+  return [
+    { key: 'menhir', title: `Activer : ${labels.value.menhir}`, text: l.menhirCost, tone: 'emerald' },
+    { key: 'dream', title: labels.value.dream, text: l.dream, tone: 'blue' },
+    { key: 'nightmare', title: labels.value.nightmare || 'Cauchemar', text: l.nightmare, tone: 'purple' }
+  ].filter(s => s.text)
+})
+
+const TONES: Record<string, string> = {
+  emerald: 'border-emerald-800 bg-emerald-900/20 text-emerald-400',
+  blue: 'border-blue-800 bg-blue-900/20 text-blue-400',
+  purple: 'border-purple-800 bg-purple-900/20 text-purple-400'
+}
+
+async function load() {
+  opened.value = {}
+  try {
+    location.value = await $fetch<GameLocation>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
+  } catch {
+    location.value = null // lieu absent du référentiel : on n'affiche rien
+  }
+}
+
+watch(() => [props.game, props.number], load, { immediate: true })
+</script>
+
+<template>
+  <div v-if="location" class="mb-6 bg-stone-800/60 border border-stone-700 rounded-xl overflow-hidden md:flex">
+    <a
+        v-if="location.image"
+        :href="`/content/${location.image}.jpg`"
+        target="_blank"
+        class="block md:w-64 md:flex-shrink-0"
+        title="Voir l'illustration en grand"
+    >
+      <img
+          :src="`/content/${location.image}.jpg`"
+          :alt="`Illustration du lieu ${location.number}`"
+          loading="lazy"
+          class="w-full h-56 md:h-full object-cover"
+      />
+    </a>
+    <div class="p-4 flex-1 min-w-0">
+      <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
+      <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>
+      <p v-if="!sections.length" class="text-sm text-stone-500">Ni menhir ni rêve dans ce lieu.</p>
+      <div v-for="s in sections" :key="s.key" class="mb-2 border rounded-lg" :class="TONES[s.tone]">
+        <button
+            type="button"
+            class="w-full min-h-[44px] px-3 flex items-center justify-between text-left font-semibold"
+            :aria-expanded="!!opened[s.key]"
+            @click="opened[s.key] = !opened[s.key]"
+        >
+          <span>{{ s.title }}</span>
+          <span class="text-sm font-normal">{{ opened[s.key] ? 'Masquer' : 'Lire' }}</span>
+        </button>
+        <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+        <div v-if="opened[s.key]" class="game-text px-3 pb-3 text-stone-200 leading-relaxed" v-html="renderGameText(s.text)" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.game-text :deep(.game-token) {
+  font-weight: 600;
+  color: rgb(252 211 77);
+}
+</style>
