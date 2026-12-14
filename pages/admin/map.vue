@@ -28,6 +28,8 @@ const savedBleed = ref(2)
 const defaultBleed = ref(2)
 const message = ref('')
 const busy = ref(false)
+// Déplacement verrouillé par défaut : un glissement involontaire défait des liens saisis à la main
+const unlocked = ref(false)
 const moving = ref<number | null>(null) // carte en cours de déplacement (glissée, ou choisie puis une case touchée)
 
 // Le Livre des Secrets et les cartes de règle ne sont pas des lieux : ils restent hors de la carte
@@ -113,6 +115,7 @@ const islands = computed(() => map.value.islands.map(island => ({
 })))
 
 function startDrag(number: number, event: DragEvent) {
+  if (!unlocked.value) return event.preventDefault()
   moving.value = number
   event.dataTransfer?.setData('text/plain', String(number))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
@@ -263,6 +266,10 @@ onMounted(load)
           <input v-model="showNumbers" type="checkbox" class="w-5 h-5" />
           Numéros
         </label>
+        <label class="min-h-[44px] px-2 flex items-center gap-2 text-sm rounded-lg" :class="unlocked ? 'bg-amber-700 text-white' : 'text-stone-300'">
+          <input v-model="unlocked" type="checkbox" class="w-5 h-5" @change="moving = null" />
+          Autoriser le déplacement des cartes
+        </label>
         <label class="text-sm text-stone-300">
           Coupe des illustrations : {{ bleedPercent.toFixed(1) }} %
           <input v-model.number="bleedPercent" type="range" min="0" max="6" step="0.1" class="block w-40 min-h-[44px]" />
@@ -289,7 +296,7 @@ onMounted(load)
         <p v-if="message" class="mb-3 p-2 bg-stone-800 border border-stone-600 rounded text-stone-200 text-sm" role="status">{{ message }}</p>
         <p class="mb-3 text-sm text-stone-400">
           Une étiquette orange avec « ? » marque une carte posée d'après une proposition, pas encore confirmée.
-          Touchez une carte pour vérifier ses quatre côtés. Pour la déplacer, glissez-la sur une case libre en pointillés
+          Touchez une carte pour vérifier ses quatre côtés. Pour la déplacer, cochez d'abord « Autoriser le déplacement des cartes », puis glissez-la sur une case libre en pointillés
           (ou « Déplacer » dans son volet, puis touchez la case) : ses voisines sont recalculées d'après sa nouvelle place.
           Deux cartes peuvent se toucher sans qu'on passe de l'une à l'autre : elles sont alors « accrochées », et le côté reste noté sans passage.
         </p>
@@ -314,7 +321,7 @@ onMounted(load)
                   class="relative bg-stone-800"
                   :style="{ gridColumn: t.x - island.minX + 1, gridRow: t.y - island.minY + 1 }"
                   :title="`${t.number} ${locations[t.number]?.name ?? ''}`"
-                  draggable="true"
+                  :draggable="unlocked"
                   @dragstart="startDrag(t.number, $event)"
                   @dragend="moving = null"
                   @click="selected = t.number"
@@ -329,7 +336,7 @@ onMounted(load)
               </button>
               <!-- Cases libres au contact d'une carte : on y dépose une carte -->
               <button
-                  v-for="c in island.free"
+                  v-for="c in (unlocked ? island.free : [])"
                   :key="`f${c.x},${c.y}`"
                   type="button"
                   class="border-2 border-dashed"
@@ -353,7 +360,7 @@ onMounted(load)
                 type="button"
                 class="min-h-[44px] px-3 rounded-lg border text-sm text-left"
                 :class="selected === n || moving === n ? 'bg-amber-600 border-amber-400' : 'bg-stone-700 border-stone-600 hover:bg-stone-600'"
-                draggable="true"
+                :draggable="unlocked"
                 @dragstart="startDrag(n, $event)"
                 @dragend="moving = null"
                 @click="selected = n"
@@ -365,8 +372,11 @@ onMounted(load)
 
     <SideDrawer v-if="selected !== null" :title="`${selected} · ${locations[selected]?.name ?? ''}`" @close="selected = null">
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="moving = selected; selected = null">Déplacer</button>
-        <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="move(selected, {})">Détacher de ses voisines</button>
+        <template v-if="unlocked">
+          <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="moving = selected; selected = null">Déplacer</button>
+          <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="move(selected, {})">Détacher de ses voisines</button>
+        </template>
+        <p v-else class="text-sm text-stone-400">Déplacement verrouillé : cochez « Autoriser le déplacement des cartes » pour déplacer ou détacher.</p>
       </div>
 
       <!-- Cartes qui partagent cet emplacement : une carte et celles qui la remplacent en cours de partie -->
