@@ -18,6 +18,7 @@ const props = defineProps<{ game: string; number: number }>()
 
 const location = ref<GameLocation | null>(null)
 const opened = ref<Record<string, boolean>>({})
+const zoomed = ref(false) // illustration affichée en grand
 const labels = computed(() => getGame(props.game).labels)
 
 const sections = computed(() => {
@@ -38,6 +39,7 @@ const TONES: Record<string, string> = {
 
 async function load() {
   opened.value = {}
+  zoomed.value = false
   try {
     location.value = await $fetch<GameLocation>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
   } catch {
@@ -50,12 +52,12 @@ watch(() => [props.game, props.number], load, { immediate: true })
 
 <template>
   <div v-if="location" class="mb-6 bg-stone-800/60 border border-stone-700 rounded-xl overflow-hidden md:flex">
-    <a
+    <button
         v-if="location.image"
-        :href="`/content/${location.image}.jpg`"
-        target="_blank"
-        class="block md:w-64 md:flex-shrink-0"
-        title="Voir l'illustration en grand"
+        type="button"
+        class="block w-full md:w-64 md:flex-shrink-0 cursor-zoom-in"
+        title="Agrandir l'illustration"
+        @click="zoomed = true"
     >
       <img
           :src="`/content/${location.image}.jpg`"
@@ -63,7 +65,14 @@ watch(() => [props.game, props.number], load, { immediate: true })
           loading="lazy"
           class="w-full h-56 md:h-full object-cover"
       />
-    </a>
+    </button>
+    <LocationImageModal
+        v-if="zoomed && location.image"
+        :number="location.number"
+        :name="location.name"
+        :image="location.image"
+        @close="zoomed = false"
+    />
     <div class="p-4 flex-1 min-w-0">
       <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
       <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>

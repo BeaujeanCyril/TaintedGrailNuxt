@@ -193,7 +193,8 @@ model TraitCard {
 // Menhir pose sur le plateau (Tainted Grail) : son intensite et son lieu
 model Menhir {
   id              Int       @id @default(autoincrement())
-  intensity       Int       @default(0)
+  // Cadran : de x a 0 tant que le menhir est actif (0 = derniere journee d'effet), vide une fois inactif
+  intensity       Int?
   locationNumber  Int?
   campaignId      Int
   campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)

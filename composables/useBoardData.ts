@@ -8,8 +8,8 @@ export interface BoardCampaign {
   id: number
   name: string
   game: string
-  characters: { id: number; characterType: string; locationNumber: number | null }[]
-  menhirs: { id: number; intensity: number; locationNumber: number | null }[]
+  characters: { id: number; characterType: string; playerName: string; locationNumber: number | null }[]
+  menhirs: { id: number; intensity: number | null; locationNumber: number | null }[]
   locations: { id: number; number: number; name: string }[]
   replacements: { fromNumber: number; toNumber: number }[]
   boardTiles: BoardTile[]

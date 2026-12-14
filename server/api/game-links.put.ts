@@ -1,6 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { isGameId } from '~/utils/games'
+import { isGameId, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR } from '~/utils/directions'
 import { placeKnownNeighbors } from '~/server/utils/board'
 
@@ -9,6 +9,8 @@ import { placeKnownNeighbors } from '~/server/utils/board'
 // Par côté : un numéro, 0 (pas de carte de ce côté) ou null (on ne sait pas encore).
 // Le voisin reçoit la clé inverse s'il n'en a pas : si 102 est à droite de 101, 101 est à gauche de 102.
 // Avec campaignId, les voisines pas encore sur le plateau y sont posées face cachée, à leur place.
+// Corriger ou effacer un côté défait ce qu'il avait entraîné : la clé inverse du voisin, et la
+// carte posée face cachée à cet endroit (une carte déjà dévoilée n'est jamais retirée d'office).
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { game, number, links } = body ?? {}
@@ -30,8 +32,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Le même lieu ne peut pas être sur deux côtés' })
   }
 
+  const replaced: { direction: typeof DIRECTIONS[number]; neighbor: number }[] = []
   for (const d of given) {
     const neighbor: number | null = links[d.key]
+    const before = await prisma.gameLocationLink.findUnique({
+      where: { game_number_direction: { game, number, direction: d.key } }
+    })
+    if (before && before.neighbor !== NO_NEIGHBOR && before.neighbor !== neighbor) {
+      replaced.push({ direction: d, neighbor: before.neighbor })
+      await prisma.gameLocationLink.deleteMany({
+        where: { game, number: before.neighbor, direction: d.opposite, neighbor: number }
+      })
+    }
     if (neighbor === null) {
       await prisma.gameLocationLink.deleteMany({ where: { game, number, direction: d.key } })
       continue
@@ -51,6 +63,24 @@ export default defineEventHandler(async (event) => {
 
   const campaignId = Number(body.campaignId)
   if (Number.isInteger(campaignId)) {
+    if (replaced.length) {
+      const [origin, replacements] = await Promise.all([
+        prisma.boardTile.findUnique({ where: { campaignId_number: { campaignId, number } } }),
+        prisma.locationReplacement.findMany({ where: { campaignId } })
+      ])
+      for (const { direction, neighbor } of replaced) {
+        if (!origin) break
+        await prisma.boardTile.deleteMany({
+          where: {
+            campaignId,
+            number: resolveLocation(neighbor, replacements),
+            x: origin.x + direction.dx,
+            y: origin.y + direction.dy,
+            revealed: false
+          }
+        })
+      }
+    }
     await placeKnownNeighbors(campaignId, game, number)
     broadcast(campaignId, { type: 'links.updated', data: { number } })
   }

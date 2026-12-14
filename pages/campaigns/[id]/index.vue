@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import type { TraitKey } from '~/utils/games'
+import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
@@ -95,7 +96,7 @@ interface Replacement {
 
 interface Menhir {
   id: number
-  intensity: number
+  intensity: number | null // cadran ; null = menhir inactif
   locationNumber: number | null
 }
 
@@ -610,11 +611,10 @@ async function updateMenhir(menhir: Menhir, field: 'intensity' | 'locationNumber
   if (field === 'locationNumber') {
     value = readLocationInput(input, 'Menhir')
   } else {
-    const n = parseInt(input.value.trim())
-    value = Number.isInteger(n) && n >= 0 ? n : undefined
+    value = parseMenhirDial(input.value)
   }
   if (value === undefined) {
-    input.value = String(menhir[field] ?? '')
+    input.value = field === 'intensity' ? formatMenhirDial(menhir.intensity) : String(menhir.locationNumber ?? '')
     return
   }
   try {
@@ -1351,10 +1351,10 @@ onUnmounted(() => {
               >
                 <span class="font-semibold text-emerald-300 w-24">Menhir :</span>
                 <input
-                    :value="m.intensity"
-                    type="text" inputmode="numeric" pattern="[0-9]*"
+                    :value="formatMenhirDial(m.intensity)"
+                    type="text"
                     class="w-14 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
-                    title="Intensité"
+                    title="Cadran : de x à 0 tant qu'il est actif, « - » quand il est inactif"
                     @change="updateMenhir(m, 'intensity', $event)"
                 />
                 <span class="text-stone-500">;</span>

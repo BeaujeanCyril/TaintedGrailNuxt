@@ -6,7 +6,7 @@
 // Vue habituelle : un carré de 9 cartes ; le zoom élargit quand beaucoup de lieux sont reliés.
 // Tout se fait au toucher (on choisit, puis on touche la destination) ou au glisser-déposer.
 import { findCharacter, getGame, resolveLocation } from '~/utils/games'
-import { DIRECTIONS, NO_NEIGHBOR, type Direction } from '~/utils/directions'
+import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 
 type Pending =
@@ -24,7 +24,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
-const GAP = 6
+// Les illustrations sont dessinées pour se prolonger d'une carte à l'autre : les cartes se
+// touchent, sans espace ni bordure, et gardent la proportion exacte des images (1015 x 1488).
+const GAP = 0
+const CARD_RATIO = 1015 / 1488
 // Le formulaire des côtés se lit comme la carte : en croix, la carte au milieu
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
@@ -60,11 +63,16 @@ const bounds = computed(() => {
   return { minX, maxX, minY, maxY, cols: maxX - minX + 1, rows: maxY - minY + 1 }
 })
 
+// Côtés d'une carte dans cette campagne : les lieux retirés y sont déjà remplacés
+function sidesOf(number: number) {
+  return effectiveSides(number, props.links, props.campaign.replacements)
+}
+
 // Numéro attendu sur une case libre, d'après les côtés déjà notés des cartes voisines
 function suggestion(x: number, y: number): number | null {
   for (const d of DIRECTIONS) {
     const neighbor = tileAt.value.get(`${x - d.dx},${y - d.dy}`)
-    const expected = neighbor && props.links[neighbor.number]?.[d.key]
+    const expected = neighbor && sidesOf(neighbor.number)[d.key]
     if (expected && !placed.value.has(expected)) return expected
   }
   return null
@@ -90,14 +98,10 @@ function charactersAt(number: number) {
 function menhirsAt(number: number) {
   return props.campaign.menhirs.filter(m => m.locationNumber && effective(m.locationNumber) === number)
 }
-function markersAt(number: number) {
-  const list: string[] = []
+// Nom du gardien s'il est sur cette carte ('' s'il n'a pas de nom), null sinon
+function guardianAt(number: number): string | null {
   const c = props.campaign
-  if (c.guardianLocation && effective(c.guardianLocation) === number) {
-    list.push(c.guardianName ? `Gardien : ${c.guardianName}` : 'Gardien')
-  }
-  if (c.precursorLocation && effective(c.precursorLocation) === number) list.push('Précurseur')
-  return list
+  return c.guardianLocation && effective(c.guardianLocation) === number ? (c.guardianName ?? '') : null
 }
 
 // Lieux connus de la campagne qui ne sont pas encore sur le plateau
@@ -115,9 +119,9 @@ const visible = ref(3) // nombre de cartes visibles en hauteur et en largeur
 const maxVisible = computed(() => Math.max(3, bounds.value.cols, bounds.value.rows))
 const cell = computed(() => {
   const n = visible.value
-  const h = Math.floor(Math.min((size.value.h - GAP * (n + 1)) / n, ((size.value.w - GAP * (n + 1)) / n) * 1.5))
+  const h = Math.floor(Math.min((size.value.h - GAP * (n + 1)) / n, ((size.value.w - GAP * (n + 1)) / n) / CARD_RATIO))
   const height = Math.max(90, h)
-  return { h: height, w: Math.round(height * 2 / 3) }
+  return { h: height, w: Math.round(height * CARD_RATIO) }
 })
 let observer: ResizeObserver | null = null
 
@@ -180,7 +184,7 @@ const pendingLabel = computed(() => {
 })
 
 function resetLinkForm() {
-  const known = selected.value ? props.links[selected.value] ?? {} : {}
+  const known = selected.value ? sidesOf(selected.value) : {}
   linkForm.value = Object.fromEntries(DIRECTIONS.map(d => {
     const v = known[d.key]
     return [d.key, { value: v ? String(v) : '', none: v === NO_NEIGHBOR }]
@@ -223,10 +227,16 @@ async function moveCharacter(id: number, number: number) {
   pending.value = null
 }
 
-async function removeTile(tile: BoardTile) {
-  if (!confirm(`Retirer le lieu ${tile.number} du plateau ?`)) return
-  const ok = await run(() => $fetch(`/api/campaigns/${props.campaign.id}/board/${tile.id}`, { method: 'DELETE' }),
-    'Impossible de retirer la carte')
+// unlink : la carte a été liée par erreur, on oublie aussi le côté qui la désignait
+async function removeTile(tile: BoardTile, unlink = false) {
+  const question = unlink
+    ? `Retirer le lieu ${tile.number} et oublier qu'il est voisin des cartes qui l'entourent ?`
+    : `Retirer le lieu ${tile.number} du plateau ?`
+  if (!confirm(question)) return
+  const ok = await run(() => $fetch(`/api/campaigns/${props.campaign.id}/board/${tile.id}`, {
+    method: 'DELETE',
+    query: unlink ? { unlink: 1 } : {}
+  }), 'Impossible de retirer la carte')
   if (ok) selected.value = null
 }
 
@@ -349,6 +359,7 @@ watch(() => props.links, resetLinkForm)
         <button type="button" class="tool" @click="pending = { kind: 'move', number: selectedTile.number }; selected = null">Déplacer la carte</button>
         <button v-if="selectedTile.revealed" type="button" class="tool" @click="setRevealed(selectedTile, false)">Remettre face cachée</button>
         <button type="button" class="tool" @click="removeTile(selectedTile)">Retirer du plateau</button>
+        <button type="button" class="tool" @click="removeTile(selectedTile, true)">Liée par erreur : retirer</button>
         <button type="button" class="tool" @click="selected = null">Fermer</button>
       </div>
 
@@ -408,12 +419,11 @@ watch(() => props.links, resetLinkForm)
             v-for="c in cells"
             :key="`${c.x},${c.y}`"
             :ref="el => c.tile && setTileRef(c.tile.number, el)"
-            class="relative rounded-lg overflow-hidden select-none"
+            class="relative overflow-hidden select-none"
             :class="[
-              c.tile ? 'border border-stone-600' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
+              c.tile ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
               c.tile && !c.tile.revealed ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
               editable ? 'cursor-pointer' : '',
-              c.tile && selected === c.tile.number ? 'ring-2 ring-amber-400' : '',
               !c.tile && target && target.x === c.x && target.y === c.y ? 'border-amber-400 bg-amber-900/20' : '',
               !c.tile && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
             ]"
@@ -430,11 +440,11 @@ watch(() => props.links, resetLinkForm)
                   :src="`/content/${gameLocations[c.tile.number].image}${cell.w > 260 ? '' : '.thumb'}.jpg`"
                   alt=""
                   draggable="false"
-                  class="absolute inset-0 w-full h-full object-cover"
+                  class="absolute inset-0 w-full h-full object-fill"
               />
               <span class="absolute top-1 left-1 px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
-              <p class="absolute inset-x-0 bottom-0 px-2 pt-4 pb-1 bg-gradient-to-t from-black/90 to-transparent text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">
-                {{ locationName(c.tile.number) }}
+              <p class="absolute bottom-1 left-1 right-1 flex">
+                <span class="px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">{{ locationName(c.tile.number) }}</span>
               </p>
             </template>
             <!-- Dos de la carte : seul le numéro est connu -->
@@ -449,28 +459,20 @@ watch(() => props.links, resetLinkForm)
               >Dévoiler</button>
             </div>
 
+            <div v-if="selected === c.tile.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
+
             <!-- Pions -->
-            <div class="absolute inset-x-1 top-8 flex flex-wrap justify-center gap-1 pointer-events-none">
-              <span
-                  v-for="p in charactersAt(c.tile.number)"
-                  :key="p.id"
-                  class="px-2 min-h-[28px] flex items-center rounded-full bg-gradient-to-br border border-white/70 text-white text-xs font-bold shadow pointer-events-auto"
-                  :class="p.color"
-                  :draggable="editable"
-                  :title="p.characterType"
-                  @dragstart.stop="startDrag({ kind: 'char', id: p.id }, $event)"
-              >{{ p.characterType }}</span>
-              <span
-                  v-for="m in menhirsAt(c.tile.number)"
-                  :key="`m${m.id}`"
-                  class="px-2 min-h-[28px] flex items-center rounded-full bg-emerald-700 border border-white/70 text-white text-xs font-bold shadow"
-              >{{ game.labels.menhir }} {{ m.intensity }}</span>
-              <span
-                  v-for="k in markersAt(c.tile.number)"
-                  :key="k"
-                  class="px-2 min-h-[28px] flex items-center rounded-full bg-red-800 border border-white/70 text-white text-xs font-bold shadow"
-              >{{ k }}</span>
-            </div>
+            <BoardPawns
+                class="absolute inset-x-1 top-8"
+                :characters="charactersAt(c.tile.number)"
+                :menhirs="menhirsAt(c.tile.number)"
+                :guardian="guardianAt(c.tile.number)"
+                :precursor="!!campaign.precursorLocation && effective(campaign.precursorLocation) === c.tile.number"
+                :menhir-label="game.labels.menhir"
+                :editable="editable"
+                :large="cell.w > 220"
+                @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"
+            />
           </template>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
           <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-600 text-2xl">+</span>
@@ -493,6 +495,7 @@ watch(() => props.links, resetLinkForm)
 .tool-on { background: rgb(217 119 6); }
 /* Dos d'une carte Lieu : un tissage sombre, pour qu'on la distingue d'une case vide */
 .card-back {
+  box-shadow: inset 0 0 0 1px rgb(120 113 108 / 0.6);
   background-color: rgb(41 37 36);
   background-image:
     repeating-linear-gradient(45deg, rgb(120 83 30 / 0.25) 0 2px, transparent 2px 14px),

@@ -46,6 +46,18 @@ export default defineEventHandler(async (event) => {
     create: { campaignId, fromNumber, toNumber }
   })
 
+  // Sur le plateau, la carte retirée laisse sa place à celle qui la remplace
+  const successor = resolveLocation(toNumber, [...others, replacement])
+  const [oldTile, newTile] = await Promise.all([
+    prisma.boardTile.findUnique({ where: { campaignId_number: { campaignId, number: fromNumber } } }),
+    prisma.boardTile.findUnique({ where: { campaignId_number: { campaignId, number: successor } } })
+  ])
+  if (oldTile) {
+    if (newTile) await prisma.boardTile.delete({ where: { id: oldTile.id } })
+    else await prisma.boardTile.update({ where: { id: oldTile.id }, data: { number: successor } })
+    broadcast(campaignId, { type: 'board.updated', data: { number: successor } })
+  }
+
   broadcast(campaignId, { type: 'replacement.updated', data: replacement })
   return replacement
 })

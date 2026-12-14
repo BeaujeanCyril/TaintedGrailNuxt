@@ -21,10 +21,11 @@ export async function loadMenhirCampaign(campaignId: number) {
 
 // Lit intensité et lieu d'un corps de requête ; un lieu retiré mène à son remplaçant
 export function menhirData(body: any, replacements: { fromNumber: number; toNumber: number }[]) {
-  const data: { intensity?: number; locationNumber?: number | null } = {}
+  const data: { intensity?: number | null; locationNumber?: number | null } = {}
   if (body && 'intensity' in body) {
-    if (!Number.isInteger(body.intensity) || body.intensity < 0) {
-      throw createError({ statusCode: 400, statusMessage: 'Intensité invalide' })
+    // null : menhir inactif ; de 0 à x : actif (voir utils/rules/menhirs.ts)
+    if (body.intensity !== null && (!Number.isInteger(body.intensity) || body.intensity < 0)) {
+      throw createError({ statusCode: 400, statusMessage: 'Cadran de menhir invalide' })
     }
     data.intensity = body.intensity
   }

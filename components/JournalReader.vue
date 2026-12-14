@@ -118,6 +118,8 @@ async function goToNumber() {
 
 function followLabel(outcome: Outcome) {
   if (outcome.verse) return 'Continuer'
+  // Dans l'appli d'origine, la plupart de ces issues visent le lieu en cours : on repart de son entrée
+  if (outcome.location === props.location) return 'Revenir au début du lieu'
   if (outcome.location) return `Aller au lieu ${outcome.location}`
   return ''
 }
