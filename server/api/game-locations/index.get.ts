@@ -12,7 +12,6 @@ export default defineEventHandler(async (event) => {
     number: r.number,
     name: r.name,
     image: r.image,
-    hasDream: !!r.dream,
-    hasMenhir: !!r.menhirCost
+    symbols: r.symbols
   }))
 })

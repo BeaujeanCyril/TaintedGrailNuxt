@@ -19,7 +19,7 @@ export interface BoardCampaign {
   readingLocation: number | null
   readingVerse: number | null
 }
-export interface GameLocationInfo { number: number; name: string; image: string | null }
+export interface GameLocationInfo { number: number; name: string; image: string | null; symbols?: import('~/utils/locationSymbols').LocationSymbol[] }
 export type BoardLinks = Record<number, Partial<Record<Direction, number>>>
 
 const EVENTS = [

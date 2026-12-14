@@ -9,7 +9,7 @@ const { campaign, gameLocations, links, loading, reload } = useBoardData(campaig
 const game = computed(() => getGame(campaign.value?.game))
 const openNumber = ref('')
 const openError = ref('')
-const BOOK_OF_SECRETS = 999
+import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 async function open() {
   openError.value = ''

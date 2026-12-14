@@ -1,10 +1,13 @@
 <script setup lang="ts">
-// Administration : toutes les cartes Lieu d'un jeu, avec le numéro imprimé sur chacun de leurs côtés.
-// Ces numéros valent pour toutes les campagnes du jeu : le plateau s'en sert pour poser les voisines.
+// Administration : toutes les cartes Lieu d'un jeu. Tout s'y corrige au fil des parties :
+// le nom, les symboles, les textes (fiche de la carte) et le numéro imprimé sur chaque côté.
+// Ces données valent pour toutes les campagnes du jeu.
 import { GAMES, getGame } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, type Direction } from '~/utils/directions'
 
-interface GameLocation { number: number; name: string; image: string | null }
+import { locationSymbolsFor, type LocationSymbol } from '~/utils/locationSymbols'
+
+interface GameLocation { number: number; name: string; image: string | null; symbols: LocationSymbol[] }
 type Links = Record<number, Partial<Record<Direction, number>>>
 type Row = Record<Direction, string>
 
@@ -24,6 +27,41 @@ const onlyIncomplete = ref(false)
 const saving = ref<number | null>(null)
 const saved = ref<number | null>(null)
 const errors = ref<Record<number, string>>({})
+const editing = ref<number | null>(null) // carte dont la fiche est ouverte
+const symbolLabels = computed(() => locationSymbolsFor(getGame(game.value)))
+const adding = ref({ number: '', name: '' })
+const addError = ref('')
+
+function onSaved(saved: { number: number; name: string; symbols: LocationSymbol[] }) {
+  const row = locations.value.find(l => l.number === saved.number)
+  if (row) { row.name = saved.name; row.symbols = saved.symbols }
+  editing.value = null
+  flash(saved.number)
+}
+
+function flash(number: number) {
+  saved.value = number
+  setTimeout(() => { if (saved.value === number) saved.value = null }, 2000)
+}
+
+// Ajoute une carte absente du contenu importé, puis ouvre sa fiche
+async function addLocation() {
+  addError.value = ''
+  const number = parseInt(adding.value.number.trim())
+  if (!Number.isInteger(number) || number < 1 || !adding.value.name.trim()) {
+    addError.value = 'Indiquez un numéro et un nom'
+    return
+  }
+  try {
+    await $fetch('/api/game-locations', { method: 'POST', body: { game: game.value, number, name: adding.value.name } })
+    adding.value = { number: '', name: '' }
+    filter.value = ''
+    await load()
+    editing.value = number
+  } catch (e: any) {
+    addError.value = e.data?.statusMessage || "Impossible d'ajouter la carte"
+  }
+}
 
 function label(key: Direction) {
   return DIRECTIONS.find(d => d.key === key)!.label
@@ -70,6 +108,7 @@ async function loadLinks() {
 async function load() {
   loading.value = true
   errors.value = {}
+  editing.value = null
   try {
     locations.value = await $fetch<GameLocation[]>('/api/game-locations', { query: { game: game.value } })
     await loadLinks()
@@ -102,8 +141,7 @@ async function save(number: number) {
     for (const l of locations.value) {
       if (l.number === number || !isDirty(l.number)) rows.value[l.number] = stored(l.number)
     }
-    saved.value = number
-    setTimeout(() => { if (saved.value === number) saved.value = null }, 2000)
+    flash(number)
   } catch (e: any) {
     errors.value[number] = e.data?.statusMessage || "Erreur lors de l'enregistrement"
   } finally {
@@ -149,7 +187,22 @@ onMounted(load)
       <p class="text-sm text-stone-400 mb-4">
         Pour chaque côté : le numéro imprimé sur la carte, ou <span class="text-amber-300 font-semibold">0</span> s'il n'y a pas de carte de ce côté.
         Laissez vide tant que vous ne savez pas. La carte voisine reçoit automatiquement le côté inverse.
+        « Modifier » ouvre la fiche de la carte : nom, symboles et textes.
       </p>
+
+      <form class="flex flex-wrap items-end gap-3 mb-4 p-3 bg-stone-800/40 border border-stone-700 rounded-xl" @submit.prevent="addLocation">
+        <p class="w-full text-sm text-stone-300 font-semibold">Ajouter une carte qui manque</p>
+        <label class="text-sm text-stone-300">
+          Numéro
+          <input v-model="adding.number" type="text" inputmode="numeric" class="block w-24 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300" />
+        </label>
+        <label class="text-sm text-stone-300">
+          Nom
+          <input v-model="adding.name" type="text" class="block min-h-[44px] px-3 bg-black/30 border border-stone-600 rounded-lg text-white" />
+        </label>
+        <button type="submit" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold">Ajouter</button>
+        <p v-if="addError" class="w-full text-red-300" role="alert">{{ addError }}</p>
+      </form>
 
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <p v-else-if="!locations.length" class="text-stone-400">Aucune carte importée pour ce jeu.</p>
@@ -159,8 +212,9 @@ onMounted(load)
             <tr>
               <th class="py-2 px-3 w-16">N°</th>
               <th class="py-2 px-3">Nom</th>
+              <th class="py-2 px-3">Symboles</th>
               <th v-for="k in COLUMNS" :key="k" class="py-2 px-2 w-24 text-center">{{ label(k) }}</th>
-              <th class="py-2 px-3 w-36"></th>
+              <th class="py-2 px-3 w-56"></th>
             </tr>
           </thead>
           <tbody>
@@ -170,6 +224,13 @@ onMounted(load)
                 <td class="py-1 px-3 text-white">
                   {{ l.name }}
                   <span v-if="isComplete(l.number)" class="ml-1 text-emerald-400" title="Les quatre côtés sont renseignés">✓</span>
+                </td>
+                <td class="py-1 px-3">
+                  <span class="inline-flex gap-1 text-amber-300">
+                    <span v-for="s in symbolLabels.filter(x => l.symbols?.includes(x.key))" :key="s.key" :title="s.label">
+                      <LocationSymbolIcon :symbol="s.key" /><span class="sr-only">{{ s.label }}</span>
+                    </span>
+                  </span>
                 </td>
                 <td v-for="k in COLUMNS" :key="k" class="py-1 px-2">
                   <input
@@ -181,7 +242,13 @@ onMounted(load)
                       @keyup.enter="save(l.number)"
                   />
                 </td>
-                <td class="py-1 px-3">
+                <td class="py-1 px-3 whitespace-nowrap">
+                  <button
+                      type="button"
+                      class="min-h-[44px] px-3 mr-2 bg-stone-700 hover:bg-stone-600 rounded-lg"
+                      :aria-expanded="editing === l.number"
+                      @click="editing = editing === l.number ? null : l.number"
+                  >{{ editing === l.number ? 'Fermer' : 'Modifier' }}</button>
                   <button
                       v-if="isDirty(l.number)"
                       type="button"
@@ -193,7 +260,12 @@ onMounted(load)
                 </td>
               </tr>
               <tr v-if="errors[l.number]">
-                <td colspan="7" class="px-3 pb-2 text-red-300">{{ errors[l.number] }}</td>
+                <td colspan="8" class="px-3 pb-2 text-red-300">{{ errors[l.number] }}</td>
+              </tr>
+              <tr v-if="editing === l.number">
+                <td colspan="8" class="p-0">
+                  <AdminLocationEditor :game="game" :number="l.number" @saved="onSaved" @close="editing = null" />
+                </td>
               </tr>
             </template>
           </tbody>

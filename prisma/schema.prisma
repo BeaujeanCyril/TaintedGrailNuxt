@@ -120,6 +120,8 @@ model GameLocation {
   nightmare   String?
   menhirCost  String? // texte d'activation du menhir
   image       String? // chemin sous CONTENT_DIR/images, sans extension
+  symbols     String[] @default([]) // symboles de la carte (voir utils/locationSymbols.ts)
+  edited      Boolean  @default(false) // corrigée à la main : l'import ne l'écrase plus
 
   @@id([game, number])
 }

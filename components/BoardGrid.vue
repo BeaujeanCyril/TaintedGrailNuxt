@@ -7,13 +7,14 @@
 // Tout se fait au toucher (on choisit, puis on touche la destination) ou au glisser-déposer.
 import { findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
+import { locationSymbolsFor } from '~/utils/locationSymbols'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 
 type Pending =
   | { kind: 'place'; number: number }
   | { kind: 'move'; number: number }
   | { kind: 'char'; id: number }
-interface Cell { x: number; y: number; tile: BoardTile | null; suggestion: number | null }
+interface Cell { x: number; y: number; tile: BoardTile | null; suggestion: number | null; closed: boolean }
 
 const props = defineProps<{
   campaign: BoardCampaign
@@ -74,6 +75,8 @@ const bounds = computed(() => {
   return { minX, maxX, minY, maxY, cols: maxX - minX + 1, rows: maxY - minY + 1 }
 })
 
+const symbolLabels = computed(() => locationSymbolsFor(game.value))
+
 // Côtés d'une carte dans cette campagne : les lieux retirés y sont déjà remplacés
 function sidesOf(number: number) {
   return effectiveSides(number, props.links, props.campaign.replacements)
@@ -89,12 +92,25 @@ function suggestion(x: number, y: number): number | null {
   return null
 }
 
+// Cartes visibles qui touchent une case, avec le côté par lequel elles la touchent
+function facingTiles(x: number, y: number) {
+  return DIRECTIONS.flatMap((d) => {
+    const tile = tileAt.value.get(`${x - d.dx},${y - d.dy}`)
+    return tile && tile.revealed ? [{ tile, side: d.key }] : []
+  })
+}
+// Case où une carte voisine indique « aucun lieu de ce côté » : on n'y propose plus rien
+function isClosed(x: number, y: number) {
+  return facingTiles(x, y).some(f => sidesOf(f.tile.number)[f.side] === NO_NEIGHBOR)
+}
+
 const cells = computed(() => {
   const list: Cell[] = []
   for (let y = bounds.value.minY; y <= bounds.value.maxY; y++) {
     for (let x = bounds.value.minX; x <= bounds.value.maxX; x++) {
       const tile = tileAt.value.get(`${x},${y}`) ?? null
-      list.push({ x, y, tile, suggestion: tile ? null : suggestion(x, y) })
+      const expected = tile ? null : suggestion(x, y)
+      list.push({ x, y, tile, suggestion: expected, closed: !tile && !expected && isClosed(x, y) })
     }
   }
   return list
@@ -196,6 +212,7 @@ onMounted(() => {
 
 const target = ref<{ x: number; y: number } | null>(null) // case libre où l'on pose une carte
 const targetSuggestion = ref<number | null>(null)
+const targetClosed = ref(false)
 const error = ref('')
 // Par côté : un numéro, « aucune carte », ou rien (on ne sait pas encore)
 const linkForm = ref({} as Record<Direction, { value: string; none: boolean }>)
@@ -291,6 +308,29 @@ async function saveLinks() {
   }), "Impossible d'enregistrer les côtés de la carte")
 }
 
+// Note sur les cartes visibles voisines qu'il n'y a aucun lieu sur la case choisie (ou l'annule).
+// C'est une clé de direction comme les autres : elle vaut pour toutes les campagnes du jeu.
+async function setTargetClosed(closed: boolean) {
+  const t = target.value
+  if (!t) return
+  const facing = facingTiles(t.x, t.y)
+    .filter(f => closed || sidesOf(f.tile.number)[f.side] === NO_NEIGHBOR)
+  const ok = await run(async () => {
+    for (const f of facing) {
+      await $fetch('/api/game-links', {
+        method: 'PUT',
+        body: {
+          game: props.campaign.game,
+          number: f.tile.number,
+          links: { [f.side]: closed ? NO_NEIGHBOR : null },
+          campaignId: props.campaign.id
+        }
+      })
+    }
+  }, "Impossible d'enregistrer ce côté")
+  if (ok) target.value = null
+}
+
 function onCell(c: Cell) {
   if (!props.editable) return
   error.value = ''
@@ -306,6 +346,7 @@ function onCell(c: Cell) {
   selected.value = null
   target.value = { x: c.x, y: c.y }
   targetSuggestion.value = c.suggestion ?? null
+  targetClosed.value = c.closed
 }
 
 function startDrag(p: Pending, event: DragEvent) {
@@ -331,7 +372,7 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" :class="visible === maxVisible && visible !== 3 ? 'tool-on' : ''" @click="setVisible(maxVisible)">Tout voir</button>
       <button type="button" class="tool" @click="center">Recentrer</button>
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
-      <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro des lieux" @click="toggleFlag('numbers')">Numéros</button>
+      <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
       <p v-if="pending" class="flex items-center gap-2 text-amber-300 text-sm">
         {{ pendingLabel }}
         <button type="button" class="tool" @click="pending = null">Annuler</button>
@@ -360,6 +401,10 @@ watch(() => props.links, resetLinkForm)
         :suggestion="targetSuggestion"
         :names="gameLocations"
         :error="error"
+        :closed="targetClosed"
+        :can-close="facingTiles(target.x, target.y).length > 0"
+        @none="setTargetClosed(true)"
+        @reopen="setTargetClosed(false)"
         @place="n => target && place(n, target.x, target.y)"
         @close="target = null"
     />
@@ -438,11 +483,11 @@ watch(() => props.links, resetLinkForm)
             :ref="el => c.tile && setTileRef(c.tile.number, el)"
             class="relative overflow-hidden select-none"
             :class="[
-              c.tile ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
+              c.tile || c.closed ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
               c.tile && !c.tile.revealed ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
               editable ? 'cursor-pointer' : '',
-              !c.tile && target && target.x === c.x && target.y === c.y ? 'border-amber-400 bg-amber-900/20' : '',
-              !c.tile && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
+              !c.tile && target && target.x === c.x && target.y === c.y ? 'border-2 border-amber-400 bg-amber-900/20' : '',
+              !c.tile && !c.closed && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
             ]"
             :draggable="!!c.tile && editable"
             @click="onCell(c)"
@@ -461,7 +506,15 @@ watch(() => props.links, resetLinkForm)
                     :style="IMAGE_BOX"
                 />
               </span>
-              <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="absolute top-1 left-1 px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
+              <p class="absolute top-1 left-1 right-1 flex flex-wrap items-center gap-1">
+                <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
+                <BoardTileSymbols
+                    :symbols="gameLocations[c.tile.number]?.symbols ?? []"
+                    :labels="symbolLabels"
+                    :dials="menhirsAt(c.tile.number).map(m => m.intensity)"
+                    :show-inactive="showNumbers"
+                />
+              </p>
               <p v-if="showNames" class="absolute bottom-1 left-1 right-1 flex">
                 <span class="px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">{{ locationName(c.tile.number) }}</span>
               </p>
@@ -484,10 +537,8 @@ watch(() => props.links, resetLinkForm)
             <BoardPawns
                 class="absolute inset-x-1 top-8"
                 :characters="charactersAt(c.tile.number)"
-                :menhirs="menhirsAt(c.tile.number)"
                 :guardian="guardianAt(c.tile.number)"
                 :precursor="!!campaign.precursorLocation && effective(campaign.precursorLocation) === c.tile.number"
-                :menhir-label="game.labels.menhir"
                 :editable="editable"
                 :large="cell.w > 220"
                 @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"

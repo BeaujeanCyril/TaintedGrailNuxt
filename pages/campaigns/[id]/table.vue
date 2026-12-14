@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Écran du groupe : ce que la table regarde pendant que le lecteur lit.
 // On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
-import { getGame } from '~/utils/games'
+import { getGame, resolveLocation } from '~/utils/games'
+import { BOOK_OF_SECRETS } from '~/utils/journal'
 import { useBoardData } from '~/composables/useBoardData'
 
 type View = 'board' | 'scene' | 'both'
@@ -21,8 +22,24 @@ const screen = ref<HTMLElement | null>(null)
 const fullscreen = ref(false)
 const card = ref<{ image: string; lang: string | null } | null>(null) // carte du verset en cours
 
+// Lieu où se trouve le groupe : celui qui réunit le plus de personnages
+const partyLocation = computed(() => {
+  const c = campaign.value
+  if (!c) return null
+  const counts = new Map<number, number>()
+  for (const ch of c.characters) {
+    if (!ch.locationNumber) continue
+    const n = resolveLocation(ch.locationNumber, c.replacements)
+    counts.set(n, (counts.get(n) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+})
+
+// Lieu en cours : celui que le lecteur a ouvert dans le journal ; à défaut, ou quand il lit le
+// Livre des Secrets (qui n'est pas un lieu), celui où se trouve le groupe.
 const scene = computed(() => {
-  const number = campaign.value?.readingLocation
+  const reading = campaign.value?.readingLocation
+  const number = reading && reading !== BOOK_OF_SECRETS ? reading : partyLocation.value
   if (!number) return null
   const known = gameLocations.value[number]
   return { number, name: known?.name ?? `Lieu ${number}`, image: known?.image ?? null }
@@ -129,7 +146,10 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
             />
           </div>
         </template>
-        <p v-else class="text-stone-400 mt-8 text-center">Rien n'est en cours de lecture. L'illustration apparaîtra quand le lecteur ouvrira un lieu.</p>
+        <template v-else>
+          <p class="text-stone-400 mt-8 text-center">Aucun lieu en cours. L'illustration apparaîtra quand un personnage sera sur un lieu ou que le lecteur en ouvrira un.</p>
+          <img v-if="card" :src="`/content/${card.image}.jpg`" alt="Carte de rencontre en cours" class="mt-4 rounded-xl object-contain max-w-full max-h-[60dvh]" />
+        </template>
       </section>
     </main>
   </div>

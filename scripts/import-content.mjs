@@ -4,6 +4,8 @@
 //
 // Le dossier (hors dépôt) contient locations.json, verses.json et images/. Rejouable sans
 // risque : les lieux sont créés ou mis à jour, les versets de chaque jeu sont remplacés d'un bloc.
+// Une carte corrigée dans l'administration (edited) garde son nom, ses symboles et ses textes.
+// Sinon ses symboles sont déduits des textes : un texte de menhir ou de rêve vaut le symbole.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PrismaClient } from '@prisma/client'
@@ -21,11 +23,13 @@ const prisma = new PrismaClient()
 
 const locations = await read('locations.json')
 for (const { game, number, name, dream, nightmare, menhirCost, image } of locations) {
-  const data = { name, dream, nightmare, menhirCost, image }
-  await prisma.gameLocation.upsert({
+  const symbols = [menhirCost && 'menhir', dream && 'dream'].filter(Boolean)
+  const data = { name, dream, nightmare, menhirCost, image, symbols }
+  const existing = await prisma.gameLocation.findUnique({ where: { game_number: { game, number } } })
+  if (!existing) await prisma.gameLocation.create({ data: { game, number, ...data } })
+  else await prisma.gameLocation.update({
     where: { game_number: { game, number } },
-    create: { game, number, ...data },
-    update: data
+    data: existing.edited ? { image } : data
   })
 }
 console.log(`${locations.length} lieux importés.`)
