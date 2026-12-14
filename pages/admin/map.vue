@@ -1,20 +1,21 @@
 <script setup lang="ts">
 // Administration : la carte complète d'un jeu, reconstruite à partir des côtés des cartes Lieu.
 // Côtés confirmés (saisis) et côtés proposés par l'analyse des illustrations y sont posés ensemble ;
-// toucher une carte ouvre le volet de vérification de ses quatre côtés.
+// toucher une carte ouvre le volet de vérification de ses quatre côtés. Les cartes se déplacent :
+// glisser une carte sur une case libre la relie aux cartes qui touchent cette case.
 import { GAMES, getGame } from '~/utils/games'
 import { DIRECTIONS } from '~/utils/directions'
-import { buildMap, sideOf, type Links, type Suggestions } from '~/utils/gameMap'
+import { buildMap, mergeSpots, sideOf, type Links, type Suggestions } from '~/utils/gameMap'
 
-interface Info { number: number; name: string; image: string | null }
+interface Info { number: number; name: string; image: string | null; spot: number | null }
 const BOOK = 999
 
 const route = useRoute()
 const router = useRouter()
 const game = ref(getGame(typeof route.query.game === 'string' ? route.query.game : null).id)
 const locations = ref<Record<number, Info>>({})
-const links = ref<Links>({})
-const suggestions = ref<Suggestions>({})
+const rawLinks = ref<Links>({})
+const rawSuggestions = ref<Suggestions>({})
 const loading = ref(true)
 const maxScore = ref(12)      // écart maximal d'une proposition retenue
 const useProposals = ref(true)
@@ -26,10 +27,49 @@ const savedBleed = ref(2)
 const defaultBleed = ref(2)
 const message = ref('')
 const busy = ref(false)
+const moving = ref<number | null>(null) // carte en cours de déplacement (glissée, ou choisie puis une case touchée)
 
-const numbers = computed(() => Object.keys(locations.value).map(Number).filter(n => n !== BOOK))
+const allNumbers = computed(() => Object.keys(locations.value).map(Number).filter(n => n !== BOOK))
+// Les cartes d'un même emplacement (une carte et celles qui la remplacent) n'en font qu'une sur la carte
+const merged = computed(() => mergeSpots(
+  allNumbers.value,
+  Object.fromEntries(allNumbers.value.map(n => [n, locations.value[n].spot])),
+  rawLinks.value,
+  rawSuggestions.value))
+const numbers = computed(() => merged.value.reps)
+const links = computed(() => merged.value.links)
+const suggestions = computed(() => merged.value.suggestions)
 const threshold = computed(() => (useProposals.value ? maxScore.value : -1))
 const map = computed(() => buildMap(numbers.value, links.value, suggestions.value, threshold.value))
+const sharedCount = computed(() => Object.values(merged.value.variants).filter(g => g.length > 1).length)
+const joinNumber = ref('')
+
+function tileLabel(n: number) {
+  return (merged.value.variants[n] ?? [n]).join(' / ')
+}
+
+// Rattache une carte à l'emplacement d'une autre, ou l'en sépare (spot null)
+async function setSpot(number: number, spot: number | null) {
+  message.value = ''
+  try {
+    await $fetch(`/api/game-locations/${number}`, { method: 'PUT', body: { game: game.value, spot } })
+    joinNumber.value = ''
+    const rows = await $fetch<Info[]>('/api/game-locations', { query: { game: game.value } })
+    locations.value = Object.fromEntries(rows.map(r => [r.number, r]))
+    if (selected.value !== null && !merged.value.variants[selected.value]) selected.value = null
+  } catch (e: any) {
+    message.value = e.data?.statusMessage || "Impossible de changer l'emplacement"
+  }
+}
+
+function join() {
+  const n = parseInt(joinNumber.value.trim())
+  if (selected.value === null || !Number.isInteger(n) || n < 1) {
+    message.value = 'Indiquez le numéro de la carte à rattacher'
+    return
+  }
+  setSpot(n, selected.value)
+}
 const bleed = computed(() => bleedPercent.value / 100)
 const cellHeight = computed(() => {
   const b = Math.round(1015 * bleed.value)
@@ -49,8 +89,73 @@ const proposals = computed(() => {
 })
 const confirmedCount = computed(() => numbers.value.reduce((sum, n) => sum + Object.keys(links.value[n] ?? {}).length, 0))
 
+// Cases libres où déposer une carte : celles qui touchent au moins une carte de l'île
+function freeCells(island: { tiles: { number: number; x: number; y: number }[] }) {
+  const at = new Map(island.tiles.map(t => [`${t.x},${t.y}`, t.number]))
+  const cells = new Map<string, { x: number; y: number }>()
+  for (const t of island.tiles) {
+    for (const d of DIRECTIONS) {
+      const x = t.x + d.dx
+      const y = t.y + d.dy
+      if (!at.has(`${x},${y}`)) cells.set(`${x},${y}`, { x, y })
+    }
+  }
+  return [...cells.values()]
+}
+// Chaque île est affichée avec une marge d'une case, pour pouvoir déposer sur ses bords
+const islands = computed(() => map.value.islands.map(island => ({
+  ...island,
+  free: freeCells(island),
+  minX: island.minX - 1,
+  minY: island.minY - 1,
+  cols: island.cols + 2
+})))
+
+function startDrag(number: number, event: DragEvent) {
+  moving.value = number
+  event.dataTransfer?.setData('text/plain', String(number))
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+// Pose la carte en déplacement sur une case libre : elle est reliée aux cartes qui touchent la case
+async function dropOn(island: { tiles: { number: number; x: number; y: number }[] }, x: number, y: number) {
+  const number = moving.value
+  if (number === null) return
+  moving.value = null
+  const neighbors: Record<string, number> = {}
+  for (const d of DIRECTIONS) {
+    const t = island.tiles.find(t => t.x === x + d.dx && t.y === y + d.dy)
+    if (t && t.number !== number) neighbors[d.key] = t.number
+  }
+  if (!Object.keys(neighbors).length) {
+    message.value = 'Cette case ne touche aucune autre carte.'
+    return
+  }
+  await move(number, neighbors)
+}
+
+async function move(number: number, neighbors: Record<string, number>) {
+  message.value = ''
+  // Les voisinages proposés que ce déplacement contredit sont écartés, sinon ils ramèneraient la carte
+  const reject = DIRECTIONS.flatMap((d) => {
+    const s = sideOf(number, d.key, links.value, suggestions.value, threshold.value)
+    if (s.status !== 'proposed' || neighbors[d.key] === s.number) return []
+    // pour toutes les cartes des deux emplacements, sinon une variante referait la proposition
+    const mine = merged.value.variants[number] ?? [number]
+    const theirs = merged.value.variants[s.number] ?? [s.number]
+    return mine.flatMap(a => theirs.map(b => ({ number: a, direction: d.key, neighbor: b })))
+  })
+  try {
+    await $fetch('/api/game-map/move', { method: 'POST', body: { game: game.value, number, neighbors, reject } })
+    if (reject.length) rawSuggestions.value = await $fetch<Suggestions>('/api/game-link-suggestions', { query: { game: game.value } })
+    await loadLinks()
+  } catch (e: any) {
+    message.value = e.data?.statusMessage || 'Impossible de déplacer la carte'
+  }
+}
+
 async function loadLinks() {
-  links.value = await $fetch<Links>('/api/game-links', { query: { game: game.value } })
+  rawLinks.value = await $fetch<Links>('/api/game-links', { query: { game: game.value } })
 }
 
 async function load() {
@@ -65,7 +170,7 @@ async function load() {
       $fetch<{ cardBleed: number; defaultCardBleed: number }>('/api/game-settings', { query })
     ])
     locations.value = Object.fromEntries(rows.map(r => [r.number, r]))
-    suggestions.value = sug
+    rawSuggestions.value = sug
     bleedPercent.value = savedBleed.value = Math.round(settings.cardBleed * 1000) / 10
     defaultBleed.value = Math.round(settings.defaultCardBleed * 1000) / 10
     await loadLinks()
@@ -159,7 +264,7 @@ onMounted(load)
       <template v-else>
         <div class="flex flex-wrap items-center gap-3 mb-3 text-sm text-stone-300">
           <p>
-            {{ numbers.length }} cartes · {{ confirmedCount }} côté(s) confirmé(s) · {{ proposals.length }} voisinage(s) proposé(s)
+            {{ allNumbers.length }} cartes · {{ sharedCount }} emplacement(s) partagé(s) · {{ confirmedCount }} côté(s) confirmé(s) · {{ proposals.length }} voisinage(s) proposé(s)
             · {{ map.islands.length }} groupe(s) · {{ map.alone.length }} carte(s) sans voisine
           </p>
           <button
@@ -173,15 +278,20 @@ onMounted(load)
         <p v-if="message" class="mb-3 p-2 bg-stone-800 border border-stone-600 rounded text-stone-200 text-sm" role="status">{{ message }}</p>
         <p class="mb-3 text-sm text-stone-400">
           Une étiquette orange avec « ? » marque une carte posée d'après une proposition, pas encore confirmée.
-          Touchez une carte pour vérifier ses quatre côtés.
+          Touchez une carte pour vérifier ses quatre côtés. Pour la déplacer, glissez-la sur une case libre en pointillés
+          (ou « Déplacer » dans son volet, puis touchez la case) : ses voisines sont recalculées d'après sa nouvelle place.
+        </p>
+        <p v-if="moving !== null" class="mb-3 p-2 bg-amber-900/40 border border-amber-600 rounded text-amber-200 text-sm flex flex-wrap items-center gap-2">
+          Touchez une case libre pour y poser la carte {{ moving }}.
+          <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="moving = null">Annuler</button>
         </p>
 
-        <p v-if="!Object.keys(suggestions).length" class="mb-3 p-2 bg-amber-900/30 border border-amber-700 rounded text-amber-200 text-sm">
+        <p v-if="!Object.keys(rawSuggestions).length" class="mb-3 p-2 bg-amber-900/30 border border-amber-700 rounded text-amber-200 text-sm">
           Aucune proposition n'est importée pour ce jeu : seule la carte des côtés confirmés s'affiche.
         </p>
 
         <!-- Un groupe par ensemble de cartes reliées -->
-        <section v-for="(island, i) in map.islands" :key="i" class="mb-6">
+        <section v-for="(island, i) in islands" :key="i" class="mb-6">
           <h2 class="text-sm uppercase tracking-wide text-stone-400 mb-1">Groupe {{ i + 1 }} · {{ island.tiles.length }} cartes</h2>
           <div class="overflow-auto rounded-xl border border-stone-700 bg-black/30 p-2">
             <div class="grid w-max" :style="{ gridTemplateColumns: `repeat(${island.cols}, ${cellWidth}px)`, gridAutoRows: `${cellHeight}px` }">
@@ -192,6 +302,9 @@ onMounted(load)
                   class="relative bg-stone-800"
                   :style="{ gridColumn: t.x - island.minX + 1, gridRow: t.y - island.minY + 1 }"
                   :title="`${t.number} ${locations[t.number]?.name ?? ''}`"
+                  draggable="true"
+                  @dragstart="startDrag(t.number, $event)"
+                  @dragend="moving = null"
                   @click="selected = t.number"
               >
                 <LocationTileImage v-if="locations[t.number]?.image" :image="locations[t.number].image!" :bleed="bleed" :thumb="cellWidth <= 240" />
@@ -199,9 +312,22 @@ onMounted(load)
                     v-if="showNumbers || !locations[t.number]?.image"
                     class="absolute top-0.5 left-0.5 px-1 rounded font-bold text-xs"
                     :class="t.proposed ? 'bg-amber-500 text-black' : 'bg-black/70 text-amber-300'"
-                >{{ t.number }}{{ t.proposed ? ' ?' : '' }}</span>
-                <span v-if="selected === t.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
+                >{{ tileLabel(t.number) }}{{ t.proposed ? ' ?' : '' }}</span>
+                <span v-if="selected === t.number || moving === t.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
               </button>
+              <!-- Cases libres au contact d'une carte : on y dépose une carte -->
+              <button
+                  v-for="c in island.free"
+                  :key="`f${c.x},${c.y}`"
+                  type="button"
+                  class="border-2 border-dashed"
+                  :class="moving !== null ? 'border-amber-500 bg-amber-900/20' : 'border-stone-700/60'"
+                  :style="{ gridColumn: c.x - island.minX + 1, gridRow: c.y - island.minY + 1 }"
+                  :aria-label="`Case libre : y poser la carte en déplacement`"
+                  @click="dropOn(island, c.x, c.y)"
+                  @dragover.prevent
+                  @drop.prevent="dropOn(island, c.x, c.y)"
+              />
             </div>
           </div>
         </section>
@@ -214,15 +340,44 @@ onMounted(load)
                 :key="n"
                 type="button"
                 class="min-h-[44px] px-3 rounded-lg border text-sm text-left"
-                :class="selected === n ? 'bg-amber-600 border-amber-400' : 'bg-stone-700 border-stone-600 hover:bg-stone-600'"
+                :class="selected === n || moving === n ? 'bg-amber-600 border-amber-400' : 'bg-stone-700 border-stone-600 hover:bg-stone-600'"
+                draggable="true"
+                @dragstart="startDrag(n, $event)"
+                @dragend="moving = null"
                 @click="selected = n"
-            ><span class="font-bold text-amber-300">{{ n }}</span> {{ locations[n]?.name }}</button>
+            ><span class="font-bold text-amber-300">{{ tileLabel(n) }}</span> {{ locations[n]?.name }}</button>
           </div>
         </section>
       </template>
     </main>
 
     <SideDrawer v-if="selected !== null" :title="`${selected} · ${locations[selected]?.name ?? ''}`" @close="selected = null">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="moving = selected; selected = null">Déplacer</button>
+        <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="move(selected, {})">Détacher de ses voisines</button>
+      </div>
+
+      <!-- Cartes qui partagent cet emplacement : une carte et celles qui la remplacent en cours de partie -->
+      <section class="p-3 bg-black/20 rounded-lg">
+        <h3 class="font-semibold text-white mb-2">Cartes de cet emplacement</h3>
+        <ul class="space-y-1">
+          <li v-for="n in merged.variants[selected] ?? [selected]" :key="n" class="flex items-center gap-2">
+            <img v-if="locations[n]?.image" :src="`/content/${locations[n].image}.thumb.jpg`" alt="" class="w-10 rounded" />
+            <span class="flex-1 text-sm"><span class="font-bold text-amber-300">{{ n }}</span> {{ locations[n]?.name }}</span>
+            <button
+                v-if="(merged.variants[selected] ?? []).length > 1"
+                type="button"
+                class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm"
+                @click="setSpot(n, null)"
+            >Séparer</button>
+          </li>
+        </ul>
+        <form class="mt-2 flex items-center gap-2" @submit.prevent="join">
+          <label for="join-number" class="text-sm text-stone-300">Ajouter la carte n°</label>
+          <input id="join-number" v-model="joinNumber" type="text" inputmode="numeric" class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300" />
+          <button type="submit" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm">Ajouter</button>
+        </form>
+      </section>
       <AdminLinkChecker
           :game="game"
           :number="selected"

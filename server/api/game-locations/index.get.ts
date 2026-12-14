@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
     number: r.number,
     name: r.name,
     image: r.image,
-    symbols: r.symbols
+    symbols: r.symbols,
+    spot: r.spot
   }))
 })

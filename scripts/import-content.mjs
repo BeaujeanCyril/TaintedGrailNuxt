@@ -39,7 +39,16 @@ const suggestions = await read('suggestions.json').catch(() => null)
 if (!suggestions) {
   console.log('Pas de suggestions.json : voisines proposées non importées.')
 } else {
-  for (const [game, cards] of Object.entries(suggestions)) {
+  for (const [game, { sides: cards, variants }] of Object.entries(suggestions)) {
+    // Cartes d'un même emplacement : elles portent le plus petit numéro du groupe
+    await prisma.gameLocation.updateMany({ where: { game, spotEdited: false }, data: { spot: null } })
+    for (const group of variants) {
+      await prisma.gameLocation.updateMany({
+        where: { game, number: { in: group }, spotEdited: false },
+        data: { spot: Math.min(...group) }
+      })
+    }
+    console.log(`${game} : ${variants.length} emplacements partagés`)
     const rows = Object.entries(cards).flatMap(([number, sides]) =>
       Object.entries(sides).map(([direction, candidates]) => ({ game, number: Number(number), direction, candidates })))
     await prisma.$transaction([
