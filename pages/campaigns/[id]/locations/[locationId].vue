@@ -257,6 +257,10 @@ onUnmounted(() => {
         </div>
 
         <GameLocationCard :game="location.game" :number="location.number" />
+        <NuxtLink
+            :to="`/campaigns/${campaignId}/explore/${location.number}`"
+            class="mb-6 min-h-[44px] px-4 inline-flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors"
+        >Explorer ce lieu (journal)</NuxtLink>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Main content -->

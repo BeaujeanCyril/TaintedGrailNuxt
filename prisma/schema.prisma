@@ -120,6 +120,21 @@ model GameLocation {
   @@id([game, number])
 }
 
+// Verset du journal d'exploration (contenu de reference importe, comme GameLocation).
+// elements : [{ type, text, outcomes: [{ req, res, verse, location }] }] dans l'ordre de lecture ;
+// type 0 = texte, -1 et 1 = conditions, 2 = choix. outcomes.verse vise un GameVerse.id.
+model GameVerse {
+  id             Int     @id // identifiant du verset dans l'appli d'origine
+  game           String
+  locationNumber Int
+  number         Int     // numero affiche du verset dans son lieu
+  elements       Json
+  image          String? // carte illustrant le verset, sous CONTENT_DIR/images, sans extension
+  imageLang      String? // "fr", ou "en" quand la carte n'existe pas en francais
+
+  @@unique([game, locationNumber, number])
+}
+
 // Secret detenu dans une campagne : par le groupe (characterId vide) ou par un personnage
 model CampaignSecret {
   id          Int        @id @default(autoincrement())

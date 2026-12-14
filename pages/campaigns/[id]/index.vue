@@ -1017,6 +1017,7 @@ onUnmounted(() => {
                 <span class="font-semibold text-amber-400">{{ campaign?.currentChapter ?? 'aucun' }}</span>
               </template>
             </p>
+            <CampaignTabs :campaign-id="campaignId" active="save" />
           </div>
           <div class="flex gap-3">
             <button

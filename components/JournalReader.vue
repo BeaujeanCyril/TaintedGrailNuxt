@@ -1,0 +1,203 @@
+<script setup lang="ts">
+// Journal d'exploration d'un lieu : on lit un verset, on choisit, on suit le renvoi.
+// Le verset en cours vit dans l'adresse (?v=<id>) : le retour arrière du navigateur
+// remonte donc le fil de la lecture, et un lien se partage tel quel.
+import { renderGameText } from '~/utils/gameText'
+
+interface Outcome {
+  req: string | null
+  res: string | null
+  verse: number | null
+  location: number | null
+}
+interface Element {
+  type: number
+  text: string | null
+  outcomes: Outcome[]
+}
+interface Verse {
+  id: number
+  game: string
+  locationNumber: number
+  locationName: string | null
+  number: number
+  entryNumber: number
+  elements: Element[]
+  image: string | null
+  imageLang: string | null
+}
+
+const props = defineProps<{ campaignId: number; game: string; location: number }>()
+
+const route = useRoute()
+const verse = ref<Verse | null>(null)
+const loading = ref(true)
+const missing = ref(false)
+const picked = ref<string | null>(null) // issue choisie dans ce verset : "élément-issue"
+const jump = ref('')
+const jumpError = ref('')
+const top = ref<HTMLElement | null>(null)
+
+const body = computed(() => verse.value?.elements.filter(e => e.type === 0 && e.text) ?? [])
+const conditions = computed(() => verse.value?.elements.filter(e => e.type === -1 || e.type === 1) ?? [])
+const choices = computed(() => verse.value?.elements.filter(e => e.type === 2) ?? [])
+const isEntry = computed(() => verse.value?.number === verse.value?.entryNumber)
+
+function exploreLink(location: number, verseId?: number) {
+  return { path: `/campaigns/${props.campaignId}/explore/${location}`, query: verseId ? { v: String(verseId) } : {} }
+}
+
+async function load() {
+  loading.value = true
+  missing.value = false
+  picked.value = null
+  jumpError.value = ''
+  const v = typeof route.query.v === 'string' && /^\d+$/.test(route.query.v) ? route.query.v : null
+  try {
+    const found = await $fetch<Verse>('/api/game-verses', {
+      query: v ? { id: v } : { game: props.game, location: props.location }
+    })
+    // Un renvoi peut viser un verset d'un autre lieu : on change alors de page
+    if (found.locationNumber !== props.location) {
+      await navigateTo(exploreLink(found.locationNumber, found.id), { replace: true })
+      return
+    }
+    verse.value = found
+  } catch {
+    verse.value = null
+    missing.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+// Une issue sans texte de résultat mène tout droit à la suite ; sinon on montre d'abord le résultat
+async function choose(key: string, outcome: Outcome) {
+  if (!outcome.res && (outcome.verse || outcome.location)) {
+    await follow(outcome)
+    return
+  }
+  picked.value = picked.value === key ? null : key
+}
+
+async function follow(outcome: Outcome) {
+  if (outcome.verse) {
+    await navigateTo(exploreLink(props.location, outcome.verse))
+  } else if (outcome.location) {
+    await navigateTo(exploreLink(outcome.location))
+  }
+}
+
+async function goToNumber() {
+  jumpError.value = ''
+  const number = jump.value.trim()
+  if (!/^\d+$/.test(number)) {
+    jumpError.value = 'Indiquez un numéro de verset'
+    return
+  }
+  try {
+    const found = await $fetch<Verse>('/api/game-verses', {
+      query: { game: props.game, location: props.location, number }
+    })
+    jump.value = ''
+    await navigateTo(exploreLink(props.location, found.id))
+  } catch {
+    jumpError.value = `Pas de verset ${number} dans ce lieu`
+  }
+}
+
+function followLabel(outcome: Outcome) {
+  if (outcome.verse) return 'Continuer'
+  if (outcome.location) return `Aller au lieu ${outcome.location}`
+  return ''
+}
+
+watch(() => [props.game, props.location, route.query.v], async () => {
+  await load()
+  if (route.query.v) top.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}, { immediate: true })
+</script>
+
+<template>
+  <section ref="top" class="bg-stone-800/60 border border-stone-700 rounded-xl p-4 md:p-6 scroll-mt-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-xl font-bold text-amber-400">
+        Journal d'exploration
+        <span v-if="verse" class="text-sm font-normal text-stone-400">· verset {{ verse.number }}</span>
+      </h2>
+      <div class="flex items-center gap-2">
+        <NuxtLink
+            v-if="verse && !isEntry"
+            :to="exploreLink(location)"
+            class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm"
+        >Début du lieu</NuxtLink>
+        <form class="flex items-center gap-1" @submit.prevent="goToNumber">
+          <label class="sr-only" for="journal-jump">Aller au verset</label>
+          <input
+              id="journal-jump"
+              v-model="jump"
+              type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Verset n°"
+              class="w-24 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
+          />
+          <button type="submit" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm">Aller</button>
+        </form>
+      </div>
+    </div>
+    <p v-if="jumpError" class="mb-3 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">{{ jumpError }}</p>
+
+    <p v-if="loading" class="text-stone-400">Chargement…</p>
+    <p v-else-if="missing" class="text-stone-400">Ce lieu n'a pas de journal d'exploration dans le référentiel.</p>
+
+    <template v-else-if="verse">
+      <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+      <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="renderGameText(e.text)" />
+
+      <figure v-if="verse.image" class="mb-4">
+        <img :src="`/content/${verse.image}.jpg`" alt="Carte associée à ce verset" loading="lazy" class="max-w-full w-80 rounded-lg" />
+        <figcaption v-if="verse.imageLang !== 'fr'" class="text-xs text-stone-500 mt-1">Carte disponible en anglais seulement.</figcaption>
+      </figure>
+
+      <div v-for="(group, g) in [conditions, choices]" :key="g" class="space-y-2" :class="g === 0 && conditions.length ? 'mb-4' : ''">
+        <p v-if="group.length" class="text-xs uppercase tracking-wide text-stone-400">
+          {{ g === 0 ? 'Avant de choisir, vérifiez' : 'Vos choix' }}
+        </p>
+        <div
+            v-for="(e, i) in group"
+            :key="`${g}-${i}`"
+            class="rounded-lg border p-3"
+            :class="g === 0 ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
+        >
+          <div v-if="e.text" class="game-text text-stone-100 mb-2" v-html="renderGameText(e.text)" />
+          <div v-for="(o, j) in e.outcomes" :key="j" class="mt-2">
+            <button
+                type="button"
+                class="w-full min-h-[44px] px-3 py-2 text-left rounded-lg bg-amber-700/40 hover:bg-amber-600/50 border border-amber-700"
+                :aria-expanded="o.res ? picked === `${g}-${i}-${j}` : undefined"
+                @click="choose(`${g}-${i}-${j}`, o)"
+            >
+              <span v-if="o.req" class="game-text block" v-html="renderGameText(o.req)" />
+              <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
+            </button>
+            <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
+              <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="renderGameText(o.res)" />
+              <button
+                  v-if="followLabel(o)"
+                  type="button"
+                  class="mt-2 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
+                  @click="follow(o)"
+              >{{ followLabel(o) }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p v-if="!conditions.length && !choices.length" class="text-stone-400 text-sm">Fin de ce verset.</p>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.game-text :deep(.game-token) {
+  font-weight: 600;
+  color: rgb(252 211 77);
+}
+</style>

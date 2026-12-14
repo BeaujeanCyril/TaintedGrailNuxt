@@ -1,0 +1,62 @@
+<script setup lang="ts">
+// Exploration d'un lieu : sa fiche, puis son journal
+import { getGame, resolveLocation } from '~/utils/games'
+
+interface Campaign {
+  id: number
+  name: string
+  game: string
+  replacements: { fromNumber: number; toNumber: number }[]
+}
+
+const route = useRoute()
+const campaignId = computed(() => parseInt(route.params.id as string))
+const number = computed(() => parseInt(route.params.number as string))
+const campaign = ref<Campaign | null>(null)
+const game = computed(() => getGame(campaign.value?.game))
+
+// Si ce lieu a été retiré de la partie, le lieu à prendre à sa place
+const replacedBy = computed(() => {
+  const to = resolveLocation(number.value, campaign.value?.replacements ?? [])
+  return to !== number.value ? to : null
+})
+
+onMounted(async () => {
+  try {
+    campaign.value = await $fetch<Campaign>(`/api/campaigns/${campaignId.value}`)
+  } catch (e: any) {
+    if (e.statusCode === 404) await navigateTo('/')
+    console.error('Erreur chargement campagne:', e)
+  }
+})
+</script>
+
+<template>
+  <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
+    <header class="bg-stone-800/50 border-b border-stone-700 py-6">
+      <div class="container mx-auto px-4">
+        <NuxtLink :to="`/campaigns/${campaignId}/explore`" class="text-stone-400 hover:text-amber-400 text-sm">← Exploration</NuxtLink>
+        <h1 class="text-2xl font-bold text-amber-400 mt-2">{{ campaign?.name || 'Chargement…' }}</h1>
+        <p class="text-stone-400 mt-1">{{ game.title }} · lieu {{ number }}</p>
+        <CampaignTabs :campaign-id="campaignId" active="explore" />
+      </div>
+    </header>
+
+    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4 py-8 max-w-4xl">
+      <div v-if="replacedBy" class="mb-6 p-4 bg-red-900/30 border border-red-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
+        <p class="text-red-200">
+          <span class="font-semibold">Lieu retiré.</span>
+          Chaque fois que le lieu {{ number }} est demandé, prenez le lieu
+          <span class="font-bold text-amber-400">{{ replacedBy }}</span>.
+        </p>
+        <NuxtLink
+            :to="`/campaigns/${campaignId}/explore/${replacedBy}`"
+            class="min-h-[44px] px-4 flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
+        >Aller au lieu {{ replacedBy }}</NuxtLink>
+      </div>
+
+      <GameLocationCard :game="campaign.game" :number="number" />
+      <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
+    </main>
+  </div>
+</template>
