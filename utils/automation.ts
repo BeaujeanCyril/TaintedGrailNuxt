@@ -1,0 +1,34 @@
+// Automatismes d'une campagne : chaque règle que l'appli applique toute seule a son interrupteur,
+// pour un groupe qui préfère la gérer lui-même. Le réglage est par campagne, sur le serveur.
+// Un automatisme n'existe que dans les jeux dont les règles ont été relues (voir `needs`).
+import { getGame, type GameDef } from '~/utils/games'
+
+export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' | 'actions' | 'exp' | 'dials' | 'guardianDie' | 'encounter'
+
+// Les règles de table d'un jeu (livret relu) : pour l'instant celles de La Chute d'Avalon
+const hasTableRules = (g: GameDef) => !!g.dayCycle
+
+export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; needs: (g: GameDef) => boolean }[] = [
+  { key: 'wyrd', label: 'Wyrd', hint: "La brume recouvre les lieux hors de portée d'un menhir actif ; un menhir activé fait apparaître ses neuf lieux.", needs: g => g.hasWyrd },
+  { key: 'day', label: 'Fin de journée', hint: 'Bouton « Fin de journée » : repos, cadrans des menhirs, pénalités du Wyrd.', needs: hasTableRules },
+  { key: 'states', label: 'États du personnage', hint: 'Épuisé, Panique, Mourant et Fou sont affichés dès que les compteurs y mènent.', needs: hasTableRules },
+  { key: 'energyCap', label: 'Énergie limitée par la santé', hint: "L'énergie ne dépasse jamais la santé : elle baisse avec elle.", needs: hasTableRules },
+  { key: 'travel', label: 'Voyage', hint: "Déplacer un personnage coûte 1 énergie et n'est permis que vers un lieu relié, sans diagonale.", needs: hasTableRules },
+  { key: 'actions', label: 'Actions', hint: 'Boutons Explorer (1 énergie) et Passer ; « a passé » est remis à zéro à l\'aube.', needs: hasTableRules },
+  { key: 'exp', label: "Coût en expérience", hint: "Augmenter une caractéristique débite l'expérience selon le barème du livret.", needs: hasTableRules },
+  { key: 'dials', label: 'Cadrans Temps et Quête', hint: "Cadrans libres ; ceux de Temps baissent seuls à l'aube, et les actions de lieu utilisées sont libérées.", needs: hasTableRules },
+  { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé.", needs: hasTableRules },
+  { key: 'encounter', label: 'Panneau de rencontre', hint: 'Aide au combat et à la diplomatie : potentiel, affinité, taille de main, traits, pile ou face.', needs: hasTableRules }
+]
+
+export interface AutomationState { game: string; autoWyrd?: boolean; autoDay?: boolean; options?: unknown }
+
+// L'automatisme est-il en service dans cette campagne ? (le jeu doit l'avoir, et le groupe ne pas l'avoir coupé)
+export function automationOn(campaign: AutomationState | null | undefined, key: AutomationKey): boolean {
+  if (!campaign) return false
+  const def = AUTOMATIONS.find(a => a.key === key)
+  if (!def || !def.needs(getGame(campaign.game))) return false
+  if (key === 'wyrd') return campaign.autoWyrd !== false
+  if (key === 'day') return campaign.autoDay !== false
+  return (campaign.options as Record<string, unknown> | null)?.[key] !== false
+}

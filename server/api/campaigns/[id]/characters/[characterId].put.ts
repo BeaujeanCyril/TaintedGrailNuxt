@@ -2,6 +2,7 @@ import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation, pickStats } from '~/utils/games'
 import { trackLimit } from '~/utils/rules/day'
+import { automationOn } from '~/utils/automation'
 
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
@@ -39,6 +40,13 @@ export default defineEventHandler(async (event) => {
   for (const [key, value] of Object.entries(stats)) {
     const limit = trackLimit(existing.tracks, key)
     if (limit !== null && value > limit) (stats as Record<string, number>)[key] = limit
+  }
+
+  // L'énergie ne dépasse jamais la santé : elle baisse avec elle (si le groupe n'a pas coupé la règle)
+  if (existing.tracks && automationOn(existing.campaign, 'energyCap') && ('energy' in stats || 'health' in stats)) {
+    const health = stats.health ?? existing.health
+    const energy = stats.energy ?? existing.energy
+    if (energy > health) stats.energy = Math.max(health, 0)
   }
 
   // Mettre a jour uniquement les champs fournis

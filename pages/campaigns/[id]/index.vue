@@ -4,6 +4,9 @@ import { useTabletMode } from '~/composables/useTabletMode'
 import type { TraitKey } from '~/utils/games'
 import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
 import { readTracks, trackLimit } from '~/utils/rules/day'
+import { characterStates } from '~/utils/rules/states'
+import { DECK_CARD_COST, traitCost } from '~/utils/rules/progression'
+import { automationOn, type AutomationKey } from '~/utils/automation'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
@@ -506,6 +509,28 @@ async function createCharacter() {
   }
 }
 
+// Un automatisme est-il en service dans cette campagne ? (utils/automation.ts)
+function auto(key: AutomationKey) {
+  return automationOn(campaign.value as any, key)
+}
+
+// Actions de la journée : explorer (1 énergie), passer, revenir sur un « passé » donné par erreur
+const actionError = ref('')
+async function act(character: Character, action: 'explore' | 'pass' | 'unpass') {
+  actionError.value = ''
+  try {
+    await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}/action`, { method: 'POST', body: { action } })
+    await loadCampaign()
+  } catch (e: any) {
+    actionError.value = e?.data?.statusMessage ?? "L'action a échoué"
+  }
+}
+// Une carte Combat ou Diplomatie ajoutée au paquet
+async function buyDeckCard(character: Character) {
+  if (character.experience < DECK_CARD_COST) return
+  await updateCharacterStat(character, 'experience', -DECK_CARD_COST)
+}
+
 // Énergie de base d'un personnage qui a une piste (au-dessus, ce sont des cases bonus) ; null sinon
 function energyBase(character: Character): number | null {
   return readTracks((character as any).tracks)?.energy ?? null
@@ -517,11 +542,25 @@ async function updateCharacterStat(character: Character, stat: string, delta: nu
   // Une piste s'arrête à sa dernière case (énergie avec ses bonus, santé de base, fin de la terreur)
   const limit = trackLimit((character as any).tracks, stat)
   if (delta > 0 && limit !== null && newValue > limit) return
+  // L'énergie ne dépasse jamais la santé
+  if (stat === 'energy' && delta > 0 && limit !== null && auto('energyCap') && newValue > character.health) return
+  // Un point de caractéristique se paie en expérience, selon le total de la paire opposée
+  const body: Record<string, number> = { [stat]: newValue }
+  if (delta > 0 && auto('exp') && TRAITS.some(t => t.key === stat)) {
+    const cost = traitCost(character as any, stat as any)
+    if (character.experience < cost) {
+      actionError.value = `${character.characterType} : ce point coûte ${cost} Exp, il n'en a que ${character.experience}`
+      return
+    }
+    if (!confirm(`Ce point coûte ${cost} Exp à ${character.characterType}. Confirmer ?`)) return
+    body.experience = character.experience - cost
+  }
+  actionError.value = ''
 
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}`, {
       method: 'PUT',
-      body: { [stat]: newValue }
+      body
     })
     await loadCampaign()
   } catch (e) {
@@ -1152,8 +1191,12 @@ onUnmounted(() => {
               <p class="text-stone-500 text-sm mt-1">Ajoutez de {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages</p>
             </div>
 
+            <!-- Automatismes de la campagne, et refus d'une action (énergie, expérience insuffisante…) -->
+            <CampaignAutomation v-if="campaign.characters.length" class="mb-3" :campaign="(campaign as any)" @changed="loadCampaign" />
+            <p v-if="actionError" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm text-white" role="alert">{{ actionError }}</p>
+
             <!-- Characters grid -->
-            <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div v-if="campaign.characters.length" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div
                   v-for="char in campaign.characters"
                   :key="char.id"
@@ -1175,6 +1218,13 @@ onUnmounted(() => {
               <!-- Character info -->
               <div class="mb-3 pr-6">
                 <h3 class="font-bold text-white text-lg">{{ char.characterType }}</h3>
+                <!-- États déduits des compteurs, et « a passé » -->
+                <p v-if="auto('states') || auto('actions')" class="flex flex-wrap gap-1">
+                  <template v-if="auto('states')">
+                    <span v-for="s in characterStates(char as any)" :key="s.key" class="px-1.5 rounded border border-white bg-black/50 text-xs font-bold uppercase text-white" :title="s.hint">{{ s.label }}</span>
+                  </template>
+                  <span v-if="auto('actions') && (char as any).passed" class="px-1.5 rounded border border-white/70 bg-black/50 text-xs font-bold uppercase text-white" title="Plus d'action avant demain">A passé</span>
+                </p>
                 <input
                     v-if="editingPlayer === char.id"
                     v-model="playerDraft"
@@ -1224,6 +1274,14 @@ onUnmounted(() => {
                   </div>
                 </div>
               </div>
+
+              <!-- Actions de la journée -->
+              <div v-if="auto('actions')" class="flex gap-1 mb-3">
+                <button type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="(char as any).passed || char.energy < 1" title="Action Exploration : 1 énergie" @click="act(char, 'explore')">Explorer −1</button>
+                <button v-if="!(char as any).passed" type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white" title="Plus d'action avant demain" @click="act(char, 'pass')">Passer</button>
+                <button v-else type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white" title="Annuler le « passé »" @click="act(char, 'unpass')">Reprendre</button>
+              </div>
+              <button v-if="auto('exp')" type="button" class="w-full min-h-[44px] mb-3 px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="char.experience < DECK_CARD_COST" title="Ajouter une carte Combat ou Diplomatie à un paquet" @click="buyDeckCard(char)">Nouvelle carte de paquet : −{{ DECK_CARD_COST }} Exp</button>
 
               <!-- Caractéristiques (Tainted Grail) -->
               <div v-if="game.hasTraits" class="grid grid-cols-3 gap-1 text-xs mb-1">

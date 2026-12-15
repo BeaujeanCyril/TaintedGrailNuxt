@@ -31,6 +31,8 @@ model Campaign {
   // le Wyrd (brume, grille de 9 à l'activation d'un menhir) et la « Fin de journée »
   autoWyrd          Boolean          @default(true)
   autoDay           Boolean          @default(true)
+  // Les autres automatismes (utils/automation.ts) : { clé: false } pour ceux que le groupe a coupés
+  options           Json?
   boardTiles      BoardTile[]
   menhirs         Menhir[]
   secrets         CampaignSecret[]
@@ -266,6 +268,8 @@ model Character {
   // Vides : personnage sans plateau (Kings of Ruin).
   support       String?
   tracks        Json?
+  // A passé : plus d'action jusqu'à l'aube suivante
+  passed        Boolean   @default(false)
 
   // Position actuelle
   locationNumber Int?     // Numero du lieu ou se trouve le personnage

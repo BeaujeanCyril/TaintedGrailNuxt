@@ -14,6 +14,7 @@ import { litLocations } from '~/utils/rules/wyrd'
 import type { TileAction } from '~/components/BoardTileSymbols.vue'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 import { useTabletMode } from '~/composables/useTabletMode'
+import { automationOn } from '~/utils/automation'
 import TabletOptionsDrawer from '~/components/TabletOptionsDrawer.vue'
 
 type Pending =
@@ -411,12 +412,18 @@ async function setRevealed(tile: BoardTile, revealed: boolean) {
   }), 'Impossible de retourner la carte')
 }
 
+// Déplace un personnage. Avec la règle du voyage (utils/automation.ts), le serveur vérifie que le lieu
+// est relié et débite 1 énergie ; s'il refuse, on propose le déplacement spécial, sans coût ni contrôle
+// (un effet de jeu, une correction).
 async function moveCharacter(id: number, number: number) {
-  await run(() => $fetch(`/api/campaigns/${props.campaign.id}/characters/${id}`, {
-    method: 'PUT',
-    body: { locationNumber: number }
-  }), 'Impossible de déplacer le personnage')
+  const travel = (free: boolean) => $fetch(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free } })
   pending.value = null
+  if (!automationOn(props.campaign, 'travel')) return void await run(() => travel(true), 'Impossible de déplacer le personnage')
+  if (await run(() => travel(false), 'Impossible de déplacer le personnage')) return
+  const refusal = error.value
+  if (confirm(`${refusal}.\n\nDéplacer quand même, sans coût (déplacement spécial) ?`)) {
+    await run(() => travel(true), 'Impossible de déplacer le personnage')
+  }
 }
 
 // unlink : la carte a été liée par erreur, on oublie aussi le côté qui la désignait

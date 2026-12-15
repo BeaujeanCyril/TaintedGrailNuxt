@@ -123,7 +123,9 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
       ...characters.map(c => prisma.character.update({
         where: { id: c.id },
         data: { health: c.health.to, terror: c.terror.to, ...(c.movedTo !== null ? { locationNumber: c.movedTo } : {}) }
-      }))
+      })),
+      // Nouveau jour : ceux qui avaient passé peuvent de nouveau agir
+      prisma.character.updateMany({ where: { campaignId, passed: true }, data: { passed: false } })
     ])
     broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
   }
