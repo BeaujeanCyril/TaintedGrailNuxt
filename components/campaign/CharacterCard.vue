@@ -13,7 +13,9 @@ const props = defineProps<{
   game: GameDef
   character: Character
   canDelete: boolean
+  panel?: 'resources' | 'traits' // détail montré sous les jauges ; sans caractéristiques, toujours les ressources
 }>()
+const showTraits = computed(() => props.game.hasTraits && props.panel === 'traits')
 // error : refus d'une action (vide pour l'effacer) ; notice : lieu retiré remplacé (vide pour l'effacer)
 const emit = defineEmits<{ changed: []; delete: []; error: [message: string]; notice: [message: string] }>()
 // Une seule saisie ouverte à la fois, toutes fiches confondues : la page garde laquelle
@@ -270,12 +272,12 @@ function getCharacterColor(type: string) {
     <button v-if="auto('exp')" type="button" class="w-full min-h-[44px] mb-3 px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="char.experience < DECK_CARD_COST" title="Ajouter une carte Combat ou Diplomatie à un paquet" @click="buyDeckCard(char)">Nouvelle carte de paquet : −{{ DECK_CARD_COST }} Exp</button>
 
     <!-- Caractéristiques (Tainted Grail) -->
-    <div v-if="game.hasTraits" class="grid grid-cols-1 gap-1 mb-1">
+    <div v-if="showTraits" class="grid grid-cols-1 gap-1 mb-1">
       <CounterStepper v-for="t in TRAITS" :key="t.key" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
     </div>
 
     <!-- Cartes de caractéristique -->
-    <div v-if="game.hasTraits" class="mb-2 text-xs">
+    <div v-if="showTraits" class="mb-2 text-xs">
       <div class="flex flex-wrap items-center gap-1">
         <span class="text-white/70 mr-1">Cartes :</span>
         <span v-if="!char.traitCards.length" class="text-white/70">aucune</span>
@@ -319,7 +321,7 @@ function getCharacterColor(type: string) {
     </div>
 
     <!-- Resources (selon le jeu) -->
-    <div class="grid grid-cols-1 gap-1">
+    <div v-if="!showTraits" class="grid grid-cols-1 gap-1">
       <CounterStepper v-for="res in game.resources" :key="res.key" :label="res.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, res.key, d)">{{ char[res.key] }}</CounterStepper>
     </div>
 

@@ -16,6 +16,7 @@ const props = defineProps<{
   }
   locationNames?: Record<number, { name: string }>
   compact?: boolean // volet étroit (mode tablette) : boutons en colonne
+  play?: boolean // seulement les outils de partie : cadrans et automatismes sont rangés ailleurs par l'écran
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const open = ref<'day' | 'group' | 'reward' | 'help' | null>(null)
@@ -32,10 +33,14 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     </button>
     <button v-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
     <button v-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
-    <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
+    <div v-if="play" class="flex flex-wrap items-center gap-2 p-1 border border-stone-600 rounded-lg" role="group" aria-label="Lancers">
+      <span class="px-2 text-sm text-stone-300">Lancers</span>
+      <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
+    </div>
+    <TableRolls v-else :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     <button v-if="helpCards.length" type="button" :class="tool" @click="open = 'help'">Aides de jeu</button>
-    <CampaignDials v-if="on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
-    <CampaignAutomation :campaign="campaign" @changed="emit('changed')" />
+    <CampaignDials v-if="!play && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
+    <CampaignAutomation v-if="!play" :campaign="campaign" @changed="emit('changed')" />
 
     <GroupActionPanel
         v-if="open === 'group'"
