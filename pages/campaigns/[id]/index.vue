@@ -3,6 +3,7 @@ import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
 import type { TraitKey } from '~/utils/games'
 import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
+import { trackLimit } from '~/utils/rules/day'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
@@ -508,6 +509,9 @@ async function createCharacter() {
 async function updateCharacterStat(character: Character, stat: string, delta: number) {
   const newValue = (character as any)[stat] + delta
   if (newValue < 0) return
+  // Une piste s'arrête à sa dernière case (énergie avec ses bonus, santé de base, fin de la terreur)
+  const limit = trackLimit((character as any).tracks, stat)
+  if (delta > 0 && limit !== null && newValue > limit) return
 
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}`, {
@@ -1192,7 +1196,7 @@ onUnmounted(() => {
                   <span class="text-xs text-white/70">Energie</span>
                   <div class="flex items-center gap-1">
                     <button @click="updateCharacterStat(char, 'energy', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
-                    <span class="w-6 text-center font-bold text-yellow-300">{{ char.energy }}</span>
+                    <span class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}<span v-if="trackLimit(char.tracks, 'energy') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'energy') }}</span></span>
                     <button @click="updateCharacterStat(char, 'energy', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
                   </div>
                 </div>
@@ -1200,7 +1204,7 @@ onUnmounted(() => {
                   <span class="text-xs text-white/70">Sante</span>
                   <div class="flex items-center gap-1">
                     <button @click="updateCharacterStat(char, 'health', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
-                    <span class="w-6 text-center font-bold text-red-300">{{ char.health }}</span>
+                    <span class="min-w-6 text-center font-bold text-red-300">{{ char.health }}<span v-if="trackLimit(char.tracks, 'health') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'health') }}</span></span>
                     <button @click="updateCharacterStat(char, 'health', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
                   </div>
                 </div>
@@ -1208,7 +1212,7 @@ onUnmounted(() => {
                   <span class="text-xs text-white/70">Terreur</span>
                   <div class="flex items-center gap-1">
                     <button @click="updateCharacterStat(char, 'terror', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
-                    <span class="w-6 text-center font-bold text-purple-300">{{ char.terror }}</span>
+                    <span class="min-w-6 text-center font-bold text-purple-300">{{ char.terror }}<span v-if="trackLimit(char.tracks, 'terror') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'terror') }}</span></span>
                     <button @click="updateCharacterStat(char, 'terror', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
                   </div>
                 </div>

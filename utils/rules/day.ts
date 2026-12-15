@@ -30,6 +30,7 @@ export const AVALON_DAY: DayRules = {
 // Pistes du plateau d'un personnage (SupportDef dans utils/games.ts)
 export interface Tracks {
   energy: number         // énergie de base, cases bonus non comprises
+  energyBonus: number    // cases bonus au-dessus de la base : l'énergie ne va pas plus haut
   exhaustedBelow: number // épuisé sous cette énergie
   health: number         // santé de base ; le repos ne la dépasse pas
   madFrom: number        // folie à partir de cette Terreur : on lit le cauchemar
@@ -40,14 +41,21 @@ export interface Vitals { energy: number; health: number; terror: number; food: 
 
 // Les pistes d'un plateau, telles qu'on les fige sur un personnage à sa création
 export function tracksOf(support: Tracks): Tracks {
-  const { energy, exhaustedBelow, health, madFrom, terrorMax } = support
-  return { energy, exhaustedBelow, health, madFrom, terrorMax }
+  const { energy, energyBonus, exhaustedBelow, health, madFrom, terrorMax } = support
+  return { energy, energyBonus, exhaustedBelow, health, madFrom, terrorMax }
 }
 // Relit des pistes rangées en base ; null si elles sont absentes ou incomplètes
 export function readTracks(stored: unknown): Tracks | null {
   const t = stored as Partial<Tracks> | null
-  const keys = ['energy', 'exhaustedBelow', 'health', 'madFrom', 'terrorMax'] as const
+  const keys = ['energy', 'energyBonus', 'exhaustedBelow', 'health', 'madFrom', 'terrorMax'] as const
   return t && keys.every(k => Number.isInteger(t[k])) ? tracksOf(t as Tracks) : null
+}
+// Dernière case d'une piste : l'énergie s'arrête à sa base plus les bonus, la santé à sa base,
+// la terreur au bout de sa piste. null : compteur sans piste (ou personnage sans plateau).
+export function trackLimit(stored: unknown, stat: string): number | null {
+  const t = readTracks(stored)
+  if (!t) return null
+  return stat === 'energy' ? t.energy + t.energyBonus : stat === 'health' ? t.health : stat === 'terror' ? t.terrorMax : null
 }
 
 // ----- Crépuscule -----

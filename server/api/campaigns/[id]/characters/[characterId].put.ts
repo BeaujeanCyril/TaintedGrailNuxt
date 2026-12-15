@@ -1,6 +1,7 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation, pickStats } from '~/utils/games'
+import { trackLimit } from '~/utils/rules/day'
 
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
@@ -33,13 +34,20 @@ export default defineEventHandler(async (event) => {
     locationNumber = resolveLocation(locationNumber, existing.campaign.replacements)
   }
 
+  // Une piste ne dépasse pas sa dernière case (pistes figées sur le personnage)
+  const stats = pickStats(body)
+  for (const [key, value] of Object.entries(stats)) {
+    const limit = trackLimit(existing.tracks, key)
+    if (limit !== null && value > limit) (stats as Record<string, number>)[key] = limit
+  }
+
   // Mettre a jour uniquement les champs fournis
   const character = await prisma.character.update({
     where: { id: characterId },
     data: {
       playerName: body.playerName?.trim() ?? existing.playerName,
       // Ressources, stats et caractéristiques : seulement celles fournies
-      ...pickStats(body),
+      ...stats,
       // Position
       locationNumber
     }

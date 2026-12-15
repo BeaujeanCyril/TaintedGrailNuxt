@@ -1,8 +1,7 @@
-import { Prisma } from '@prisma/client'
 import prisma from '~/server/utils/prisma'
 import { applyRoster, type Roster } from '~/utils/roster'
 import { characterSupport, getGame } from '~/utils/games'
-import { tracksOf } from '~/utils/rules/day'
+import { readTracks, tracksOf } from '~/utils/rules/day'
 
 const KEY = 'roster'
 
@@ -29,15 +28,17 @@ export async function saveRoster(roster: Roster) {
 // Personnages créés avant que le plateau et les pistes ne soient figés à la création : on leur
 // donne une fois pour toutes les valeurs en vigueur. Ceux qui en ont déjà ne sont jamais retouchés.
 export async function freezeCharacters() {
-  const pending = await prisma.character.findMany({
-    where: { tracks: { equals: Prisma.DbNull } },
-    select: { id: true, characterType: true, support: true, campaign: { select: { game: true } } }
+  const all = await prisma.character.findMany({
+    select: { id: true, characterType: true, support: true, tracks: true, campaign: { select: { game: true } } }
   })
   let done = 0
-  for (const c of pending) {
+  for (const c of all) {
+    if (readTracks(c.tracks)) continue
     const support = characterSupport(getGame(c.campaign.game), c)
     if (!support) continue
-    await prisma.character.update({ where: { id: c.id }, data: { support: support.id, tracks: tracksOf(support) } })
+    // Des pistes figées avant l'ajout d'une valeur gardent ce qu'elles ont : on ne complète que le manque
+    const kept = (c.tracks && typeof c.tracks === 'object' ? c.tracks : {}) as Record<string, number>
+    await prisma.character.update({ where: { id: c.id }, data: { support: support.id, tracks: { ...tracksOf(support), ...kept } } })
     done++
   }
   return done
