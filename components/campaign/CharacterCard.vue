@@ -48,6 +48,12 @@ async function act(character: Character, action: 'explore' | 'pass' | 'unpass') 
 // Une carte Combat ou Diplomatie ajoutée au paquet
 async function buyDeckCard(character: Character) {
   if (character.experience < DECK_CARD_COST) return
+  // Comme pour un point de caractéristique : on dit ce qui se passe et ce que ça coûte avant de débiter
+  if (!await ask({
+    title: `${character.characterType} : une carte pour son paquet`,
+    text: `Piochez 3 cartes Combat ou Diplomatie dans la réserve de progression, gardez-en une et remélangez les deux autres. Coût : ${DECK_CARD_COST} points d'expérience. ${character.characterType} en a ${character.experience} : il lui en restera ${character.experience - DECK_CARD_COST}.`,
+    confirm: `Payer ${DECK_CARD_COST} Exp et prendre la carte`
+  })) return
   await updateCharacterStat(character, 'experience', -DECK_CARD_COST)
 }
 

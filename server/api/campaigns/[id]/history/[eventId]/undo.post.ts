@@ -1,0 +1,39 @@
+import prisma from '~/server/utils/prisma'
+import { broadcast } from '~/server/utils/wsHub'
+import { inCampaign } from '~/server/utils/lock'
+import type { HistoryChange } from '~/utils/history'
+
+// Annule une action de l'historique : chaque compteur reprend l'écart inverse (5 → 4 rend +1), sans
+// toucher à ce qui a changé depuis ; un lieu n'est rétabli que si le personnage n'a pas bougé depuis.
+// L'annulation entre elle-même dans l'historique.
+export default defineEventHandler(async (event) => {
+  const campaignId = parseInt(getRouterParam(event, 'id') || '')
+  const eventId = parseInt(getRouterParam(event, 'eventId') || '')
+  if (isNaN(campaignId) || isNaN(eventId)) throw createError({ statusCode: 400, statusMessage: 'ID invalide' })
+
+  const skipped = await inCampaign(campaignId, async (tx) => {
+    const row = await tx.campaignEvent.findFirst({ where: { id: eventId, campaignId } })
+    if (!row) throw createError({ statusCode: 404, statusMessage: 'Action introuvable' })
+    if (row.undoneAt) throw createError({ statusCode: 400, statusMessage: 'Cette action est déjà annulée' })
+    const changes = row.changes as unknown as HistoryChange[]
+    const characters = await tx.character.findMany({ where: { campaignId } })
+    const skipped: string[] = []
+    for (const c of characters) {
+      const data: Record<string, number | null> = {}
+      for (const ch of changes.filter(x => x.id === c.id)) {
+        const now = (c as unknown as Record<string, number | null>)[ch.stat]
+        if (ch.stat === 'locationNumber') {
+          if (now === ch.to) data.locationNumber = ch.from
+          else skipped.push(`${c.characterType} a changé de lieu depuis`)
+        } else if (ch.from !== null && ch.to !== null && now !== null) {
+          data[ch.stat] = Math.max(0, now - (ch.to - ch.from))
+        }
+      }
+      if (Object.keys(data).length) await tx.character.update({ where: { id: c.id }, data })
+    }
+    await tx.campaignEvent.update({ where: { id: eventId }, data: { undoneAt: new Date() } })
+    return skipped
+  })
+  broadcast(campaignId, { type: 'character.updated', data: {} })
+  return { success: true, skipped }
+})

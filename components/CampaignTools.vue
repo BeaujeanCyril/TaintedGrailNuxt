@@ -19,7 +19,7 @@ const props = defineProps<{
   play?: boolean // seulement les outils de partie : cadrans et automatismes sont rangés ailleurs par l'écran
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const open = ref<'day' | 'group' | 'reward' | 'help' | null>(null)
+const open = ref<'day' | 'group' | 'reward' | 'help' | 'history' | null>(null)
 const game = computed(() => getGame(props.campaign.game))
 const helpCards = computed(() => game.value.helpCards)
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
@@ -38,6 +38,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
       <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     </div>
     <TableRolls v-else :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
+    <button type="button" :class="tool" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'">Historique</button>
     <button v-if="helpCards.length" type="button" :class="tool" @click="open = 'help'">Aides de jeu</button>
     <CampaignDials v-if="!play && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
     <CampaignAutomation v-if="!play" :campaign="campaign" @changed="emit('changed')" />
@@ -55,6 +56,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
         :replacements="campaign.replacements ?? []" :location-names="locationNames"
         @changed="emit('changed')" @close="open = null"
     />
+    <HistoryPanel v-if="open === 'history'" :campaign-id="campaign.id" @changed="emit('changed')" @close="open = null" />
     <HelpCards v-if="open === 'help'" :cards="helpCards" @close="open = null" />
     <DayCycleModal v-if="open === 'day' && on('day')" :campaign-id="campaign.id" :phase="campaign.dayPhase" @changed="emit('changed')" @close="open = null" />
   </div>

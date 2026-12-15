@@ -42,6 +42,7 @@ model Campaign {
   boardTiles      BoardTile[]
   menhirs         Menhir[]
   markers         CampaignMarker[]
+  events          CampaignEvent[]
   secrets         CampaignSecret[]
   locations       Location[]
   replacements    LocationReplacement[]
@@ -218,6 +219,20 @@ model Menhir {
   campaignId      Int
   campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   createdAt       DateTime  @default(now())
+}
+
+// Historique : une action qui a change des compteurs de personnages (utils/history.ts).
+// changes : [{ id, name, stat, from, to }] ; undoneAt : l'action a ete annulee depuis l'historique.
+model CampaignEvent {
+  id          Int       @id @default(autoincrement())
+  label       String
+  changes     Json
+  undoneAt    DateTime?
+  campaignId  Int
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([campaignId, id])
 }
 
 // Precurseur ou gardien pose sur le plateau (Tainted Grail) : plusieurs possibles de chaque sorte
