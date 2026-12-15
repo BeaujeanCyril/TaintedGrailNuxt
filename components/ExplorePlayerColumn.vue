@@ -1,11 +1,15 @@
 <script setup lang="ts">
 // Colonne étroite au bord du plateau d'Exploration : jusqu'à deux personnages l'un sous l'autre,
-// réduits à leur nom et à leurs trois jauges. On lit, on ne modifie pas : la fiche complète est dans « Joueurs ».
-import { findCharacter, type GameDef } from '~/utils/games'
+// réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit, on ne modifie pas : la fiche complète est dans « Joueurs ».
+import { findCharacter, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
+import { TRAIT_PAIRS } from '~/utils/rules/progression'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
 
-interface Gauged { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown }
+type Gauged = { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown } & Partial<Record<TraitKey, number>>
+// Les six caractéristiques, rangées par paires opposées : une paire par ligne
+const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
+const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
 const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean }>()
 
 // Une alerte par jauge, visible de toute la table : un fond franc, un filet épais et le mot en toutes lettres.
@@ -49,6 +53,15 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
           <dd v-for="x in g.alerts" :key="x.word" class="text-sm font-extrabold tracking-wide" role="status">{{ x.word }}</dd>
         </div>
+      </dl>
+      <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
+      <dl v-if="game.hasTraits" class="mt-1 grid grid-cols-2 gap-x-1 gap-y-0.5 px-1 py-1 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
+        <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
+          <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="full(k)">
+            <dt class="text-white/80">{{ short(k) }}</dt>
+            <dd class="text-sm font-bold">{{ c[k] ?? 0 }}</dd>
+          </div>
+        </template>
       </dl>
     </article>
   </div>
