@@ -129,6 +129,16 @@ async function follow(outcome: Outcome) {
   }
 }
 
+// Les numéros de verset existants les plus proches d'un numéro qui n'existe pas : deux avant, deux après
+async function nearestNumbers(wanted: number): Promise<number[]> {
+  try {
+    const all = await $fetch<number[]>('/api/game-verse-numbers', { query: { game: props.game, location: props.location } })
+    return [...all.filter(n => n < wanted).slice(-2), ...all.filter(n => n > wanted).slice(0, 2)]
+  } catch {
+    return []
+  }
+}
+
 async function goToNumber() {
   jumpError.value = ''
   const number = jump.value.trim()
@@ -144,6 +154,9 @@ async function goToNumber() {
     await navigateTo(exploreLink(props.location, found.id))
   } catch {
     jumpError.value = isBook.value ? `Pas de verset ${number} dans le Livre des Secrets` : `Pas de verset ${number} dans ce lieu`
+    // Les numéros ne se suivent pas : on indique ceux qui existent autour de celui demandé
+    const near = await nearestNumbers(parseInt(number))
+    if (near.length) jumpError.value += `. Les plus proches : ${near.join(', ')}.`
   }
 }
 
