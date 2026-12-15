@@ -788,7 +788,7 @@ watch(() => props.links, resetLinkForm)
     </SideDrawer>
 
     <!-- La grille -->
-    <div ref="viewport" class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
+    <div ref="viewport" data-no-swipe class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
       <div
           ref="grid"
           class="grid w-max mx-auto"

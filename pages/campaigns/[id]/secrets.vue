@@ -38,7 +38,9 @@ const go = (key: ViewKey) => navigateTo({ query: key === 'held' ? {} : { vue: ke
 // Glisser vers la gauche ouvre la vue suivante, vers la droite la précédente
 const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
   const i = views.value.findIndex(v => v.key === view.value) + (direction === 'next' ? 1 : -1)
-  if (views.value[i]) go(views.value[i].key)
+  // Au bout des vues, le geste passe à la barre du bas : onglet principal voisin
+  if (!views.value[i]) return false
+  go(views.value[i].key)
 })
 
 const sync = useCampaignSync(campaignId.value)
