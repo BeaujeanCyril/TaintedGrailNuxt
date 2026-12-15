@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Liste des lieux de la campagne : recherche, tableau et suppression d'un lieu
+// Notes du groupe sur les lieux : recherche, tableau et suppression. Le contenu des cartes vient du référentiel.
 import type { Campaign, Location, Replacement } from '~/types/campaign'
 import { resolveLocation, type GameDef } from '~/utils/games'
 
@@ -14,7 +14,6 @@ const emit = defineEmits<{ view: [location: Location]; edit: [location: Location
 const campaignId = computed(() => props.campaign.id)
 const deleteConfirm = ref<Location | null>(null)
 const searchQuery = ref('')
-const labels = computed(() => props.game.labels)
 const replacements = computed<Replacement[]>(() => props.campaign?.replacements ?? [])
 const removedNumbers = computed(() => new Set(replacements.value.map(r => r.fromNumber)))
 
@@ -81,7 +80,7 @@ async function deleteLocation() {
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
     </svg>
-    Lieux
+    Notes sur les lieux
   </h2>
 
   <!-- Search bar -->
@@ -112,8 +111,8 @@ async function deleteLocation() {
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
     </svg>
-    <p class="text-stone-400 text-lg">Aucun lieu enregistre</p>
-    <p class="text-stone-400 mt-2">Commencez par ajouter votre premier lieu</p>
+    <p class="text-stone-300 text-lg">Aucune note de lieu</p>
+    <p class="text-stone-300 mt-2">Notez ici les entrées et ce que le groupe veut retenir d'un lieu : le numéro suffit.</p>
   </div>
 
   <!-- No results -->
@@ -128,8 +127,8 @@ async function deleteLocation() {
         <tr>
           <th class="text-left py-2 px-3 font-medium w-16">#</th>
           <th class="text-left py-2 px-3 font-medium">Nom du lieu</th>
-          <th class="text-center py-2 px-3 font-medium w-24">{{ labels.dream }}</th>
-          <th class="text-center py-2 px-3 font-medium w-24">{{ labels.menhir }}</th>
+          <th class="text-center py-2 px-3 font-medium w-24">Entrées</th>
+          <th class="text-left py-2 px-3 font-medium">Notes</th>
           <th class="text-right py-2 px-3 font-medium w-24"></th>
         </tr>
       </thead>
@@ -154,14 +153,8 @@ async function deleteLocation() {
               retiré → {{ effectiveLocation(location.number) }}
             </span>
           </td>
-          <td class="py-2 px-3 text-center">
-            <span v-if="location.dream" class="text-blue-400" :title="`Texte de ${labels.dream} renseigné`">✓</span>
-            <span v-else class="text-stone-400">—</span>
-          </td>
-          <td class="py-2 px-3 text-center">
-            <span v-if="location.hasMenhir" class="text-emerald-400" :title="labels.menhir">✓</span>
-            <span v-else class="text-stone-400">—</span>
-          </td>
+          <td class="py-2 px-3 text-center font-semibold">{{ location.entries.length || '—' }}</td>
+          <td class="py-2 px-3 text-stone-300 max-w-[24rem] truncate">{{ location.notes || '—' }}</td>
           <td class="py-2 px-3 text-right">
             <div class="inline-flex gap-1">
               <button
@@ -187,7 +180,7 @@ async function deleteLocation() {
 
   <!-- Stats -->
   <div v-if="campaign.locations.length" class="mt-6 text-sm text-stone-400">
-    {{ campaign.locations.length }} lieu(x) enregistré(s)
+    {{ campaign.locations.length }} lieu(x) annoté(s)
   </div>
 
   <!-- Delete Confirmation Modal -->
@@ -198,7 +191,7 @@ async function deleteLocation() {
         @click.self="deleteConfirm = null"
     >
       <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
-        <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer ce lieu ?</h2>
+        <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer ces notes ?</h2>
         <p class="text-stone-300 mb-6">
           Êtes-vous sûr de vouloir supprimer
           <span class="font-semibold text-amber-400">#{{ deleteConfirm.number }} - {{ deleteConfirm.name }}</span> ?

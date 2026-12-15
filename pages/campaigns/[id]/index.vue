@@ -33,7 +33,7 @@ const sections = computed(() => {
   const list: { key: SectionKey; label: string; count?: number }[] = [{ key: 'team', label: 'Équipe' }]
   if (game.value.hasGuardians || hasDials.value) list.push({ key: 'board', label: 'Plateau' })
   list.push(
-    { key: 'locations', label: 'Lieux', count: c?.locations.length ?? 0 },
+    { key: 'locations', label: 'Notes de lieux', count: c?.locations.length ?? 0 },
     { key: 'secrets', label: 'Secrets et statuts', count: c?.secrets.length ?? 0 },
     { key: 'campaign', label: 'Campagne' }
   )
@@ -283,10 +283,10 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <!-- LIEUX : ce qu'on a noté sur chaque lieu, et les lieux retirés -->
+        <!-- NOTES DE LIEUX : entrées et notes du groupe (le contenu des cartes est dans l'administration), lieux retirés -->
         <section v-show="section === 'locations'" aria-label="Lieux">
           <div class="mb-4 flex flex-wrap gap-2">
-            <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="openCreateModal">+ Nouveau lieu</button>
+            <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="openCreateModal">+ Noter un lieu</button>
             <button v-if="game.hasReplacements" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="showReplacementModal = true">
               Lieux retirés<span class="ml-2 px-2 py-0.5 rounded bg-black/40 text-sm font-normal">{{ replacements.length }}</span>
             </button>
