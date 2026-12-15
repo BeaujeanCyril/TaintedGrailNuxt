@@ -2,8 +2,7 @@
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
-import { automationOn } from '~/utils/automation'
-import type { Campaign, Character, Location, Replacement } from '~/types/campaign'
+import type { Campaign, Character } from '~/types/campaign'
 
 const route = useRoute()
 const { tablet } = useTabletMode()
@@ -11,10 +10,6 @@ const campaignId = computed(() => parseInt(route.params.id as string))
 
 const campaign = ref<Campaign | null>(null)
 const loading = ref(true)
-const showModal = ref(false)
-const editingLocation = ref<Location | null>(null)
-const modalMode = ref<'create' | 'edit' | 'view'>('create')
-
 // Character management
 const showCharacterModal = ref(false)
 const deleteCharacterConfirm = ref<Character | null>(null)
@@ -23,37 +18,11 @@ const deleteCharacterConfirm = ref<Character | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
 const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 0) > MIN_CHARACTERS)
 
-const showEndChapter = ref(false)
-
-// Rubriques de la fiche : une seule à l'écran, gardée dans l'adresse pour survivre à un rechargement
-type SectionKey = 'team' | 'board' | 'campaign'
-const hasDials = computed(() => !!campaign.value && automationOn(campaign.value as any, 'dials'))
-const sections = computed(() => {
-  const c = campaign.value
-  const list: { key: SectionKey; label: string; count?: number }[] = [{ key: 'team', label: 'Équipe' }]
-  if (game.value.hasGuardians || hasDials.value) list.push({ key: 'board', label: 'Plateau' })
-  list.push({ key: 'campaign', label: 'Campagne' })
-  return list
-})
-const section = computed<SectionKey>(() => sections.value.find(s => s.key === route.query.rubrique)?.key ?? 'team')
-const go = (key: SectionKey) => navigateTo({ query: key === 'team' ? {} : { rubrique: key } }, { replace: true })
 // Détail montré sur toutes les fiches sous les trois jauges
 const PANELS = [{ key: 'resources', label: 'Ressources' }, { key: 'traits', label: 'Caractéristiques et cartes' }] as const
 const panel = ref<'resources' | 'traits'>('resources')
 
-// Lieux retirés
-const showReplacementModal = ref(false)
 const locationNotice = ref('')
-const replacements = computed<Replacement[]>(() => campaign.value?.replacements ?? [])
-
-// Référentiel commun des noms de lieux, chargé une fois
-const locationNames = ref<Record<string, string>>({})
-// Illustration de chaque lieu du jeu (chemin sous /content), quand le contenu est importé
-const locationImages = ref<Record<string, string>>({})
-
-// Save management
-const showSaveModal = ref(false)
-
 // Charger la campagne et ses lieux
 async function loadCampaign() {
   // L'écran de chargement seulement la première fois : recharger ne doit ni démonter la fiche ni perdre une saisie
@@ -68,27 +37,6 @@ async function loadCampaign() {
   } finally {
     loading.value = false
   }
-}
-
-// Ouvrir le modal pour creer
-function openCreateModal() {
-  editingLocation.value = null
-  modalMode.value = 'create'
-  showModal.value = true
-}
-
-// Ouvrir le modal en lecture
-function openViewModal(location: Location) {
-  modalMode.value = 'view'
-  editingLocation.value = location
-  showModal.value = true
-}
-
-// Ouvrir le modal pour editer
-function openEditModal(location: Location) {
-  modalMode.value = 'edit'
-  editingLocation.value = location
-  showModal.value = true
 }
 
 // Refus d'une action d'un personnage (énergie, expérience insuffisante…), affiché au-dessus des fiches
@@ -133,17 +81,6 @@ const wsEvents = [
 
 onMounted(async () => {
   await loadCampaign()
-  // Le référentiel dépend du jeu : Kings of Ruin a sa propre numérotation
-  $fetch<Record<string, string>>('/api/references', { query: { kind: 'location', game: campaign.value?.game } })
-    .then(names => { locationNames.value = { ...names, ...locationNames.value } })
-    .catch(e => console.error('Erreur chargement noms de lieux:', e))
-  // Les lieux du jeu priment sur le référentiel saisi à la main
-  $fetch<{ number: number; name: string; image: string | null }[]>('/api/game-locations', { query: { game: campaign.value?.game } })
-    .then(rows => {
-      locationNames.value = { ...locationNames.value, ...Object.fromEntries(rows.map(r => [r.number, r.name])) }
-      locationImages.value = Object.fromEntries(rows.filter(r => r.image).map(r => [r.number, r.image as string]))
-    })
-    .catch(e => console.error('Erreur chargement lieux du jeu:', e))
   wsEvents.forEach(t => sync.on(t, () => loadCampaign()))
   sync.connect()
 })
@@ -155,35 +92,7 @@ onUnmounted(() => {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <!-- En-tête : où l'on est, et les espaces de la campagne. Aucune action ici. -->
-    <header class="bg-stone-800/50 border-b border-stone-700" :class="tablet ? 'py-2' : 'py-4'">
-      <div class="container mx-auto px-4">
-        <NuxtLink v-if="!tablet" to="/" class="min-h-[44px] inline-flex items-center gap-1 text-stone-300 hover:text-amber-400 text-sm">
-          <span aria-hidden="true">←</span> Toutes les campagnes
-        </NuxtLink>
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 class="font-bold text-amber-400" :class="tablet ? 'text-xl' : 'text-3xl'">{{ campaign?.name || 'Chargement…' }}</h1>
-          <p class="text-stone-300">
-            {{ game.title }}
-            <template v-if="game.chapters.length"> · Chapitre <strong class="text-white">{{ campaign?.currentChapter ?? 'non choisi' }}</strong></template>
-          </p>
-        </div>
-        <CampaignTabs v-if="!tablet" :campaign-id="campaignId" active="save" />
-      </div>
-    </header>
-
-    <!-- Rubriques de la fiche : une seule à l'écran -->
-    <nav v-if="campaign" class="sticky top-0 z-30 bg-stone-900 border-b border-stone-700" aria-label="Rubriques de la fiche">
-      <div class="container mx-auto px-4 flex gap-1 overflow-x-auto">
-        <button
-            v-for="s in sections" :key="s.key" type="button"
-            class="shrink-0 min-h-[48px] px-4 font-semibold border-b-4 whitespace-nowrap"
-            :class="section === s.key ? 'border-white text-white underline bg-stone-800' : 'border-transparent text-stone-300 hover:bg-stone-800'"
-            :aria-current="section === s.key ? 'page' : undefined"
-            @click="go(s.key)"
-        >{{ s.label }}<span v-if="s.count !== undefined" class="ml-2 px-2 py-0.5 rounded bg-black/40 text-sm font-normal">{{ s.count }}</span></button>
-      </div>
-    </nav>
+    <CampaignHeader :campaign-id="campaignId" :campaign="campaign" active="save" />
 
     <main class="container mx-auto px-4 py-6">
       <div v-if="loading" class="flex justify-center py-12">
@@ -205,7 +114,7 @@ onUnmounted(() => {
         </p>
 
         <!-- ÉQUIPE : ce qu'on fait pendant la partie, puis les personnages -->
-        <section v-show="section === 'team'" aria-label="Équipe">
+        <section aria-label="Équipe">
           <div v-if="campaign.characters.length" class="mb-5 p-3 bg-stone-800/60 border border-stone-700 rounded-xl">
             <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-stone-300">Pendant la partie</h2>
             <CampaignTools play :campaign="(campaign as any)" @changed="loadCampaign" />
@@ -258,45 +167,6 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <!-- PLATEAU : ce qui est posé sur la table -->
-        <section v-show="section === 'board'" aria-label="Plateau" class="grid gap-6 lg:grid-cols-2 items-start">
-          <div v-if="game.hasGuardians">
-            <h2 class="mb-3 text-xl font-bold text-amber-400">Précurseurs, gardiens et menhirs</h2>
-            <CampaignMarkers :campaign="campaign" :location-names="locationNames" @changed="loadCampaign" @notice="locationNotice = $event" />
-          </div>
-          <div v-if="hasDials">
-            <h2 class="mb-3 text-xl font-bold text-amber-400">Cadrans</h2>
-            <div class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
-              <CampaignDials :campaign-id="campaignId" :dials="(campaign as any).dials ?? []" @changed="loadCampaign" />
-            </div>
-          </div>
-        </section>
-
-        <!-- CAMPAGNE : chapitre, sauvegardes, réglages -->
-        <section v-show="section === 'campaign'" aria-label="Campagne" class="grid gap-4 lg:grid-cols-2 items-start">
-          <div v-if="game.chapters.length" class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
-            <h2 class="text-xl font-bold text-amber-400">Chapitre</h2>
-            <p class="mt-1 text-stone-300">En cours : <strong class="text-white">{{ campaign.currentChapter ?? 'aucun' }}</strong></p>
-            <div class="mt-3 flex flex-wrap gap-2">
-              <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="showEndChapter = true">{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
-              <NuxtLink :to="`/campaigns/${campaignId}/chapters`" class="min-h-[44px] px-4 inline-flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold">Suivi des chapitres</NuxtLink>
-            </div>
-          </div>
-          <div v-else class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
-            <h2 class="text-xl font-bold text-amber-400">Chapitres</h2>
-            <NuxtLink :to="`/campaigns/${campaignId}/chapters`" class="mt-3 min-h-[44px] px-4 inline-flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold">Suivi des chapitres</NuxtLink>
-          </div>
-          <div class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
-            <h2 class="text-xl font-bold text-amber-400">Sauvegardes</h2>
-            <p class="mt-1 text-sm text-stone-300">Garder l'état de la partie, ou revenir à un état gardé.</p>
-            <button type="button" class="mt-3 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="showSaveModal = true">Ouvrir les sauvegardes</button>
-          </div>
-          <div class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl lg:col-span-2">
-            <h2 class="text-xl font-bold text-amber-400">Automatismes</h2>
-            <p class="mt-1 mb-3 text-sm text-stone-300">Les règles que l'appli applique seule. Chacune peut être coupée si le groupe préfère la gérer à la main.</p>
-            <CampaignAutomation :campaign="(campaign as any)" @changed="loadCampaign" />
-          </div>
-        </section>
       </template>
     </main>
 
@@ -320,8 +190,6 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <EndChapterModal v-if="showEndChapter && campaign" :campaign="campaign" @close="showEndChapter = false" @done="showEndChapter = false; loadCampaign()" />
-    <CampaignSavesModal :open="showSaveModal" :campaign-id="campaignId" :campaign="campaign" @close="showSaveModal = false" @changed="loadCampaign" />
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="save" />
   </div>
 </template>

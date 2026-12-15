@@ -2,7 +2,7 @@
 // Les deux espaces d'une campagne : l'état de la partie, et ce qu'on fait pendant la partie
 import { useTabletMode } from '~/composables/useTabletMode'
 
-defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' }>()
+defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' | 'board' | 'campaign' }>()
 const { setTablet } = useTabletMode()
 </script>
 
@@ -13,7 +13,7 @@ const { setTablet } = useTabletMode()
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
         :class="active === 'save' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
         :aria-current="active === 'save' ? 'page' : undefined"
-    >Fiche de sauvegarde</NuxtLink>
+    >Joueurs</NuxtLink>
     <NuxtLink
         :to="`/campaigns/${campaignId}/explore`"
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
@@ -32,6 +32,18 @@ const { setTablet } = useTabletMode()
         :class="active === 'notes' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
         :aria-current="active === 'notes' ? 'page' : undefined"
     >Notes</NuxtLink>
+    <NuxtLink
+        :to="`/campaigns/${campaignId}/board`"
+        class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
+        :class="active === 'board' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
+        :aria-current="active === 'board' ? 'page' : undefined"
+    >Plateau</NuxtLink>
+    <NuxtLink
+        :to="`/campaigns/${campaignId}/campaign`"
+        class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
+        :class="active === 'campaign' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
+        :aria-current="active === 'campaign' ? 'page' : undefined"
+    >Campagne</NuxtLink>
     <NuxtLink
         :to="`/campaigns/${campaignId}/table`"
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
