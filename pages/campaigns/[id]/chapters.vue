@@ -29,7 +29,7 @@ const showEndChapter = ref(false)
 const error = ref('')
 
 async function loadCampaign() {
-  loading.value = true
+  if (!campaign.value) loading.value = true
   try {
     campaign.value = await $fetch<CampaignDto>(`/api/campaigns/${campaignId.value}`)
   } catch (e: any) {

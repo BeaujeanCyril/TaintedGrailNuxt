@@ -47,9 +47,10 @@ export function menhirData(body: any, replacements: { fromNumber: number; toNumb
 
 // Un menhir actif sur le plateau fait apparaître, face visible, les neuf lieux qu'il éclaire
 // (jeux qui ont la règle du Wyrd, si la campagne ne l'a pas coupée). Les autres appareils sont prévenus si le plateau a changé.
-export async function lightMenhir(campaign: { id: number; game: string; autoWyrd: boolean }, menhir: { intensity: number | null; locationNumber: number | null } | null) {
+export async function lightMenhir(campaign: { id: number; game: string; autoWyrd: boolean; replacements?: { fromNumber: number; toNumber: number }[] }, menhir: { intensity: number | null; locationNumber: number | null } | null) {
   if (!menhir || !menhir.locationNumber || !isMenhirActive(menhir.intensity) || !getGame(campaign.game).hasWyrd || !campaign.autoWyrd) return
-  if (await lightAround(campaign.id, campaign.game, menhir.locationNumber)) {
+  // Un lieu remplacé depuis la pose du menhir : c'est son remplaçant qui est sur le plateau
+  if (await lightAround(campaign.id, campaign.game, resolveLocation(menhir.locationNumber, campaign.replacements ?? []))) {
     broadcast(campaign.id, { type: 'board.updated', data: {} })
   }
 }

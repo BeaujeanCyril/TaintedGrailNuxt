@@ -82,6 +82,8 @@ onMounted(() => {
 <template>
   <!-- Mode tablette : l'écran fait exactement la hauteur de la tablette, le plateau prend ce qui reste -->
   <div class="bg-stone-900 text-white flex flex-col" :class="tablet ? 'h-dvh overflow-hidden' : 'min-h-screen'">
+    <!-- Jeton et dé lancés depuis un autre écran : le résultat s'affiche ici aussi -->
+    <TableRolls :campaign-id="campaignId" display />
     <header v-if="!bare" class="bg-stone-800/50 border-b border-stone-700 py-4">
       <div class="container mx-auto px-4">
         <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>

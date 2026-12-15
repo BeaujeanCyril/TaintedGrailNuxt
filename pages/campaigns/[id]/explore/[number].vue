@@ -36,6 +36,8 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
+    <!-- Jeton et dé lancés depuis un autre écran : le résultat s'affiche ici aussi -->
+    <TableRolls :campaign-id="campaignId" display />
     <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-6">
       <div class="container mx-auto px-4">
         <NuxtLink :to="`/campaigns/${campaignId}/explore`" class="text-stone-400 hover:text-amber-400 text-sm">← Exploration</NuxtLink>

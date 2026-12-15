@@ -29,8 +29,8 @@ const tabs = computed(() => [
       <li v-for="t in tabs" :key="t.key">
         <NuxtLink
             :to="t.to"
-            class="h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold"
-            :class="active === t.key ? 'text-amber-400 bg-amber-900/30' : 'text-stone-300'"
+            class="h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
+            :class="active === t.key ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
             :aria-current="active === t.key ? 'page' : undefined"
         >
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.icon" /></svg>
@@ -40,8 +40,8 @@ const tabs = computed(() => [
       <li>
         <button
             type="button"
-            class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold"
-            :class="optionsOpen ? 'text-amber-400 bg-amber-900/30' : 'text-stone-300'"
+            class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
+            :class="optionsOpen ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
             :aria-expanded="optionsOpen"
             @click="optionsOpen = !optionsOpen"
         >

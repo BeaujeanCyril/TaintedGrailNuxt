@@ -4,15 +4,19 @@
 // Le résultat est écrit en toutes lettres : on ne le lit pas à la couleur.
 import { useCampaignSync } from '~/composables/useCampaignSync'
 
-const props = defineProps<{ campaignId: number; compact?: boolean }>()
+// display : l'écran ne fait qu'afficher les lancers des autres (écran du groupe, lecture d'un lieu)
+const props = defineProps<{ campaignId: number; compact?: boolean; display?: boolean }>()
 interface Roll { id: string; kind: 'token' | 'd6'; result: 'grail' | 'skull' | number }
 
 const shown = ref<Roll | null>(null)
+const last = ref<Roll | null>(null) // reste affiché en petit une fois le grand résultat refermé
+const name = (r: Roll) => (r.kind === 'd6' ? `D6 = ${r.result}` : `jeton = ${r.result === 'grail' ? 'Graal' : 'Crâne'}`)
 const error = ref('')
 let timer: ReturnType<typeof setTimeout> | null = null
 function show(roll: Roll) {
   if (shown.value?.id === roll.id) return
   shown.value = roll
+  last.value = roll
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => { shown.value = null }, 8000)
 }
@@ -42,9 +46,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg" :class="compact ? 'px-3 text-sm' : 'px-4'" title="Jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')">Lancer le jeton</button>
-  <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg" :class="compact ? 'px-3 text-sm' : 'px-4'" @click="roll('d6')">Lancer le D6</button>
-  <p v-if="error" class="w-full text-red-300 text-sm" role="alert">{{ error }}</p>
+  <template v-if="!display">
+    <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="compact ? 'px-3 text-sm' : 'px-4'" title="Jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')">Lancer le jeton</button>
+    <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="compact ? 'px-3 text-sm' : 'px-4'" @click="roll('d6')">Lancer le D6</button>
+    <p v-if="last" class="self-center text-sm text-stone-300" role="status">Dernier lancer : {{ name(last) }}</p>
+    <p v-if="error" class="w-full text-red-300 text-sm" role="alert">{{ error }}</p>
+  </template>
   <Teleport to="body">
     <button
         v-if="shown" type="button"

@@ -41,10 +41,16 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
   const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
 
+  // Un crépuscule déjà validé ne se rejoue pas : il reste l'aube à faire
+  if (campaign.dayPhase === 'dusk') {
+    throw createError({ statusCode: 409, statusMessage: "Le crépuscule de cette journée est déjà validé : il reste l'aube à faire" })
+  }
+  const cap = automationOn(campaign, 'energyCap')
+
   const characters = campaign.characters.map((c) => {
-    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules)
+    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules, cap)
     // Manger sert-il à quelque chose ? Non si la santé est déjà à sa base et la terreur à 0.
-    const fed = rest(c, true, tracks.get(c.id)!, rules)
+    const fed = rest(c, true, tracks.get(c.id)!, rules, cap)
     return {
       id: c.id,
       name: c.characterType,
@@ -78,10 +84,13 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
   })
 
   if (!dryRun) {
-    await prisma.$transaction(characters.map(c => prisma.character.update({
-      where: { id: c.id },
-      data: { energy: c.energy.to, health: c.health.to, terror: c.terror.to, food: c.food.to }
-    })))
+    await prisma.$transaction([
+      ...characters.map(c => prisma.character.update({
+        where: { id: c.id },
+        data: { energy: c.energy.to, health: c.health.to, terror: c.terror.to, food: c.food.to }
+      })),
+      prisma.campaign.update({ where: { id: campaignId }, data: { dayPhase: 'dusk' } })
+    ])
     broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
   }
   return { applied: !dryRun, characters, dreams, reminders: DUSK_REMINDERS }
@@ -92,6 +101,11 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
   const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
   const tiles = campaign.boardTiles
+  // L'aube suit un crépuscule validé : sans lui, elle a déjà été faite (ou la journée n'est pas finie)
+  if (campaign.dayPhase !== 'dusk') {
+    throw createError({ statusCode: 409, statusMessage: "L'aube de cette journée est déjà faite : validez d'abord le crépuscule" })
+  }
+  const cap = automationOn(campaign, 'energyCap')
 
   // Étape 1 : les menhirs au bout de leur cadran s'éteignent
   const dials = campaign.menhirs.map(m => ({ menhir: m, next: dawnDial(m.intensity) }))
@@ -107,7 +121,9 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
     const after = wyrdPenalty(c, tracks.get(c.id)!, rules)
     // Le dernier menhir éteint : personne ne bouge, la pénalité revient à chaque aube
     const movedTo = nearestLit(tile, tiles, lit)
-    return { id: c.id, name: c.characterType, health: change(c.health, after.health), terror: change(c.terror, after.terror), from: tile.number, movedTo }
+    // L'énergie suit la santé quand elle baisse (si le groupe n'a pas coupé la règle)
+    const energy = cap ? Math.min(c.energy, Math.max(after.health, 0)) : c.energy
+    return { id: c.id, name: c.characterType, health: change(c.health, after.health), terror: change(c.terror, after.terror), energy: change(c.energy, energy), from: tile.number, movedTo }
   }).filter((c): c is NonNullable<typeof c> => c !== null)
 
   // Étape 3 : les cadrans restants baissent de 1
@@ -160,6 +176,7 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
       prisma.campaign.update({
         where: { id: campaignId },
         data: {
+          dayPhase: 'day',
           ...(dialsOn ? { usedActions: [] } : {}),
           ...(guardian && 'face' in guardian ? { guardianLocation: guardian.to } : {})
         }
@@ -167,7 +184,7 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
       ...menhirs.map(m => prisma.menhir.update({ where: { id: m.id }, data: { intensity: m.to } })),
       ...characters.map(c => prisma.character.update({
         where: { id: c.id },
-        data: { health: c.health.to, terror: c.terror.to, ...(c.movedTo !== null ? { locationNumber: c.movedTo } : {}) }
+        data: { health: c.health.to, terror: c.terror.to, energy: c.energy.to, ...(c.movedTo !== null ? { locationNumber: c.movedTo } : {}) }
       })),
       // Nouveau jour : ceux qui avaient passé peuvent de nouveau agir
       prisma.character.updateMany({ where: { campaignId, passed: true }, data: { passed: false } })

@@ -44,8 +44,12 @@ export default defineEventHandler(async (event) => {
     if (body.kind === 'travel') {
       if (!Number.isInteger(body.to)) throw createError({ statusCode: 400, statusMessage: 'Indiquez le lieu de destination' })
       to = resolve(body.to)!
-      if (place === null) cost = {} // pas encore sur le plateau : on pose les pions, gratuitement
-      else if (automationOn(campaign, 'travel')) await assertLinked(campaign, place, to)
+      if (!Number.isInteger(to) || to < 1) throw createError({ statusCode: 400, statusMessage: 'Numéro de lieu invalide' })
+      // Comme pour un voyage seul : poser des pions qui ne sont pas (ou dont le lieu n'est pas) sur le plateau
+      // est gratuit, et sans la règle du voyage le déplacement est libre
+      const onBoard = place !== null && campaign.boardTiles.some(t => t.number === place)
+      if (!onBoard || !automationOn(campaign, 'travel')) cost = {}
+      else await assertLinked(campaign, place, to)
     }
   }
 

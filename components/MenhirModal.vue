@@ -82,7 +82,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         role="dialog"
         aria-modal="true"
         aria-labelledby="menhir-title"
-        @click.self="emit('close')"
+       
     >
       <form class="w-full max-w-md max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl" @submit.prevent="activate">
         <p class="text-sm uppercase tracking-wide text-stone-400">Lieu {{ number }} · {{ name }}</p>

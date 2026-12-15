@@ -24,7 +24,8 @@ async function send(body: Record<string, boolean>) {
   }
 }
 const toggle = (key: AutomationKey) => send({ [key]: !automationOn(props.campaign, key) })
-const setAll = (value: boolean) => send(Object.fromEntries(list.value.map(a => [a.key, value])))
+// « Tout activer » ne rallume pas une règle coupée par défaut (détail à confirmer) : elle s'active à part
+const setAll = (value: boolean) => send(Object.fromEntries(list.value.filter(a => !(value && a.off)).map(a => [a.key, value])))
 </script>
 
 <template>

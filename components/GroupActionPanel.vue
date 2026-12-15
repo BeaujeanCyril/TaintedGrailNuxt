@@ -17,6 +17,8 @@ const props = defineProps<{
   replacements?: { fromNumber: number; toNumber: number }[]
   locationNames?: Record<number, { name: string }>
   initial?: { members: number[]; cost: Partial<Record<CostKey, number>> } | null // action préparée ailleurs (coût d'un menhir)
+  blockPassed?: boolean // levier « Actions » : celui qui a passé n'agit plus
+  energyCap?: boolean   // levier : l'énergie suit la santé quand elle baisse
 }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 
@@ -37,35 +39,48 @@ const payers = reactive<Record<number, number>>({})
 const split = ref<'once' | 'each'>(props.initial ? 'each' : 'once')
 const shares = reactive<Record<number, Record<CostKey, number>>>({})
 const once = computed(() => kind.value === 'other' && split.value === 'once' && group.value.length > 1)
-const usedKeys = computed(() => COST_KEYS.filter(k => cost[k] > 0))
-const shareOf = (id: number) => (shares[id] ??= { energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
+const usedKeys = computed(() => COST_KEYS.filter(k => num(cost[k]) > 0))
+const noShare = () => ({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
+const shareOf = (id: number) => shares[id] ?? noShare()
+// Un champ vidé vaut 0
+const num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
+const clean = (c: Record<CostKey, number>) => Object.fromEntries(COST_KEYS.map(k => [k, num(c[k])])) as Record<CostKey, number>
 const group = computed(() => props.characters.filter(c => members.value.includes(c.id)))
 // On ne peut joindre que des personnages du même lieu que le premier choisi
 if (props.initial) {
   members.value = [...props.initial.members]
   kind.value = 'other'
   Object.assign(cost, props.initial.cost)
+  for (const id of members.value) shares[id] = noShare()
 }
 const groupPlace = computed(() => (group.value.length ? place(group.value[0]) : undefined))
 const canJoin = (c: Char) => groupPlace.value === undefined || place(c) === groupPlace.value
 function toggle(c: Char) {
   members.value = members.value.includes(c.id) ? members.value.filter(id => id !== c.id) : [...members.value, c.id]
+  shares[c.id] ??= noShare()
   for (const id of Object.keys(payers)) if (!members.value.includes(Number(id)) || !members.value.includes(payers[Number(id)])) delete payers[Number(id)]
   to.value = null
 }
 // Lieux voisins (sans diagonale) du lieu du groupe ; le serveur vérifie la clé de direction
 const destinations = computed(() => {
   const here = props.tiles?.find(t => t.number === groupPlace.value)
-  if (!here) return []
+  // Pions pas encore sur le plateau : on les pose où l'on veut, sans coût
+  if (!here) return group.value.length ? (props.tiles ?? []).map(t => ({ number: t.number, side: 'Poser' })) : []
   return DIRECTIONS.flatMap((d) => {
     const t = props.tiles!.find(n => n.x === here.x + d.dx && n.y === here.y + d.dy)
     return t ? [{ number: t.number, side: d.label }] : []
   })
 })
-const actualCost = computed(() => (kind.value === 'other' ? { ...cost } : { energy: 1 }))
+const actualCost = computed<Partial<Record<CostKey, number>>>(() => (kind.value === 'other' ? clean(cost) : { energy: 1 }))
+// Part de chacun, limitée aux ressources qui ont encore un coût
+const cleanShares = computed(() => Object.fromEntries(group.value.map((c) => {
+  const own = clean(shareOf(c.id))
+  for (const k of COST_KEYS) if (!actualCost.value[k]) own[k] = 0
+  return [c.id, own]
+})))
 const sheet = computed(() => group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })))
 const plan = computed(() => (once.value
-  ? planSharedAction(sheet.value, actualCost.value, Object.fromEntries(group.value.map(c => [c.id, shareOf(c.id)])))
+  ? planSharedAction(sheet.value, actualCost.value, cleanShares.value)
   : planGroupAction(sheet.value, actualCost.value, payers)))
 const summary = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => `${actualCost.value[k]} ${COST_LABELS[k]}`).join(', ') || 'rien')
 const ready = computed(() => plan.value.ok && (kind.value !== 'travel' || to.value !== null))
@@ -77,6 +92,13 @@ async function send(run: () => Promise<unknown>, message: string) {
   try {
     await run()
     done.value = message
+    // Formulaire remis à zéro : un second tap ne repaie pas
+    members.value = []
+    to.value = null
+    for (const k of COST_KEYS) cost[k] = 0
+    for (const id of Object.keys(shares)) delete shares[Number(id)]
+    for (const id of Object.keys(payers)) delete payers[Number(id)]
+    gift.amount = 1
     emit('changed')
   } catch (e: any) {
     error.value = e?.data?.statusMessage ?? "L'opération a échoué"
@@ -90,7 +112,7 @@ function act() {
     method: 'POST',
     body: {
       members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers },
-      ...(once.value ? { shares: Object.fromEntries(group.value.map(c => [c.id, { ...shareOf(c.id) }])) } : {})
+      ...(once.value ? { shares: cleanShares.value } : {})
     }
   }), once.value ? `Action payée une fois par ${names} : ${summary.value} en tout.` : `Action payée par ${names} : ${summary.value} chacun.`)
 }
@@ -115,7 +137,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="group-title" @click.self="emit('close')">
+    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="group-title">
       <div class="w-full max-w-xl max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl text-white">
         <div class="flex items-center justify-between gap-2 mb-3">
           <h2 id="group-title" class="text-lg font-bold text-amber-400">Actions et dons</h2>
@@ -134,12 +156,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                 v-for="c in characters" :key="c.id" type="button"
                 class="min-h-[44px] px-3 py-1 rounded-lg border-2 text-left text-sm disabled:opacity-40"
                 :class="members.includes(c.id) ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'"
-                :aria-pressed="members.includes(c.id)" :disabled="!canJoin(c) || c.passed"
+                :aria-pressed="members.includes(c.id)" :disabled="!members.includes(c.id) && (!canJoin(c) || (blockPassed && c.passed))"
                 @click="toggle(c)"
             >
               <strong>{{ members.includes(c.id) ? '☑' : '☐' }} {{ c.characterType }}</strong>
               <span class="text-stone-300"> · {{ placeName(place(c)) }}</span>
               <span v-if="c.passed"> · a passé</span>
+              <span v-if="!canJoin(c)"> · autre lieu que le groupe</span>
               <span class="block text-xs text-stone-300">Énergie {{ c.energy }} · Santé {{ c.health }} · Nourriture {{ c.food }} · Richesse {{ c.wealth }} · Magie {{ c.magic }}</span>
             </button>
           </div>
@@ -153,7 +176,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
           <div v-if="kind === 'travel'" class="mb-3">
             <p class="text-sm text-stone-300 mb-1">Destination</p>
-            <p v-if="!destinations.length" class="text-sm text-stone-400">Aucun lieu voisin sur le plateau pour ce groupe.</p>
+            <p v-if="!destinations.length" class="text-sm text-stone-300">Aucun lieu voisin sur le plateau pour ce groupe.</p>
+            <p v-else-if="destinations[0].side === 'Poser'" class="mb-1 text-sm text-stone-300">Ces personnages ne sont pas encore sur le plateau : les poser est gratuit.</p>
             <div class="flex flex-wrap gap-2">
               <button
                   v-for="d in destinations" :key="d.number" type="button"
@@ -187,7 +211,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               <p class="text-sm font-semibold">{{ COST_LABELS[k] }} : {{ cost[k] }} à répartir</p>
               <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
                 <span class="flex-1">{{ c.characterType }}</span>
-                <input v-model.number="shareOf(c.id)[k]" type="number" min="0" :max="cost[k]" inputmode="numeric" class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" :aria-label="`Part de ${c.characterType} en ${COST_LABELS[k]}`" />
+                <input v-model.number="shares[c.id][k]" type="number" min="0" :max="cost[k]" inputmode="numeric" class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" :aria-label="`Part de ${c.characterType} en ${COST_LABELS[k]}`" />
               </label>
             </div>
           </div>
@@ -205,7 +229,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> {{ once ? 'en tout, une seule fois' : 'par membre' }}.</p>
           <p v-if="group.length && !plan.ok" class="mb-2 text-sm text-red-300" role="alert">{{ plan.error }}</p>
           <ul v-else-if="group.length && plan.ok" class="mb-2 text-sm text-stone-300">
-            <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>
+            <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ energyCap ? Math.min(a.energy, Math.max(a.health, 0)) : a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>
           </ul>
           <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Payer et faire l'action</button>
         </form>

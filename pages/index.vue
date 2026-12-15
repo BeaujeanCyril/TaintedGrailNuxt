@@ -230,7 +230,7 @@ onMounted(loadCampaigns)
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
           </svg>
           <p class="text-stone-400 text-xl">Aucune campagne</p>
-          <p class="text-stone-500 mt-2">Creez votre premiere campagne pour commencer</p>
+          <p class="text-stone-500 mt-2">Créez votre première campagne pour commencer</p>
         </div>
 
         <!-- Campaigns grid -->
@@ -242,7 +242,7 @@ onMounted(loadCampaigns)
               class="group relative bg-stone-800/60 hover:bg-stone-700/60 border border-stone-700 hover:border-amber-500/50 rounded-2xl p-6 text-left transition-all duration-200"
           >
             <!-- Actions -->
-            <div class="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div class="absolute top-4 right-4 flex gap-1">
               <button
                   @click="openEditModal(campaign, $event)"
                   class="p-2 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded-lg transition-colors"
@@ -336,7 +336,7 @@ onMounted(loadCampaigns)
                   v-model="newCampaignName"
                   type="text"
                   class="w-full px-4 py-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none"
-                  placeholder="Ex: Premiere aventure"
+                  placeholder="Ex : Première aventure"
                   required
                   autofocus
               />
@@ -442,12 +442,12 @@ onMounted(loadCampaigns)
         <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
           <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer cette campagne ?</h2>
           <p class="text-stone-300 mb-2">
-            Etes-vous sur de vouloir supprimer
+            Êtes-vous sûr de vouloir supprimer
             <span class="font-semibold text-amber-400">{{ deleteConfirm.name }}</span> ?
           </p>
           <p class="text-stone-400 text-sm mb-6">
-            Tous les lieux et entrees associes seront egalement supprimes.
-            Cette action est irreversible.
+            Tous les lieux et entrées associés seront également supprimés.
+            Cette action est irréversible.
           </p>
           <div class="flex gap-3">
             <button

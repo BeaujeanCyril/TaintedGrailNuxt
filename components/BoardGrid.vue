@@ -420,7 +420,10 @@ function payMenhir(cost: Record<string, number>) {
   menhirPay.value = { members: props.campaign.characters.filter(c => resolved(c.locationNumber) === here).map(c => c.id), cost }
 }
 
-// Action « une fois par jour » d'un lieu : prise ou libre (elle se libère toute seule à l'aube)
+// Action « une fois par jour » d'un lieu : prise ou libre (elle se libère toute seule à l'aube).
+// Coupé : l'appli ne sait pas quels lieux ont cette mention (elle est imprimée sur la carte). À rallumer
+// quand chaque lieu portera l'information dans l'administration.
+const USED_ACTIONS = false
 async function toggleAction(number: number) {
   const used = !(props.campaign.usedActions ?? []).includes(number)
   await run(() => $fetch(`/api/campaigns/${props.campaign.id}/used-actions`, { method: 'PUT', body: { number, used } }), "Impossible de noter l'action du lieu")
@@ -618,6 +621,7 @@ watch(() => props.links, resetLinkForm)
         v-if="menhirPay"
         :campaign-id="campaign.id" :characters="(campaign.characters as any)" :tiles="campaign.boardTiles"
         :replacements="campaign.replacements" :location-names="gameLocations" :initial="menhirPay"
+        :block-passed="automationOn(campaign, 'actions')" :energy-cap="automationOn(campaign, 'energyCap')"
         @changed="emit('changed')" @close="menhirPay = null"
     />
 
@@ -630,7 +634,7 @@ watch(() => props.links, resetLinkForm)
         :revealed="faceUp(exploreTile)"
         :can-hide="!wyrdOn"
         :menhir-label="game.hasGuardians && ((gameLocations[exploreTile.number]?.symbols ?? []).includes('menhir') || menhirsAt(exploreTile.number).length) ? game.labels.menhir : null"
-        :action-used="automationOn(campaign, 'dials') ? (campaign.usedActions ?? []).includes(exploreTile.number) : null"
+        :action-used="USED_ACTIONS ? (campaign.usedActions ?? []).includes(exploreTile.number) : null"
         @toggle-action="toggleAction(exploreTile.number)"
         @menhir="menhirAt = exploreTile.number; closeExplore()"
         :image="gameLocations[exploreTile.number]?.image ?? null"
@@ -775,14 +779,14 @@ watch(() => props.links, resetLinkForm)
                 </p>
               </div>
             </template>
-            <span v-if="automationOn(campaign, 'dials') && (campaign.usedActions ?? []).includes(c.tile.number)" class="absolute right-1 top-1 z-10 px-1.5 rounded border border-white/80 bg-black/80 text-xs font-semibold text-white" title="Action « une fois par jour » déjà utilisée">Action utilisée</span>
+            <span v-if="USED_ACTIONS && (campaign.usedActions ?? []).includes(c.tile.number)" class="absolute right-1 top-1 z-10 px-1.5 rounded border border-white/80 bg-black/80 text-xs font-semibold text-white" title="Action « une fois par jour » déjà utilisée">Action utilisée</span>
             <!-- Hors de portée d'un menhir actif : voile hachuré et bandeau, lisibles sans la couleur -->
             <div v-if="isOutOfRange(c.tile)" class="wyrd-veil absolute inset-0 pointer-events-none flex items-center justify-center">
               <span class="px-2 py-1 rounded bg-black/80 border border-stone-300 text-white font-bold uppercase tracking-wide" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">Sous le Wyrd</span>
             </div>
             <!-- Dos de la carte : seul le numéro est connu, noté en haut comme sur les autres. On la touche pour la dévoiler. -->
             <p
-                v-else
+                v-if="!faceUp(c.tile)"
                 class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-amber-300 font-bold leading-tight"
                 :class="cell.w > 200 ? 'text-sm' : 'text-xs'"
             >{{ c.tile.number }}<span class="sr-only"> (face cachée)</span></p>
@@ -822,7 +826,8 @@ watch(() => props.links, resetLinkForm)
 .tool:hover { background: rgb(87 83 78); }
 /* Un doigt : le navigateur fait défiler la carte. Deux doigts : c'est le plateau qui zoome, pas la page. */
 .board-viewport { touch-action: pan-x pan-y; overscroll-behavior: contain; }
-.tool-on { background: rgb(217 119 6); }
+/* Bouton enfoncé : fond, mais aussi liseré blanc et soulignement (jamais la couleur seule) */
+.tool-on { background: rgb(217 119 6); box-shadow: inset 0 0 0 2px #fff; text-decoration: underline; }
 /* Lieu recouvert par le Wyrd : une brume grise */
 .wyrd-fog {
   background-color: rgb(58 60 64);

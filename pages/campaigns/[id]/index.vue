@@ -270,7 +270,6 @@ function scrollToStatusLetter(letter: string) {
 
 // Personnages disponibles (non encore dans la campagne)
 const availableCharacterTypes = computed(() => {
-  const usedTypes = campaign.value?.characters.map((c: Character) => c.characterType) ?? []
   return selectableCharacters(game.value, campaign.value?.characters ?? [])
 })
 
@@ -301,7 +300,8 @@ const searchReplacement = computed(() => {
 
 // Charger la campagne et ses lieux
 async function loadCampaign() {
-  loading.value = true
+  // L'écran de chargement seulement la première fois : recharger ne doit ni démonter la fiche ni perdre une saisie
+  if (!campaign.value) loading.value = true
   try {
     campaign.value = await $fetch<Campaign>(`/api/campaigns/${campaignId.value}`)
   } catch (e: any) {
@@ -391,14 +391,14 @@ async function saveLocation() {
   formError.value = ''
 
   if (!form.value.number || !form.value.name.trim()) {
-    formError.value = 'Le numero et le nom sont requis'
+    formError.value = 'Le numéro et le nom sont requis'
     return
   }
 
   // Verifier que toutes les entrees ont un numero
   const invalidEntry = form.value.entries.find(e => !e.number)
   if (invalidEntry) {
-    formError.value = 'Toutes les entrees doivent avoir un numero'
+    formError.value = 'Toutes les entrées doivent avoir un numéro'
     return
   }
 
@@ -458,16 +458,6 @@ async function deleteLocation() {
   }
 }
 
-// Naviguer vers le detail d'un lieu
-function goToLocation(location: Location) {
-  navigateTo(`/campaigns/${campaignId.value}/locations/${location.id}`)
-}
-
-// Compter les entrees explorees
-function getExploredCount(entries: Entry[]) {
-  return entries.filter(e => e.status === 'explored').length
-}
-
 // === Character Management ===
 
 function openCharacterModal() {
@@ -489,7 +479,7 @@ async function createCharacter() {
   }
 
   if (!characterForm.value.playerName.trim()) {
-    characterFormError.value = 'Entrez votre prenom'
+    characterFormError.value = 'Entrez votre prénom'
     return
   }
 
@@ -516,8 +506,6 @@ function auto(key: AutomationKey) {
 
 // Actions de la journée : explorer (1 énergie), passer, revenir sur un « passé » donné par erreur
 const actionError = ref('')
-const groupOpen = ref(false)
-const rewardOpen = ref(false)
 async function act(character: Character, action: 'explore' | 'pass' | 'unpass') {
   actionError.value = ''
   try {
@@ -968,7 +956,7 @@ async function createSave() {
 }
 
 async function restoreSave(save: Save) {
-  if (!confirm(`Restaurer la sauvegarde "${save.name}" ? Les stats actuelles seront ecrasees.`)) {
+  if (!confirm(`Restaurer la sauvegarde "${save.name}" ? Les stats actuelles seront écrasées.`)) {
     return
   }
 
@@ -1010,7 +998,7 @@ function formatDate(dateStr: string) {
 // === Synchro WebSocket : refetch sur tout event entrant ===
 const sync = useCampaignSync(campaignId.value)
 const wsEvents = [
-  'campaign.updated',
+  'reconnected', 'campaign.updated',
   'location.created', 'location.updated', 'location.deleted',
   'entry.created', 'entry.updated', 'entry.deleted',
   'character.created', 'character.updated', 'character.deleted',
@@ -1194,12 +1182,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Automatismes de la campagne, et refus d'une action (énergie, expérience insuffisante…) -->
-            <CampaignAutomation v-if="campaign.characters.length" class="mb-3" :campaign="(campaign as any)" @changed="loadCampaign" />
-            <button v-if="campaign.characters.length && auto('group')" type="button" class="mb-3 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="groupOpen = true">Actions et dons</button>
-            <button v-if="campaign.characters.length && auto('reward')" type="button" class="mb-3 ml-2 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="rewardOpen = true">Récompense</button>
-            <span v-if="campaign.characters.length" class="mb-3 ml-2 inline-flex flex-wrap gap-2 text-white"><TableRolls :campaign-id="campaign.id" /></span>
-            <RewardPanel v-if="rewardOpen" :campaign-id="campaign.id" :characters="(campaign.characters as any)" :energy-cap="auto('energyCap')" :replacements="(campaign as any).replacements ?? []" @changed="loadCampaign" @close="rewardOpen = false" />
-            <GroupActionPanel v-if="groupOpen" :campaign-id="campaign.id" :characters="(campaign.characters as any)" :tiles="(campaign as any).boardTiles ?? []" :replacements="(campaign as any).replacements ?? []" @changed="loadCampaign" @close="groupOpen = false" />
+            <CampaignTools class="mb-3" :campaign="(campaign as any)" @changed="loadCampaign" />
             <p v-if="actionError" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm text-white" role="alert">{{ actionError }}</p>
 
             <!-- Characters grid -->
@@ -1254,57 +1237,45 @@ onUnmounted(() => {
 
               <!-- Stats -->
               <div class="space-y-2 mb-3">
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-xs text-white/70">Energie</span>
+                <div class="flex items-center justify-between bg-black/20 rounded pl-2">
+                  <span class="text-sm text-white/80">Énergie</span>
                   <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'energy', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Énergie pour ${char.characterType}`" @click="updateCharacterStat(char, 'energy', -1)">−</button>
                     <span v-if="energyBase(char) === null" class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}</span>
                     <!-- Avec une piste : la valeur sur la base, et à part ce qui est du bonus (les cases au-dessus de la base) -->
                     <span v-else class="text-center font-bold text-yellow-300" :title="`Base ${energyBase(char)}, bonus possible jusqu'à +${trackLimit(char.tracks, 'energy')! - energyBase(char)!}`">{{ Math.min(char.energy, energyBase(char)!) }}<span class="text-xs font-normal text-white/60">/{{ energyBase(char) }}</span><span v-if="char.energy > energyBase(char)!" class="ml-1 px-1 rounded bg-black/40 text-xs font-semibold text-white">bonus +{{ char.energy - energyBase(char)! }}</span></span>
-                    <button @click="updateCharacterStat(char, 'energy', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Plus de Énergie pour ${char.characterType}`" @click="updateCharacterStat(char, 'energy', 1)">+</button>
                   </div>
                 </div>
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-xs text-white/70">Sante</span>
+                <div class="flex items-center justify-between bg-black/20 rounded pl-2">
+                  <span class="text-sm text-white/80">Santé</span>
                   <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'health', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Santé pour ${char.characterType}`" @click="updateCharacterStat(char, 'health', -1)">−</button>
                     <span class="min-w-6 text-center font-bold text-red-300">{{ char.health }}<span v-if="trackLimit(char.tracks, 'health') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'health') }}</span></span>
-                    <button @click="updateCharacterStat(char, 'health', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Plus de Santé pour ${char.characterType}`" @click="updateCharacterStat(char, 'health', 1)">+</button>
                   </div>
                 </div>
-                <div class="flex items-center justify-between bg-black/20 rounded px-2 py-1">
-                  <span class="text-xs text-white/70">Terreur</span>
+                <div class="flex items-center justify-between bg-black/20 rounded pl-2">
+                  <span class="text-sm text-white/80">Terreur</span>
                   <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, 'terror', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Terreur pour ${char.characterType}`" @click="updateCharacterStat(char, 'terror', -1)">−</button>
                     <span class="min-w-6 text-center font-bold text-purple-300">{{ char.terror }}<span v-if="trackLimit(char.tracks, 'terror') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'terror') }}</span></span>
-                    <button @click="updateCharacterStat(char, 'terror', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
+                    <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Plus de Terreur pour ${char.characterType}`" @click="updateCharacterStat(char, 'terror', 1)">+</button>
                   </div>
                 </div>
               </div>
 
               <!-- Actions de la journée -->
               <div v-if="auto('actions')" class="flex gap-1 mb-3">
-                <button type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="(char as any).passed || char.energy < 1" title="Action Exploration : 1 énergie" @click="act(char, 'explore')">Explorer −1</button>
+                <button type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="(char as any).passed || char.energy < 1" title="Action Exploration : 1 énergie" @click="act(char, 'explore')">Explorer : −1 énergie</button>
                 <button v-if="!(char as any).passed" type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white" title="Plus d'action avant demain" @click="act(char, 'pass')">Passer</button>
                 <button v-else type="button" class="flex-1 min-h-[44px] px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white" title="Annuler le « passé »" @click="act(char, 'unpass')">Reprendre</button>
               </div>
               <button v-if="auto('exp')" type="button" class="w-full min-h-[44px] mb-3 px-2 bg-black/30 hover:bg-black/50 rounded text-sm text-white disabled:opacity-40" :disabled="char.experience < DECK_CARD_COST" title="Ajouter une carte Combat ou Diplomatie à un paquet" @click="buyDeckCard(char)">Nouvelle carte de paquet : −{{ DECK_CARD_COST }} Exp</button>
 
               <!-- Caractéristiques (Tainted Grail) -->
-              <div v-if="game.hasTraits" class="grid grid-cols-3 gap-1 text-xs mb-1">
-                <div
-                    v-for="t in TRAITS"
-                    :key="t.key"
-                    class="flex items-center justify-between bg-black/30 rounded px-2 py-1"
-                    :title="t.label"
-                >
-                  <span class="text-white/70">{{ t.short }}</span>
-                  <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, t.key, -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white font-semibold">{{ char[t.key] }}</span>
-                    <button @click="updateCharacterStat(char, t.key, 1)" class="text-white/50 hover:text-white">+</button>
-                  </div>
-                </div>
+              <div v-if="game.hasTraits" class="grid grid-cols-1 gap-1 mb-1">
+                <CounterStepper v-for="t in TRAITS" :key="t.key" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
               </div>
 
               <!-- Cartes de caractéristique -->
@@ -1352,19 +1323,8 @@ onUnmounted(() => {
               </div>
 
               <!-- Resources (selon le jeu) -->
-              <div class="grid grid-cols-2 gap-1 text-xs">
-                <div
-                    v-for="res in game.resources"
-                    :key="res.key"
-                    class="flex items-center justify-between bg-black/20 rounded px-2 py-1"
-                >
-                  <span class="text-white/70">{{ res.label }}</span>
-                  <div class="flex items-center gap-1">
-                    <button @click="updateCharacterStat(char, res.key, -1)" class="text-white/50 hover:text-white">-</button>
-                    <span class="w-4 text-center text-white">{{ char[res.key] }}</span>
-                    <button @click="updateCharacterStat(char, res.key, 1)" class="text-white/50 hover:text-white">+</button>
-                  </div>
-                </div>
+              <div class="grid grid-cols-1 gap-1">
+                <CounterStepper v-for="res in game.resources" :key="res.key" :label="res.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, res.key, d)">{{ char[res.key] }}</CounterStepper>
               </div>
 
               <!-- Location -->
@@ -1380,7 +1340,8 @@ onUnmounted(() => {
                     type="number"
                     min="1"
                     placeholder="-"
-                    class="w-12 text-center text-xs bg-black/30 border border-white/20 rounded px-1 py-0.5 text-amber-300 focus:outline-none focus:border-amber-500"
+                    class="w-16 min-h-[44px] text-center text-base bg-black/30 border border-white/20 rounded px-1 text-amber-300 focus:outline-none focus:border-amber-500"
+                    :aria-label="`Lieu de ${char.characterType}`"
                     @change="updateCharacterLocation(char, $event)"
                 />
               </div>
@@ -1533,7 +1494,7 @@ onUnmounted(() => {
             <input
                 v-model="searchQuery"
                 type="text"
-                placeholder="Rechercher par numero ou nom..."
+                placeholder="Rechercher par numéro ou nom…"
                 class="w-full pl-12 pr-4 py-3 bg-stone-800 border border-stone-700 rounded-lg focus:border-amber-500 focus:outline-none"
             />
           </div>
@@ -1558,7 +1519,7 @@ onUnmounted(() => {
 
         <!-- No results -->
         <div v-else-if="filteredLocations.length === 0" class="text-center py-16">
-          <p class="text-stone-400 text-lg">Aucun lieu trouve pour "{{ searchQuery }}"</p>
+          <p class="text-stone-400 text-lg">Aucun lieu trouvé pour "{{ searchQuery }}"</p>
         </div>
 
         <!-- Locations Table -->
@@ -1603,7 +1564,7 @@ onUnmounted(() => {
                   <span v-else class="text-stone-600">—</span>
                 </td>
                 <td class="py-2 px-3 text-right">
-                  <div class="inline-flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div class="inline-flex gap-1">
                     <button
                       class="p-1.5 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded transition-colors"
                       title="Modifier"
@@ -1627,7 +1588,7 @@ onUnmounted(() => {
 
         <!-- Stats -->
         <div v-if="campaign.locations.length" class="mt-6 text-sm text-stone-500">
-          {{ campaign.locations.length }} lieu(x) enregistre(s)
+          {{ campaign.locations.length }} lieu(x) enregistré(s)
         </div>
       </template>
     </main>
@@ -1667,7 +1628,7 @@ onUnmounted(() => {
             <!-- Number & Name -->
             <div class="grid grid-cols-4 gap-4">
               <div>
-                <label class="block text-sm font-medium text-stone-400 mb-2">Numero *</label>
+                <label class="block text-sm font-medium text-stone-400 mb-2">Numéro *</label>
                 <input
                     v-model.number="form.number"
                     type="number"
@@ -1740,7 +1701,7 @@ onUnmounted(() => {
             <!-- Entries -->
             <div class="space-y-3">
               <div class="flex items-center justify-between">
-                <label class="text-sm font-medium text-stone-400">Entrees</label>
+                <label class="text-sm font-medium text-stone-400">Entrées</label>
                 <button
                     v-if="!isReadOnly"
                     type="button"
@@ -1755,13 +1716,13 @@ onUnmounted(() => {
               </div>
 
               <div v-if="form.entries.length === 0" class="text-center py-4 text-stone-500 text-sm bg-stone-700/30 rounded-lg">
-                Aucune entree. Cliquez sur "Ajouter" pour en creer une.
+                Aucune entrée. Cliquez sur "Ajouter" pour en créer une.
               </div>
 
               <div v-for="(entry, index) in form.entries" :key="index" class="bg-stone-700/50 rounded-lg p-4 space-y-3">
                 <div class="flex items-center gap-3">
                   <div class="w-24">
-                    <label class="block text-xs text-stone-500 mb-1">Numero</label>
+                    <label class="block text-xs text-stone-500 mb-1">Numéro</label>
                     <input
                         v-model.number="entry.number"
                         type="number"
@@ -1772,14 +1733,14 @@ onUnmounted(() => {
                     />
                   </div>
                   <div class="flex-1">
-                    <label class="block text-xs text-stone-500 mb-1">Status</label>
+                    <label class="block text-xs text-stone-500 mb-1">Statut</label>
                     <select
                         v-model="entry.status"
                         :disabled="isReadOnly"
                         class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default"
                     >
-                      <option :value="null">Non defini</option>
-                      <option value="explored">Explore</option>
+                      <option :value="null">Non défini</option>
+                      <option value="explored">Exploré</option>
                       <option value="partial">Partiel</option>
                       <option value="unknown">Inconnu</option>
                     </select>
@@ -1803,7 +1764,7 @@ onUnmounted(() => {
                       type="text"
                       :disabled="isReadOnly"
                       class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default"
-                      placeholder="Description de l'entree..."
+                      placeholder="Description de l'entrée…"
                   />
                 </div>
               </div>
@@ -1853,9 +1814,9 @@ onUnmounted(() => {
         <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
           <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer ce lieu ?</h2>
           <p class="text-stone-300 mb-6">
-            Etes-vous sur de vouloir supprimer
+            Êtes-vous sûr de vouloir supprimer
             <span class="font-semibold text-amber-400">#{{ deleteConfirm.number }} - {{ deleteConfirm.name }}</span> ?
-            Cette action est irreversible.
+            Cette action est irréversible.
           </p>
           <div class="flex gap-3">
             <button
@@ -1914,13 +1875,13 @@ onUnmounted(() => {
               </div>
               <SupportChoice v-model="characterForm.support" class="mt-3" :game="game" :character-type="characterForm.characterType" :team="campaign?.characters ?? []" />
               <p v-if="availableCharacterTypes.length === 0" class="text-stone-500 text-sm mt-2">
-                Tous les personnages sont deja dans la campagne
+                Tous les personnages sont déjà dans la campagne
               </p>
             </div>
 
             <!-- Player name -->
             <div>
-              <label class="block text-sm font-medium text-stone-400 mb-2">Votre prenom *</label>
+              <label class="block text-sm font-medium text-stone-400 mb-2">Votre prénom *</label>
               <input
                   v-model="characterForm.playerName"
                   type="text"
@@ -1962,7 +1923,7 @@ onUnmounted(() => {
         <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
           <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer ce personnage ?</h2>
           <p class="text-stone-300 mb-6">
-            Etes-vous sur de vouloir supprimer
+            Êtes-vous sûr de vouloir supprimer
             <span class="font-semibold text-amber-400">{{ deleteCharacterConfirm.characterType }}</span>
             ({{ deleteCharacterConfirm.playerName }}) ?
           </p>
@@ -2070,7 +2031,7 @@ onUnmounted(() => {
 
             <!-- No results -->
             <div v-else-if="filteredStatuses.length === 0" class="text-center py-8 text-stone-400">
-              Aucun statut trouve pour "{{ statusSearchQuery }}"
+              Aucun statut trouvé pour "{{ statusSearchQuery }}"
             </div>
 
             <!-- Status table -->
@@ -2361,7 +2322,7 @@ onUnmounted(() => {
         <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
           <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer cette sauvegarde ?</h2>
           <p class="text-stone-300 mb-6">
-            Etes-vous sur de vouloir supprimer la sauvegarde
+            Êtes-vous sûr de vouloir supprimer la sauvegarde
             <span class="font-semibold text-emerald-400">"{{ deleteSaveConfirm.name }}"</span> ?
           </p>
           <div class="flex gap-3">

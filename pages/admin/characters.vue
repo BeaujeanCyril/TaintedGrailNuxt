@@ -73,23 +73,27 @@ const people = computed(() => (family.value === 'tainted'
   ? characters.value.filter(c => c.tainted && c.support === tab.value)
   : characters.value.filter(c => !c.tainted)))
 const current = computed(() => people.value.find(c => c.name === person.value) ?? people.value[0] ?? null)
-// Changer le plateau d'un personnage l'emmène dans l'autre onglet : on le suit
-function moved(c: CharacterRow) {
+// Changer le plateau d'un personnage l'emmène dans l'autre onglet : on le suit.
+// Tout se fait ici, en une fois : après le changement, « current » désigne déjà quelqu'un d'autre.
+function setSupport(c: CharacterRow, support: string) {
+  c.support = support
   person.value = c.name
-  tab.value = c.support
+  tab.value = support
 }
 function supportOf(c: CharacterRow) {
   return supports.value.find(s => s.id === c.support) ?? null
 }
 
+// Un champ vidé redevient « non renseigné »
+const blank = (v: unknown) => (v === '' ? null : v) as number | null
 // Tout est envoyé : la base garde l'état complet des formulaires
 function payload(): Roster {
   return {
     supports: Object.fromEntries(supports.value.map(s => [s.id, { ...s.values }])),
     characters: Object.fromEntries(characters.value.map(c => [c.name, {
       support: c.tainted && !c.anySupport ? (c.support || null) : undefined,
-      energy: c.support || c.anySupport ? undefined : c.energy,
-      health: c.support || c.anySupport ? undefined : c.health,
+      energy: c.support || c.anySupport ? undefined : blank(c.energy),
+      health: c.support || c.anySupport ? undefined : blank(c.health),
       traits: c.tainted ? { ...c.traits } : undefined,
       start: Object.fromEntries(RESOURCE_KEYS.filter(k => c.start[k] > 0).map(k => [k, c.start[k]]))
     }]))
@@ -173,7 +177,7 @@ const save = () => send(payload(), 'Enregistré.')
           <div v-else class="grid grid-cols-4 md:grid-cols-7 gap-2 mb-2">
             <label v-if="current.tainted" class="cell col-span-2">
               Plateau
-              <select v-model="current.support" class="field" @change="moved(current)">
+              <select :value="current.support" class="field" @change="setSupport(current, ($event.target as HTMLSelectElement).value)">
                 <option value="">Aucun</option>
                 <option v-for="s in supports" :key="s.id" :value="s.id">{{ s.letter }} · {{ s.label.replace('Support ', '') }}</option>
               </select>

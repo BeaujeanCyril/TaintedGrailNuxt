@@ -47,7 +47,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               v-if="props.revealed"
               :to="`/campaigns/${props.campaignId}/explore/${props.number}`"
               class="w-full min-h-[44px] px-4 flex items-center justify-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold text-white"
-          >Explorer</NuxtLink>
+          >Ouvrir le lieu</NuxtLink>
           <button
               v-else
               type="button"

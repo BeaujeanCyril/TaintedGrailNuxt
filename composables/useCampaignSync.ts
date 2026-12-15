@@ -16,6 +16,7 @@ export function useCampaignSync(campaignId: number | string) {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let pingTimer: ReturnType<typeof setInterval> | null = null
   let stopped = false
+  let opened = false // déjà connecté une fois : la prochaine ouverture est une reconnexion
 
   function url(): string {
     if (typeof window === 'undefined') return ''
@@ -79,6 +80,9 @@ export function useCampaignSync(campaignId: number | string) {
     socket.onopen = () => {
       reconnectAttempts = 0
       connected.value = true
+      // Après une coupure (veille, Wi-Fi), des messages ont pu manquer : les écrans se rechargent
+      if (opened) emit({ type: 'reconnected' })
+      opened = true
       startPing()
     }
     socket.onmessage = (ev) => {

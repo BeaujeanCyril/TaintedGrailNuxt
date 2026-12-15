@@ -44,7 +44,7 @@ const deleteEntryConfirm = ref<Entry | null>(null)
 
 // Charger le lieu
 async function loadLocation() {
-  loading.value = true
+  if (!location.value) loading.value = true
   try {
     location.value = await $fetch<Location>(`/api/campaigns/${campaignId.value}/locations/${locationId.value}`)
   } catch (e: any) {
@@ -86,7 +86,7 @@ async function saveEntry() {
   entryFormError.value = ''
 
   if (!entryForm.value.number) {
-    entryFormError.value = 'Le numero est requis'
+    entryFormError.value = 'Le numéro est requis'
     return
   }
 
@@ -160,10 +160,10 @@ function getStatusColor(status: string | null) {
 
 function getStatusLabel(status: string | null) {
   switch (status) {
-    case 'explored': return 'Explore'
+    case 'explored': return 'Exploré'
     case 'partial': return 'Partiel'
     case 'unknown': return 'Inconnu'
-    default: return 'Non defini'
+    default: return 'Non défini'
   }
 }
 
@@ -307,7 +307,7 @@ onUnmounted(() => {
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                   </svg>
-                  Entrees
+                  Entrées
                 </h3>
                 <button
                     @click="openCreateEntryModal"
@@ -324,7 +324,7 @@ onUnmounted(() => {
                 <svg class="w-12 h-12 mx-auto mb-3 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
-                <p>Aucune entree pour ce lieu</p>
+                <p>Aucune entrée pour ce lieu</p>
               </div>
 
               <div v-else class="space-y-3">
@@ -395,14 +395,14 @@ onUnmounted(() => {
 
             <!-- Summary -->
             <div class="bg-stone-800/60 border border-stone-700 rounded-xl p-5">
-              <h3 class="text-lg font-semibold text-amber-400 mb-3">Resume</h3>
+              <h3 class="text-lg font-semibold text-amber-400 mb-3">Résumé</h3>
               <div class="space-y-3 text-sm">
                 <div class="flex justify-between">
-                  <span class="text-stone-400">Entrees</span>
+                  <span class="text-stone-400">Entrées</span>
                   <span class="text-white font-medium">{{ location.entries.length }}</span>
                 </div>
                 <div class="flex justify-between">
-                  <span class="text-stone-400">Explorees</span>
+                  <span class="text-stone-400">Explorées</span>
                   <span class="text-green-400 font-medium">{{ location.entries.filter(e => e.status === 'explored').length }}</span>
                 </div>
                 <div class="flex justify-between">
@@ -430,7 +430,7 @@ onUnmounted(() => {
         <div class="bg-stone-800 rounded-2xl w-full max-w-md">
           <div class="p-6 border-b border-stone-700">
             <h2 class="text-xl font-bold text-amber-400">
-              {{ editingEntry ? 'Modifier l\'entree' : 'Nouvelle entree' }}
+              {{ editingEntry ? 'Modifier l\'entree' : 'Nouvelle entrée' }}
             </h2>
           </div>
 
@@ -442,7 +442,7 @@ onUnmounted(() => {
 
             <!-- Number -->
             <div>
-              <label class="block text-sm font-medium text-stone-400 mb-2">Numero *</label>
+              <label class="block text-sm font-medium text-stone-400 mb-2">Numéro *</label>
               <input
                   v-model.number="entryForm.number"
                   type="number"
@@ -454,13 +454,13 @@ onUnmounted(() => {
 
             <!-- Status -->
             <div>
-              <label class="block text-sm font-medium text-stone-400 mb-2">Status</label>
+              <label class="block text-sm font-medium text-stone-400 mb-2">Statut</label>
               <select
                   v-model="entryForm.status"
                   class="w-full px-4 py-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none"
               >
-                <option :value="null">Non defini</option>
-                <option value="explored">Explore</option>
+                <option :value="null">Non défini</option>
+                <option value="explored">Exploré</option>
                 <option value="partial">Partiel</option>
                 <option value="unknown">Inconnu</option>
               </select>
@@ -473,7 +473,7 @@ onUnmounted(() => {
                   v-model="entryForm.info"
                   rows="3"
                   class="w-full px-4 py-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none resize-none"
-                  placeholder="Description de l'entree..."
+                  placeholder="Description de l'entrée…"
               ></textarea>
             </div>
 
@@ -506,11 +506,11 @@ onUnmounted(() => {
           @click.self="deleteEntryConfirm = null"
       >
         <div class="bg-stone-800 rounded-2xl w-full max-w-md p-6">
-          <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer cette entree ?</h2>
+          <h2 class="text-xl font-bold text-red-400 mb-4">Supprimer cette entrée ?</h2>
           <p class="text-stone-300 mb-6">
-            Etes-vous sur de vouloir supprimer l'entree
+            Êtes-vous sûr de vouloir supprimer l’entrée
             <span class="font-semibold text-amber-400">#{{ deleteEntryConfirm.number }}</span> ?
-            Cette action est irreversible.
+            Cette action est irréversible.
           </p>
           <div class="flex gap-3">
             <button

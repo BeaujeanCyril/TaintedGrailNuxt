@@ -61,15 +61,15 @@ export function trackLimit(stored: unknown, stat: string): number | null {
 // ----- Crépuscule -----
 
 // Étapes 1 et 2 pour un personnage. eat : il mange 1 nourriture (ignoré s'il n'en a pas).
-export function rest(v: Vitals, eat: boolean, tracks: Tracks, rules: DayRules): Vitals & { ate: boolean; exhausted: boolean } {
+export function rest(v: Vitals, eat: boolean, tracks: Tracks, rules: DayRules, energyCap = true): Vitals & { ate: boolean; exhausted: boolean } {
   const ate = eat && v.food > 0
   const health = ate ? Math.min(v.health + rules.restHealth, Math.max(tracks.health, v.health)) : v.health
   const terror = ate ? Math.max(v.terror - rules.restTerror, 0) : v.terror
   const exhausted = v.energy < tracks.exhaustedBelow
-  // Le repos ne fait jamais baisser l'énergie (un personnage peut être dans ses cases bonus)
+  // Le repos ne ramène pas sous l'énergie déjà acquise (un personnage peut être dans ses cases bonus)
   const recovered = exhausted ? v.energy + rules.exhaustedRecovery : Math.max(v.energy, tracks.energy)
-  // L'énergie ne dépasse jamais la santé
-  const energy = Math.max(Math.min(recovered, health), 0)
+  // L'énergie ne dépasse jamais la santé, sauf si le groupe a coupé cette règle (energyCap)
+  const energy = Math.max(energyCap ? Math.min(recovered, health) : recovered, 0)
   return { energy, health, terror, food: ate ? v.food - 1 : v.food, ate, exhausted }
 }
 

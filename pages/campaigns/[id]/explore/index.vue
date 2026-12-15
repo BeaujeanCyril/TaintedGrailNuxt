@@ -13,10 +13,6 @@ const game = computed(() => getGame(campaign.value?.game))
 const { tablet } = useTabletMode()
 const openNumber = ref('')
 const openError = ref('')
-// Fin de journée (crépuscule puis aube) : seulement dans les jeux où le Cours du Jour est activé
-const dayOpen = ref(false)
-const rewardOpen = ref(false)
-const groupOpen = ref(false)
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 async function open() {
@@ -55,20 +51,15 @@ async function open() {
               type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
               class="w-24 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
           />
-          <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</button>
+          <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ouvrir</button>
           <NuxtLink
               v-if="gameLocations[BOOK_OF_SECRETS]"
               :to="`/campaigns/${campaignId}/explore/${BOOK_OF_SECRETS}`"
               class="min-h-[44px] px-4 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg"
           >{{ gameLocations[BOOK_OF_SECRETS].name }}</NuxtLink>
-          <button v-if="automationOn(campaign, 'day')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="dayOpen = true">Fin de journée</button>
-          <button v-if="automationOn(campaign, 'group')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="groupOpen = true">Actions et dons</button>
-          <button v-if="automationOn(campaign, 'reward')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="rewardOpen = true">Récompense</button>
-          <TableRolls :campaign-id="campaignId" />
-          <CampaignDials v-if="automationOn(campaign, 'dials')" :campaign-id="campaignId" :dials="campaign.dials ?? []" @changed="reload" />
-          <CampaignAutomation :campaign="campaign" @changed="reload" />
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>
         </form>
+        <CampaignTools v-if="!tablet" class="mb-4" :campaign="campaign" :location-names="gameLocations" @changed="reload" />
 
         <h2 v-if="!tablet" class="text-xl font-bold text-amber-400 mb-2">Plateau</h2>
         <p v-if="!campaign.boardTiles.length" class="text-stone-400 text-sm mb-2">
@@ -86,20 +77,12 @@ async function open() {
                   type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
                   class="w-full min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
               />
-              <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</button>
+              <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ouvrir</button>
               <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
             </form>
-            <button v-if="automationOn(campaign, 'day')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="dayOpen = true">Fin de journée</button>
-            <button v-if="automationOn(campaign, 'group')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="groupOpen = true">Actions et dons</button>
-            <button v-if="automationOn(campaign, 'reward')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="rewardOpen = true">Récompense</button>
-            <TableRolls :campaign-id="campaignId" compact />
-            <CampaignDials v-if="automationOn(campaign, 'dials')" :campaign-id="campaignId" :dials="campaign.dials ?? []" @changed="reload" />
-            <CampaignAutomation :campaign="campaign" @changed="reload" />
+            <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
           </template>
         </BoardGrid>
-        <GroupActionPanel v-if="groupOpen" :campaign-id="campaignId" :characters="(campaign.characters as any)" :tiles="campaign.boardTiles" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" @close="groupOpen = false" />
-        <RewardPanel v-if="rewardOpen" :campaign-id="campaignId" :characters="(campaign.characters as any)" :energy-cap="automationOn(campaign, 'energyCap')" :replacements="campaign.replacements" @changed="reload" @close="rewardOpen = false" />
-        <DayCycleModal v-if="dayOpen && automationOn(campaign, 'day')" :campaign-id="campaignId" :characters="campaign.characters" @changed="reload" @close="dayOpen = false" />
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />

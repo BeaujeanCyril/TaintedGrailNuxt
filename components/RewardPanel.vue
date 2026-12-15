@@ -5,7 +5,7 @@ import { GAIN_KEYS, GAIN_LABELS, applyGains, type GainKey } from '~/utils/rules/
 import { resolveLocation } from '~/utils/games'
 
 type Char = { id: number; characterType: string; locationNumber: number | null; tracks?: unknown } & Record<GainKey, number>
-const props = defineProps<{ campaignId: number; characters: Char[]; energyCap: boolean; replacements?: { fromNumber: number; toNumber: number }[] }>()
+const props = defineProps<{ campaignId: number; characters: Char[]; energyCap: boolean; replacements?: { fromNumber: number; toNumber: number }[]; locationNames?: Record<number, { name: string }> }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 
 const members = ref<number[]>([])
@@ -41,7 +41,7 @@ async function apply() {
   try {
     const gains = Object.fromEntries(chosen.value.map(c => [c.id, { ...gainsOf(c) }]))
     await $fetch(`/api/campaigns/${props.campaignId}/reward`, { method: 'POST', body: { gains } })
-    done.value = `Reporté pour ${chosen.value.map(c => c.characterType).join(', ')}.`
+    done.value = `Appliqué pour ${chosen.value.map(c => c.characterType).join(', ')}.`
     Object.assign(same, blank())
     for (const id of Object.keys(own)) own[Number(id)] = blank()
     emit('changed')
@@ -60,10 +60,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reward-title" @click.self="emit('close')">
+    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reward-title">
       <form class="w-full max-w-xl max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl text-white" @submit.prevent="apply">
         <div class="flex items-center justify-between gap-2 mb-3">
-          <h2 id="reward-title" class="text-lg font-bold text-amber-400">Récompense ou perte</h2>
+          <h2 id="reward-title" class="text-lg font-bold text-amber-400">Gains et pertes</h2>
           <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Fermer</button>
         </div>
 
@@ -72,9 +72,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           <div v-for="c in characters" :key="c.id" class="flex gap-2">
             <button type="button" class="flex-1 min-h-[44px] px-3 rounded-lg border-2 text-left text-sm" :class="members.includes(c.id) ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'" :aria-pressed="members.includes(c.id)" @click="toggle(c)">
               <strong>{{ members.includes(c.id) ? '☑' : '☐' }} {{ c.characterType }}</strong>
-              <span class="text-stone-300"> · {{ place(c) === null ? 'hors du plateau' : `lieu ${place(c)}` }}</span>
+              <span class="text-stone-300"> · {{ place(c) === null ? 'hors du plateau' : `lieu ${place(c)}${locationNames?.[place(c)!] ? ` · ${locationNames[place(c)!].name}` : ''}` }}</span>
             </button>
-            <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" :title="`Tous ceux qui sont avec ${c.characterType}`" @click="sameplace(c)">Son lieu</button>
+            <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" :title="`Cocher tous ceux qui sont dans le même lieu que ${c.characterType}`" @click="sameplace(c)">+ même lieu</button>
           </div>
           <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="members = characters.map(c => c.id); characters.forEach(c => own[c.id] ??= blank())">Tout le monde</button>
         </div>
@@ -105,7 +105,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           </li>
         </ul>
         <p v-if="ready" class="mb-2 text-xs text-stone-400">Un compteur ne descend pas sous 0 et ne dépasse pas la dernière case de sa piste.</p>
-        <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Reporter</button>
+        <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Appliquer</button>
         <p v-if="error" class="mt-2 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm" role="alert">Refusé : {{ error }}</p>
         <p v-if="done" class="mt-2 p-2 rounded-lg border border-stone-400 bg-stone-700 text-sm" role="status">Fait : {{ done }}</p>
       </form>

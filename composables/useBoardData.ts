@@ -22,6 +22,7 @@ export interface BoardCampaign {
   autoWyrd: boolean // Wyrd automatique (réglage de la campagne)
   autoDay: boolean  // « Fin de journée » proposée
   options?: Record<string, boolean> | null // les autres automatismes (utils/automation.ts)
+  dayPhase?: string // 'day' ou 'dusk' (crépuscule validé, aube à faire)
   usedActions?: number[] // lieux dont l'action « une fois par jour » est prise
   dials?: { id: number; kind: string; label: string; value: number; locationNumber: number | null }[]
 }
@@ -29,7 +30,7 @@ export interface GameLocationInfo { number: number; name: string; image: string 
 export type BoardLinks = Record<number, Partial<Record<Direction, number>>>
 
 const EVENTS = [
-  'board.updated', 'links.updated', 'reading.updated', 'campaign.updated',
+  'reconnected', 'board.updated', 'links.updated', 'reading.updated', 'campaign.updated',
   'character.created', 'character.updated', 'character.deleted',
   'menhir.updated', 'menhir.deleted', 'replacement.updated', 'replacement.deleted',
   'location.created', 'location.updated', 'location.deleted'

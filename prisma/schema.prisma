@@ -34,6 +34,9 @@ model Campaign {
   // Les autres automatismes (utils/automation.ts) : { clé: false } pour ceux que le groupe a coupés
   options           Json?
   // Lieux dont l'action « une fois par jour » a été utilisée aujourd'hui (vidé à l'aube)
+  // Où en est la journée : 'day' (on joue) ou 'dusk' (crépuscule validé, l'aube reste à faire).
+  // Empêche de rejouer un crépuscule ou une aube déjà appliqués.
+  dayPhase    String   @default("day")
   usedActions       Int[]            @default([])
   dials             CampaignDial[]
   boardTiles      BoardTile[]
