@@ -2,7 +2,8 @@
 // Statuts de la campagne : recherche, lettres de l'alphabet et cases à cocher
 import type { StatusItem } from '~/types/campaign'
 
-const props = defineProps<{ open: boolean; campaignId: number }>()
+// inline : posé dans une page (pas de voile ni de bouton Fermer), au lieu d'une fenêtre
+const props = defineProps<{ open: boolean; campaignId: number; inline?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const statuses = ref<StatusItem[]>([])
@@ -111,19 +112,19 @@ watch(() => props.open, (open) => {
   if (!open) return
   statusSearchQuery.value = ''
   loadStatuses()
-})
+}, { immediate: true })
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="inline">
     <div
         v-if="open"
-        class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+        :class="inline ? '' : 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4'"
         @click.self="emit('close')"
     >
-      <div class="bg-stone-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div class="bg-stone-800 rounded-2xl w-full flex flex-col" :class="inline ? '' : 'max-w-2xl max-h-[90vh]'">
         <!-- Header fixe -->
-        <div class="sticky top-0 bg-stone-800 rounded-t-2xl border-b border-stone-700 z-10">
+        <div class="bg-stone-800 rounded-t-2xl border-b border-stone-700 z-10" :class="inline ? '' : 'sticky top-0'">
           <div class="p-6 flex items-center justify-between">
             <h2 class="text-xl font-bold text-purple-400 flex items-center gap-2">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -132,6 +133,7 @@ watch(() => props.open, (open) => {
               Statuts de la campagne
             </h2>
             <button
+                v-if="!inline"
                 @click="emit('close')"
                 class="p-2 text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
             >

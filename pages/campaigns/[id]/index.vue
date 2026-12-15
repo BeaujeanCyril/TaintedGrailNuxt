@@ -26,7 +26,7 @@ const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 
 const showEndChapter = ref(false)
 
 // Rubriques de la fiche : une seule à l'écran, gardée dans l'adresse pour survivre à un rechargement
-type SectionKey = 'team' | 'board' | 'locations' | 'secrets' | 'campaign'
+type SectionKey = 'team' | 'board' | 'locations' | 'campaign'
 const hasDials = computed(() => !!campaign.value && automationOn(campaign.value as any, 'dials'))
 const sections = computed(() => {
   const c = campaign.value
@@ -34,7 +34,6 @@ const sections = computed(() => {
   if (game.value.hasGuardians || hasDials.value) list.push({ key: 'board', label: 'Plateau' })
   list.push(
     { key: 'locations', label: 'Notes de lieux', count: c?.locations.length ?? 0 },
-    { key: 'secrets', label: 'Secrets et statuts', count: c?.secrets.length ?? 0 },
     { key: 'campaign', label: 'Campagne' }
   )
   return list
@@ -54,10 +53,6 @@ const replacements = computed<Replacement[]>(() => campaign.value?.replacements 
 const locationNames = ref<Record<string, string>>({})
 // Illustration de chaque lieu du jeu (chemin sous /content), quand le contenu est importé
 const locationImages = ref<Record<string, string>>({})
-const secretNames = ref<Record<string, string>>({})
-
-// Status management
-const showStatusModal = ref(false)
 
 // Save management
 const showSaveModal = ref(false)
@@ -152,9 +147,6 @@ onMounted(async () => {
       locationImages.value = Object.fromEntries(rows.filter(r => r.image).map(r => [r.number, r.image as string]))
     })
     .catch(e => console.error('Erreur chargement lieux du jeu:', e))
-  $fetch<Record<string, string>>('/api/references', { query: { kind: 'secret', game: campaign.value?.game } })
-    .then(names => { secretNames.value = names })
-    .catch(e => console.error('Erreur chargement noms de secrets:', e))
   wsEvents.forEach(t => sync.on(t, () => loadCampaign()))
   sync.connect()
 })
@@ -294,18 +286,6 @@ onUnmounted(() => {
           <CampaignLocationsList :campaign="campaign" :game="game" :location-names="locationNames" :location-images="locationImages" @view="openViewModal" @edit="openEditModal" @changed="loadCampaign" />
         </section>
 
-        <!-- SECRETS ET STATUTS : ce que le journal fait noter -->
-        <section v-show="section === 'secrets'" aria-label="Secrets et statuts">
-          <div class="mb-6 p-4 bg-stone-800/40 border border-stone-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-xl font-bold text-amber-400">Statuts</h2>
-              <p class="text-sm text-stone-300">Les statuts de la fiche de sauvegarde, cochés au fil du journal.</p>
-            </div>
-            <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="showStatusModal = true">Ouvrir les statuts</button>
-          </div>
-          <CampaignSecrets :campaign="campaign" :secret-names="secretNames" @changed="loadCampaign" />
-        </section>
-
         <!-- CAMPAGNE : chapitre, sauvegardes, réglages -->
         <section v-show="section === 'campaign'" aria-label="Campagne" class="grid gap-4 lg:grid-cols-2 items-start">
           <div v-if="game.chapters.length" class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
@@ -355,7 +335,6 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <CampaignStatusesModal :open="showStatusModal" :campaign-id="campaignId" @close="showStatusModal = false" />
     <EndChapterModal v-if="showEndChapter && campaign" :campaign="campaign" @close="showEndChapter = false" @done="showEndChapter = false; loadCampaign()" />
     <CampaignReplacementsModal :open="showReplacementModal" :campaign-id="campaignId" :campaign="campaign" :location-names="locationNames" @close="showReplacementModal = false" @changed="loadCampaign" />
     <CampaignSavesModal :open="showSaveModal" :campaign-id="campaignId" :campaign="campaign" @close="showSaveModal = false" @changed="loadCampaign" />
