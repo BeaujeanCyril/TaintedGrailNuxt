@@ -26,16 +26,13 @@ const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 
 const showEndChapter = ref(false)
 
 // Rubriques de la fiche : une seule à l'écran, gardée dans l'adresse pour survivre à un rechargement
-type SectionKey = 'team' | 'board' | 'locations' | 'campaign'
+type SectionKey = 'team' | 'board' | 'campaign'
 const hasDials = computed(() => !!campaign.value && automationOn(campaign.value as any, 'dials'))
 const sections = computed(() => {
   const c = campaign.value
   const list: { key: SectionKey; label: string; count?: number }[] = [{ key: 'team', label: 'Équipe' }]
   if (game.value.hasGuardians || hasDials.value) list.push({ key: 'board', label: 'Plateau' })
-  list.push(
-    { key: 'locations', label: 'Notes de lieux', count: c?.locations.length ?? 0 },
-    { key: 'campaign', label: 'Campagne' }
-  )
+  list.push({ key: 'campaign', label: 'Campagne' })
   return list
 })
 const section = computed<SectionKey>(() => sections.value.find(s => s.key === route.query.rubrique)?.key ?? 'team')
@@ -275,17 +272,6 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <!-- NOTES DE LIEUX : entrées et notes du groupe (le contenu des cartes est dans l'administration), lieux retirés -->
-        <section v-show="section === 'locations'" aria-label="Lieux">
-          <div class="mb-4 flex flex-wrap gap-2">
-            <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="openCreateModal">+ Noter un lieu</button>
-            <button v-if="game.hasReplacements" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="showReplacementModal = true">
-              Lieux retirés<span class="ml-2 px-2 py-0.5 rounded bg-black/40 text-sm font-normal">{{ replacements.length }}</span>
-            </button>
-          </div>
-          <CampaignLocationsList :campaign="campaign" :game="game" :location-names="locationNames" :location-images="locationImages" @view="openViewModal" @edit="openEditModal" @changed="loadCampaign" />
-        </section>
-
         <!-- CAMPAGNE : chapitre, sauvegardes, réglages -->
         <section v-show="section === 'campaign'" aria-label="Campagne" class="grid gap-4 lg:grid-cols-2 items-start">
           <div v-if="game.chapters.length" class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
@@ -314,7 +300,6 @@ onUnmounted(() => {
       </template>
     </main>
 
-    <CampaignLocationModal :open="showModal" :campaign-id="campaignId" :game="game" :location-names="locationNames" :mode="modalMode" :location="editingLocation" @close="showModal = false" @changed="loadCampaign" />
     <CampaignAddCharacterModal :open="showCharacterModal" :campaign-id="campaignId" :campaign="campaign" :game="game" @close="showCharacterModal = false" @changed="loadCampaign" />
 
     <!-- Confirmation de suppression d'un personnage -->
@@ -336,7 +321,6 @@ onUnmounted(() => {
     </Teleport>
 
     <EndChapterModal v-if="showEndChapter && campaign" :campaign="campaign" @close="showEndChapter = false" @done="showEndChapter = false; loadCampaign()" />
-    <CampaignReplacementsModal :open="showReplacementModal" :campaign-id="campaignId" :campaign="campaign" :location-names="locationNames" @close="showReplacementModal = false" @changed="loadCampaign" />
     <CampaignSavesModal :open="showSaveModal" :campaign-id="campaignId" :campaign="campaign" @close="showSaveModal = false" @changed="loadCampaign" />
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="save" />
   </div>

@@ -2,7 +2,7 @@
 // Les deux espaces d'une campagne : l'état de la partie, et ce qu'on fait pendant la partie
 import { useTabletMode } from '~/composables/useTabletMode'
 
-defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' | 'secrets' }>()
+defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' }>()
 const { setTablet } = useTabletMode()
 </script>
 
@@ -26,6 +26,12 @@ const { setTablet } = useTabletMode()
         :class="active === 'secrets' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
         :aria-current="active === 'secrets' ? 'page' : undefined"
     >Secrets et statuts</NuxtLink>
+    <NuxtLink
+        :to="`/campaigns/${campaignId}/notes`"
+        class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
+        :class="active === 'notes' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
+        :aria-current="active === 'notes' ? 'page' : undefined"
+    >Notes</NuxtLink>
     <NuxtLink
         :to="`/campaigns/${campaignId}/table`"
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
