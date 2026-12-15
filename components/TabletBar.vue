@@ -5,7 +5,7 @@
 import { useTabletMode } from '~/composables/useTabletMode'
 
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
-const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'board' | 'campaign' | 'table'; ownDrawer?: boolean }>()
+const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'campaign' | 'table'; ownDrawer?: boolean }>()
 const { optionsOpen } = useTabletMode()
 // Le volet ne suit pas d'un écran à l'autre
 onMounted(() => { optionsOpen.value = false })
@@ -18,7 +18,6 @@ const tabs = computed(() => [
   // Ce que le groupe note sur les lieux
   { key: 'notes', label: 'Notes', to: `/campaigns/${props.campaignId}/notes`, icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.4-9.4a2 2 0 112.8 2.8L11.8 15H9v-2.8l8.6-8.6z' },
   { key: 'save', label: 'Joueurs', to: `/campaigns/${props.campaignId}`, icon: 'M17 20h5v-2a3 3 0 00-5.4-1.9M17 20H7m10 0v-2c0-.7-.1-1.3-.4-1.9M7 20H2v-2a3 3 0 015.4-1.9M7 20v-2c0-.7.1-1.3.4-1.9m0 0a5 5 0 019.2 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
-  { key: 'board', label: 'Plateau', to: `/campaigns/${props.campaignId}/board`, icon: 'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z' },
   { key: 'campaign', label: 'Campagne', to: `/campaigns/${props.campaignId}/campaign`, icon: 'M5 5v15M5 5h11l-2 4 2 4H5' }
 ])
 </script>
@@ -28,7 +27,7 @@ const tabs = computed(() => [
   <div class="tablet-bar-space" aria-hidden="true" />
   <TabletOptionsDrawer v-if="!ownDrawer" />
   <nav class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
-    <ul class="grid grid-cols-8">
+    <ul class="grid grid-cols-7">
       <li v-for="t in tabs" :key="t.key">
         <NuxtLink
             :to="t.to"

@@ -12,13 +12,13 @@ export interface PawnCharacter { id: number; characterType: string; playerName?:
 const props = defineProps<{
   characters: PawnCharacter[]
   guardians: { id: number; name: string | null }[] // gardiens présents sur cette carte
-  precursors: number                              // nombre de précurseurs présents
+  precursors: { id: number }[]                     // précurseurs présents sur cette carte
   editable?: boolean
 }>()
 const emit = defineEmits<{
   dragCharacter: [id: number, event: DragEvent]
   dropCharacter: [id: number, x: number, y: number] // lâché au doigt, à cet endroit de l'écran
-  guardian: [id: number] // gardien touché : l'écran propose de le déclarer vaincu
+  marker: [id: number] // gardien ou précurseur touché : l'écran ouvre sa petite fenêtre
 }>()
 
 // Pion suivi au doigt : moved passe à vrai dès que le doigt s'écarte, pour ne pas prendre un simple appui pour un déplacement
@@ -73,8 +73,8 @@ function onTouchEnd() {
         v-for="g in guardians" :key="`g${g.id}`"
         class="pawn rounded-md bg-red-700" :class="editable ? 'pointer-events-auto' : ''"
         :type="editable ? 'button' : undefined"
-        :title="editable ? `Gardien${g.name ? ' : ' + g.name : ''} — toucher s'il est vaincu` : `Gardien${g.name ? ' : ' + g.name : ''}`"
-        @click.stop="editable && emit('guardian', g.id)"
+        :title="editable ? `Gardien${g.name ? ' : ' + g.name : ''} — toucher pour le déplacer ou le retirer` : `Gardien${g.name ? ' : ' + g.name : ''}`"
+        @click.stop="editable && emit('marker', g.id)"
     >
       <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path d="M10 1l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V4z" />
@@ -83,12 +83,19 @@ function onTouchEnd() {
     </component>
 
     <!-- Précurseur : losange violet -->
-    <span v-if="precursors" class="pawn rounded-md bg-violet-700" title="Précurseur">
+    <component
+        :is="editable ? 'button' : 'span'"
+        v-for="p in precursors" :key="`p${p.id}`"
+        class="pawn rounded-md bg-violet-700" :class="editable ? 'pointer-events-auto' : ''"
+        :type="editable ? 'button' : undefined"
+        :title="editable ? 'Précurseur — toucher pour le déplacer ou le retirer' : 'Précurseur'"
+        @click.stop="editable && emit('marker', p.id)"
+    >
       <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path d="M10 1l8 9-8 9-8-9z" />
       </svg>
-      <span>Précurseur<template v-if="precursors > 1"> ×{{ precursors }}</template></span>
-    </span>
+      <span>Précurseur</span>
+    </component>
 
     <!-- Pion porté au doigt : il suit le doigt, un peu au-dessus pour rester visible -->
     <Teleport to="body">

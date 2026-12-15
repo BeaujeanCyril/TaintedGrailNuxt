@@ -21,6 +21,7 @@ type Pending =
   | { kind: 'place'; number: number }
   | { kind: 'move'; number: number }
   | { kind: 'char'; id: number }
+  | { kind: 'marker'; id: number } // gardien ou précurseur à déplacer
 interface Cell { x: number; y: number; tile: BoardTile | null; suggestion: number | null; closed: boolean }
 
 const props = defineProps<{
@@ -372,6 +373,7 @@ const pendingLabel = computed(() => {
     const c = props.campaign.characters.find(x => x.id === p.id)
     return `Touchez la carte où placer ${c?.characterType ?? 'le personnage'}.`
   }
+  if (p.kind === 'marker') return `Touchez le lieu où placer ${markerName(p.id)}.`
   return `Touchez une case libre pour ${p.kind === 'move' ? 'déplacer' : 'poser'} le lieu ${p.number}.`
 })
 
@@ -432,13 +434,37 @@ async function toggleAction(number: number) {
 // est relié et débite 1 énergie ; s'il refuse, on propose le déplacement spécial, sans coût ni contrôle
 // (un effet de jeu, une correction).
 const { ask } = useConfirm()
-// Gardien touché sur le plateau : vaincu, il quitte le plateau (sa carte retourne sous son paquet, à la table)
-async function defeatGuardian(id: number) {
-  const g = (props.campaign.markers ?? []).find(m => m.id === id)
-  if (!g) return
-  const name = g.name || 'Le gardien'
-  if (!await ask({ title: `${name} est vaincu ?`, text: 'Il quitte le plateau. Replacez sa carte au bas de son paquet Rencontre.', confirm: 'Gardien vaincu' })) return
-  await run(() => $fetch(`/api/campaigns/${props.campaign.id}/markers/${id}`, { method: 'DELETE' }), 'Impossible de retirer le gardien')
+// ----- gardiens et précurseurs : posés, nommés, déplacés et retirés depuis le plateau -----
+const markerOpen = ref<number | null>(null) // pion dont la petite fenêtre est ouverte
+const openMarker = computed(() => (props.campaign.markers ?? []).find(m => m.id === markerOpen.value) ?? null)
+function markerName(id: number) {
+  const m = (props.campaign.markers ?? []).find(x => x.id === id)
+  return m?.kind === 'precursor' ? 'le précurseur' : (m?.name || 'le gardien')
+}
+const markerUrl = (id?: number) => `/api/campaigns/${props.campaign.id}/markers${id ? '/' + id : ''}`
+async function addMarker(kind: 'guardian' | 'precursor', number: number) {
+  let created: { id: number } | null = null
+  const ok = await run(async () => { created = await $fetch<{ id: number }>(markerUrl(), { method: 'POST', body: { kind, locationNumber: number } }) }, 'Impossible de poser le pion')
+  // Un gardien se nomme tout de suite : sa fenêtre s'ouvre
+  if (ok && created && kind === 'guardian') markerOpen.value = (created as { id: number }).id
+}
+async function renameMarker(id: number, name: string) {
+  if (await run(() => $fetch(markerUrl(id), { method: 'PUT', body: { name } }), 'Impossible de nommer le gardien')) markerOpen.value = null
+}
+async function moveMarker(id: number, number: number) {
+  pending.value = null
+  await run(() => $fetch(markerUrl(id), { method: 'PUT', body: { locationNumber: number } }), 'Impossible de déplacer le pion')
+}
+// Vaincu (gardien) ou retiré (précurseur) : il quitte le plateau
+async function removeMarker(id: number) {
+  const m = (props.campaign.markers ?? []).find(x => x.id === id)
+  if (!m) return
+  const guardian = m.kind === 'guardian'
+  const question = guardian
+    ? { title: `${m.name || 'Le gardien'} est vaincu ?`, text: 'Il quitte le plateau. Replacez sa carte au bas de son paquet Rencontre.', confirm: 'Gardien vaincu' }
+    : { title: 'Retirer ce précurseur ?', text: 'Il quitte le plateau.', confirm: 'Retirer' }
+  if (!await ask(question)) return
+  if (await run(() => $fetch(markerUrl(id), { method: 'DELETE' }), 'Impossible de retirer le pion')) markerOpen.value = null
 }
 // Dernier voyage payé : dit en clair, parce que glisser un pion débite de l'énergie sans autre signe
 const travelNote = ref('')
@@ -529,12 +555,13 @@ function onCell(c: Cell) {
   const p = pending.value
   if (c.tile) {
     if (p?.kind === 'char') return moveCharacter(p.id, c.tile.number)
+    if (p?.kind === 'marker') return moveMarker(p.id, c.tile.number)
     pending.value = null
     target.value = null
     selected.value = selected.value === c.tile.number ? null : c.tile.number
     return
   }
-  if (p && p.kind !== 'char') return place(p.number, c.x, c.y)
+  if (p && (p.kind === 'place' || p.kind === 'move')) return place(p.number, c.x, c.y)
   selected.value = null
   target.value = { x: c.x, y: c.y }
   targetSuggestion.value = c.suggestion ?? null
@@ -663,6 +690,8 @@ watch(() => props.links, resetLinkForm)
         :action-used="USED_ACTIONS ? (campaign.usedActions ?? []).includes(exploreTile.number) : null"
         @toggle-action="toggleAction(exploreTile.number)"
         @menhir="menhirAt = exploreTile.number; closeExplore()"
+        :can-mark="game.hasGuardians"
+        @marker="kind => { addMarker(kind, exploreTile!.number); closeExplore() }"
         :image="gameLocations[exploreTile.number]?.image ?? null"
         :wyrd="wyrdState(exploreTile)"
         @uncover="uncover(exploreTile); closeExplore()"
@@ -670,6 +699,19 @@ watch(() => props.links, resetLinkForm)
         @reveal="setRevealed(exploreTile, true); closeExplore()"
         @hide="setRevealed(exploreTile, false); closeExplore()"
         @close="closeExplore()"
+    />
+
+    <!-- Gardien ou précurseur touché : le nommer, le déplacer, le retirer -->
+    <BoardMarkerModal
+        v-if="editable && openMarker"
+        :key="openMarker.id"
+        :kind="openMarker.kind === 'precursor' ? 'precursor' : 'guardian'"
+        :name="openMarker.name"
+        :number="openMarker.locationNumber"
+        @rename="name => renameMarker(openMarker!.id, name)"
+        @move="pending = { kind: 'marker', id: openMarker!.id }; markerOpen = null; selected = null"
+        @remove="removeMarker(openMarker!.id)"
+        @close="markerOpen = null"
     />
 
     <!-- Symbole Rêve touché : le rêve et le cauchemar du lieu -->
@@ -763,7 +805,7 @@ watch(() => props.links, resetLinkForm)
               c.tile && isFogged(c.tile) ? 'wyrd-fog' : c.tile && !faceUp(c.tile) ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
               editable ? 'cursor-pointer' : '',
               !c.tile && target && target.x === c.x && target.y === c.y ? 'border-2 border-amber-400 bg-amber-900/20' : '',
-              !c.tile && !c.closed && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
+              !c.tile && !c.closed && editable && pending && (pending.kind === 'place' || pending.kind === 'move') ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
             ]"
             :draggable="!!c.tile && editable"
             @click="onCell(c)"
@@ -824,11 +866,11 @@ watch(() => props.links, resetLinkForm)
                 class="absolute inset-x-1 bottom-1"
                 :characters="charactersAt(c.tile.number)"
                 :guardians="markersAt(c.tile.number, 'guardian')"
-                :precursors="markersAt(c.tile.number, 'precursor').length"
+                :precursors="markersAt(c.tile.number, 'precursor')"
                 :editable="editable"
                 @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"
                 @drop-character="dropCharacter"
-                @guardian="defeatGuardian"
+                @marker="id => { markerOpen = id }"
             />
           </template>
           <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin, on le touche pour le ressortir -->
