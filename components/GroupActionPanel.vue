@@ -2,7 +2,7 @@
 // Action d'un personnage ou d'un groupe, et dons entre personnages (livret p. 8 à 11).
 // Tout ce qui touche aux ressources passe par ici quand les joueurs ne tiennent plus de fiche papier :
 // explorer, voyager, payer une action de lieu ou de personnage, payer pour un autre, donner.
-import { COST_KEYS, COST_LABELS, GIFT_KEYS, PAYABLE_BY_OTHER, planGroupAction, type CostKey, type GiftKey } from '~/utils/rules/group'
+import { COST_KEYS, COST_LABELS, GIFT_KEYS, planGroupAction, planSharedAction, type CostKey, type GiftKey } from '~/utils/rules/group'
 import { DIRECTIONS } from '~/utils/directions'
 import { resolveLocation } from '~/utils/games'
 
@@ -33,6 +33,12 @@ const kind = ref<'explore' | 'travel' | 'other'>('explore')
 const to = ref<number | null>(null)
 const cost = reactive<Record<CostKey, number>>({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
 const payers = reactive<Record<number, number>>({})
+// Coût saisi à plusieurs : payé une seule fois et réparti (action de lieu, livret p. 9), ou payé par chacun
+const split = ref<'once' | 'each'>(props.initial ? 'each' : 'once')
+const shares = reactive<Record<number, Record<CostKey, number>>>({})
+const once = computed(() => kind.value === 'other' && split.value === 'once' && group.value.length > 1)
+const usedKeys = computed(() => COST_KEYS.filter(k => cost[k] > 0))
+const shareOf = (id: number) => (shares[id] ??= { energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
 const group = computed(() => props.characters.filter(c => members.value.includes(c.id)))
 // On ne peut joindre que des personnages du même lieu que le premier choisi
 if (props.initial) {
@@ -57,10 +63,10 @@ const destinations = computed(() => {
   })
 })
 const actualCost = computed(() => (kind.value === 'other' ? { ...cost } : { energy: 1 }))
-const plan = computed(() => planGroupAction(
-  group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })),
-  actualCost.value, payers
-))
+const sheet = computed(() => group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })))
+const plan = computed(() => (once.value
+  ? planSharedAction(sheet.value, actualCost.value, Object.fromEntries(group.value.map(c => [c.id, shareOf(c.id)])))
+  : planGroupAction(sheet.value, actualCost.value, payers)))
 const summary = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => `${actualCost.value[k]} ${COST_LABELS[k]}`).join(', ') || 'rien')
 const ready = computed(() => plan.value.ok && (kind.value !== 'travel' || to.value !== null))
 
@@ -82,8 +88,11 @@ function act() {
   const names = group.value.map(c => c.characterType).join(', ')
   return send(() => $fetch(`/api/campaigns/${props.campaignId}/group-action`, {
     method: 'POST',
-    body: { members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers } }
-  }), `Action payée par ${names} : ${summary.value} chacun.`)
+    body: {
+      members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers },
+      ...(once.value ? { shares: Object.fromEntries(group.value.map(c => [c.id, { ...shareOf(c.id) }])) } : {})
+    }
+  }), once.value ? `Action payée une fois par ${names} : ${summary.value} en tout.` : `Action payée par ${names} : ${summary.value} chacun.`)
 }
 
 // ----- Don -----
@@ -156,7 +165,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           </div>
 
           <div v-if="kind === 'other'" class="mb-3">
-            <p class="text-sm text-stone-300 mb-1">Coût par membre</p>
+            <div v-if="group.length > 1" class="mb-2 flex flex-col gap-1" role="radiogroup" aria-label="Façon de payer">
+              <label class="min-h-[44px] flex items-center gap-2 text-sm"><input v-model="split" type="radio" value="once" class="w-5 h-5" /> Payé une seule fois, réparti entre les membres (action de lieu)</label>
+              <label class="min-h-[44px] flex items-center gap-2 text-sm"><input v-model="split" type="radio" value="each" class="w-5 h-5" /> Payé par chaque membre (coût « par joueur », menhir)</label>
+            </div>
+            <p class="text-sm text-stone-300 mb-1">{{ once ? 'Coût total' : 'Coût par membre' }}</p>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <label v-for="k in COST_KEYS" :key="k" class="flex flex-col text-sm">
                 {{ COST_LABELS[k] }}
@@ -167,7 +180,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           </div>
 
           <!-- Payer pour un autre : énergie, magie, nourriture et richesse seulement -->
-          <div v-if="group.length > 1" class="mb-3">
+          <!-- Coût payé une fois : la part de chacun, ressource par ressource -->
+          <div v-if="once && usedKeys.length" class="mb-3">
+            <p class="text-sm text-stone-300 mb-1">Part de chacun (le total doit faire le coût)</p>
+            <div v-for="k in usedKeys" :key="k" class="mb-2">
+              <p class="text-sm font-semibold">{{ COST_LABELS[k] }} : {{ cost[k] }} à répartir</p>
+              <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
+                <span class="flex-1">{{ c.characterType }}</span>
+                <input v-model.number="shareOf(c.id)[k]" type="number" min="0" :max="cost[k]" inputmode="numeric" class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" :aria-label="`Part de ${c.characterType} en ${COST_LABELS[k]}`" />
+              </label>
+            </div>
+          </div>
+
+          <div v-if="group.length > 1 && !once" class="mb-3">
             <p class="text-sm text-stone-300 mb-1">Qui paie ? (la santé et la terreur restent à chacun)</p>
             <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
               <span class="w-28 shrink-0">{{ c.characterType }}</span>
@@ -177,7 +202,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
             </label>
           </div>
 
-          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> par membre.</p>
+          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> {{ once ? 'en tout, une seule fois' : 'par membre' }}.</p>
           <p v-if="group.length && !plan.ok" class="mb-2 text-sm text-red-300" role="alert">{{ plan.error }}</p>
           <ul v-else-if="group.length && plan.ok" class="mb-2 text-sm text-stone-300">
             <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>

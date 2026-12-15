@@ -3,13 +3,14 @@ import { broadcast } from '~/server/utils/wsHub'
 import { resolveLocation } from '~/utils/games'
 import { automationOn } from '~/utils/automation'
 import { trackLimit } from '~/utils/rules/day'
-import { cleanCost, planGroupAction, type GroupCost } from '~/utils/rules/group'
+import { cleanCost, planGroupAction, planSharedAction, type GroupCost } from '~/utils/rules/group'
 import { assertLinked } from '~/server/utils/travel'
 
 // Action d'un personnage ou d'un groupe (livret p. 8 à 11), payée en une fois :
 // { members: [id…], kind: 'explore' | 'travel' | 'other', to?, cost?, payers?: { idMembre: idPayeur } }
 // Explorer et voyager coûtent 1 énergie par membre ; 'other' prend le coût saisi (action de lieu,
-// de personnage, menhir…), par membre. Tout est appliqué d'un bloc, ou rien.
+// de personnage, menhir…), par membre. Avec `shares: { idMembre: coût }`, le coût n'est payé qu'une fois
+// et réparti ainsi entre les membres (action de lieu en groupe). Tout est appliqué d'un bloc, ou rien.
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
   const body = (await readBody(event)) ?? {}
@@ -50,10 +51,16 @@ export default defineEventHandler(async (event) => {
 
   const payers: Record<number, number> = {}
   for (const [k, v] of Object.entries(body.payers ?? {})) if (Number.isInteger(v)) payers[parseInt(k)] = v as number
-  const plan = planGroupAction(
-    group.map(m => ({ id: m.id, name: m.characterType, energy: m.energy, health: m.health, food: m.food, wealth: m.wealth, magic: m.magic, terror: m.terror })),
-    cost, payers, id => trackLimit(group.find(m => m.id === id)!.tracks, 'terror')
-  )
+  const sheet = group.map(m => ({ id: m.id, name: m.characterType, energy: m.energy, health: m.health, food: m.food, wealth: m.wealth, magic: m.magic, terror: m.terror }))
+  const terrorMax = (id: number) => trackLimit(group.find(m => m.id === id)!.tracks, 'terror')
+  let plan: ReturnType<typeof planGroupAction>
+  if (body.kind === 'other' && body.shares && typeof body.shares === 'object') {
+    const shares: Record<number, GroupCost> = {}
+    try {
+      for (const [k, v] of Object.entries(body.shares)) shares[parseInt(k)] = cleanCost(v)
+    } catch (e: any) { throw createError({ statusCode: 400, statusMessage: e.message }) }
+    plan = planSharedAction(sheet, cost, shares, terrorMax)
+  } else plan = planGroupAction(sheet, cost, payers, terrorMax)
   if (!plan.ok) throw createError({ statusCode: 400, statusMessage: plan.error })
 
   const cap = automationOn(campaign, 'energyCap')

@@ -71,3 +71,25 @@ export function planGroupAction(
   }
   return { ok: true, after: [...after.values()] }
 }
+
+// Action de lieu en groupe (livret p. 9) : le coût n'est payé qu'une seule fois, et les membres se le
+// partagent à leur guise. shares[id du membre] = ce que ce membre paie ; le total doit faire le coût.
+export function planSharedAction(
+  members: GroupMember[], cost: GroupCost, shares: Record<number, GroupCost>,
+  terrorMax: (id: number) => number | null = () => null
+): { ok: true; after: GroupMember[] } | { ok: false; error: string } {
+  if (!members.length) return { ok: false, error: 'Choisissez au moins un personnage' }
+  for (const key of COST_KEYS) {
+    const paid = members.reduce((sum, m) => sum + (shares[m.id]?.[key] ?? 0), 0)
+    const due = cost[key] ?? 0
+    if (paid !== due) return { ok: false, error: `${COST_LABELS[key]} : ${paid} réparti pour un coût de ${due}` }
+  }
+  // Chacun paie sa part, sans payeur : c'est le cas d'un coût par membre, avec un montant propre à chacun
+  const after: GroupMember[] = []
+  for (const m of members) {
+    const one = planGroupAction([m], shares[m.id] ?? {}, {}, terrorMax)
+    if (!one.ok) return one
+    after.push(one.after[0])
+  }
+  return { ok: true, after }
+}
