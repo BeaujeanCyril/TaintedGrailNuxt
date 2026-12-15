@@ -49,7 +49,7 @@ const { setTablet } = useTabletMode()
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold transition-colors"
         :class="active === 'table' ? 'bg-amber-600 text-white underline ring-2 ring-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
         :aria-current="active === 'table' ? 'page' : undefined"
-    >Écran du groupe</NuxtLink>
+    >Carte</NuxtLink>
     <button
         type="button"
         class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold border border-stone-500 text-stone-200 hover:bg-stone-700"

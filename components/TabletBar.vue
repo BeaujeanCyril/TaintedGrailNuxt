@@ -11,7 +11,7 @@ const { optionsOpen } = useTabletMode()
 onMounted(() => { optionsOpen.value = false })
 
 const tabs = computed(() => [
-  { key: 'table', label: 'Groupe', to: `/campaigns/${props.campaignId}/table`, icon: 'M9 20l-5.4-2.7A1 1 0 013 16.4V5.6a1 1 0 011.4-.9L9 7m0 13l6-3m-6 3V7m6 10l4.6 2.3a1 1 0 001.4-.9V7.6a1 1 0 00-.6-.9L15 4m0 13V4m0 0L9 7' },
+  { key: 'table', label: 'Carte', to: `/campaigns/${props.campaignId}/table`, icon: 'M9 20l-5.4-2.7A1 1 0 013 16.4V5.6a1 1 0 011.4-.9L9 7m0 13l6-3m-6 3V7m6 10l4.6 2.3a1 1 0 001.4-.9V7.6a1 1 0 00-.6-.9L15 4m0 13V4m0 0L9 7' },
   { key: 'explore', label: 'Exploration', to: `/campaigns/${props.campaignId}/explore`, icon: 'M12 6.25v13m0-13C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.25v13C4.2 18.5 5.8 18 7.5 18s3.3.5 4.5 1.25m0-13C13.2 5.5 14.8 5 16.5 5s3.3.5 4.5 1.25v13C19.8 18.5 18.2 18 16.5 18s-3.3.5-4.5 1.25' },
   // Livre des Secrets, secrets détenus et statuts : consultés à tout moment, sans passer par un lieu
   { key: 'secrets', label: 'Secrets', to: `/campaigns/${props.campaignId}/secrets`, icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },

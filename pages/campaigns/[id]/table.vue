@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Écran du groupe : ce que la table regarde pendant que le lecteur lit.
-// En mode tablette c'est l'onglet « Plateau », le carnet de la carte : tous les lieux posés depuis
+// Carte (ancien « Écran du groupe ») : ce que la table regarde pendant que le lecteur lit.
+// En mode tablette c'est l'onglet « Carte », le carnet de la carte : tous les lieux posés depuis
 // le début, sans tenir compte du Wyrd, et modifiables (l'onglet Exploration, lui, montre la partie en cours).
 // On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
 import { getGame, resolveLocation } from '~/utils/games'
