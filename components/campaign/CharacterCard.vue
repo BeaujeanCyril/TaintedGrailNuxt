@@ -5,6 +5,7 @@ import type { TraitKey } from '~/utils/games'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
 import { DECK_CARD_COST, traitCost } from '~/utils/rules/progression'
+import { gameIcon } from '~/utils/gameIcons'
 import { automationOn, type AutomationKey } from '~/utils/automation'
 import { findCharacter, resolveLocation, TRAITS, type GameDef } from '~/utils/games'
 
@@ -287,7 +288,7 @@ function getCharacterColor(type: string) {
     <!-- Stats -->
     <div class="space-y-2 mb-3">
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="text-sm text-white/80">Énergie</span>
+        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="energy" />Énergie</span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Énergie pour ${char.characterType}`" @click="updateCharacterStat(char, 'energy', -1)">−</button>
           <span v-if="energyBase(char) === null" class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}</span>
@@ -297,7 +298,7 @@ function getCharacterColor(type: string) {
         </div>
       </div>
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="text-sm text-white/80">Santé</span>
+        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="health" />Santé</span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Santé pour ${char.characterType}`" @click="updateCharacterStat(char, 'health', -1)">−</button>
           <span class="min-w-6 text-center font-bold text-red-300">{{ char.health }}<span v-if="trackLimit(char.tracks, 'health') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'health') }}</span></span>
@@ -305,7 +306,7 @@ function getCharacterColor(type: string) {
         </div>
       </div>
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="text-sm text-white/80">Terreur</span>
+        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="terror" />Terreur</span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Terreur pour ${char.characterType}`" @click="updateCharacterStat(char, 'terror', -1)">−</button>
           <span class="min-w-6 text-center font-bold text-purple-300">{{ char.terror }}<span v-if="trackLimit(char.tracks, 'terror') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'terror') }}</span></span>
@@ -324,7 +325,7 @@ function getCharacterColor(type: string) {
 
     <!-- Caractéristiques (Tainted Grail) -->
     <div v-if="showTraits" class="grid grid-cols-1 gap-1 mb-1">
-      <CounterStepper v-for="t in TRAITS" :key="t.key" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
+      <CounterStepper v-for="t in TRAITS" :key="t.key" :icon="gameIcon(t.key)" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
     </div>
 
     <!-- Cartes de caractéristique -->

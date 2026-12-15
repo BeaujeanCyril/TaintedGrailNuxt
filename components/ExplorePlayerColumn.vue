@@ -3,6 +3,7 @@
 // réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit, on ne modifie pas : la fiche complète est dans « Joueurs ».
 import { findCharacter, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
 import { TRAIT_PAIRS } from '~/utils/rules/progression'
+import { gameIcon, type GameIconName } from '~/utils/gameIcons'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
 
@@ -27,10 +28,10 @@ function gauges(c: Gauged) {
   const alert = (...keys: (keyof typeof ALERTS)[]) => keys.filter(k => on.has(k)).map(k => ALERTS[k])
   return [
     // Énergie : sur sa base ; au-dessus, c'est du bonus, dit à part
-    { label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '', alerts: alert('exhausted') },
-    { label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '', alerts: alert('dying') },
+    { icon: 'energy' as GameIconName, label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '', alerts: alert('exhausted') },
+    { icon: 'health' as GameIconName, label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '', alerts: alert('dying') },
     // Fou l'emporte sur Panique pour le fond ; les deux mots restent écrits
-    { label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '', alerts: alert('mad', 'panic') }
+    { icon: 'terror' as GameIconName, label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '', alerts: alert('mad', 'panic') }
   ]
 }
 const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?? 'from-stone-600 to-stone-800'
@@ -48,7 +49,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <p v-if="c.playerName" class="text-xs text-white/80 truncate">{{ c.playerName }}</p>
       <dl class="flex-1 min-h-0 mt-1 flex flex-col gap-1">
         <div v-for="g in gauges(c)" :key="g.label" class="flex-1 min-h-0 flex flex-col justify-center px-2 py-1 rounded" :class="g.alerts.length ? g.alerts[0].cls : 'bg-black/30 border-4 border-transparent'">
-          <dt class="text-xs" :class="g.alerts.length ? 'font-bold' : 'text-white/80'">{{ g.label }}</dt>
+          <dt class="flex items-center gap-1 text-xs" :class="g.alerts.length ? 'font-bold' : 'text-white/80'"><GameIcon :name="g.icon" />{{ g.label }}</dt>
           <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
           <dd v-for="x in g.alerts" :key="x.word" class="text-sm font-extrabold tracking-wide" role="status">{{ x.word }}</dd>
@@ -58,7 +59,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <dl v-if="game.hasTraits" class="mt-1 grid grid-cols-2 gap-x-1 gap-y-0.5 px-1 py-1 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
           <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="full(k)">
-            <dt class="text-white/80">{{ short(k) }}</dt>
+            <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" /><template v-else>{{ short(k) }}</template></dt>
             <dd class="text-sm font-bold">{{ c[k] ?? 0 }}</dd>
           </div>
         </template>
