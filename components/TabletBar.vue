@@ -63,6 +63,8 @@ const tabs = computed(() => [
   <TabletOptionsDrawer v-if="!ownDrawer && !hidden" />
   <!-- Plein écran : plus de barre, seulement l'autre vue et le bouton qui la ramène -->
   <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Plein écran">
+    <!-- Boutons propres à l'écran (par exemple « Afficher les fiches ») -->
+    <slot name="full" />
     <NuxtLink v-for="o in others" :key="o.to" :to="o.to" class="min-h-[44px] px-4 flex items-center rounded-lg bg-stone-900 border-2 border-white text-white font-semibold shadow-lg">{{ o.label }}</NuxtLink>
     <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" aria-pressed="true" @click="setFull(false)">Quitter le plein écran</button>
   </div>
