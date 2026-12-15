@@ -19,7 +19,7 @@ export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; nee
   { key: 'group', label: 'Actions de groupe et dons', hint: 'Fenêtre « Actions et dons » : payer une action seul ou à plusieurs, payer pour un autre, donner Nourriture ou Richesse dans un même lieu.', needs: hasTableRules },
   { key: 'exp', label: "Coût en expérience", hint: "Augmenter une caractéristique débite l'expérience selon le barème du livret.", needs: hasTableRules },
   { key: 'dials', label: 'Cadrans Temps et Quête', hint: "Cadrans libres ; ceux de Temps baissent seuls à l'aube.", needs: hasTableRules },
-  { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé. Faces supposées : 4 directions, Rien, Défausse (à vérifier sur le dé).", needs: hasTableRules, off: true },
+  { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé : N, E, S, W, X (il reste) ou face blanche (il disparaît).", needs: hasTableRules },
   { key: 'reward', label: 'Gains et pertes', hint: 'Fenêtre « Gains et pertes » : reporter gains et pertes lus sur les cartes, pour un personnage, un lieu ou tout le monde.', needs: hasTableRules },
   { key: 'resourceCap', label: 'Limite de 20 par ressource', hint: "Nourriture, Richesse, Magie et Réputation ne dépassent pas 20 (règle 2.0) ; l'Expérience n'a pas de limite.", needs: hasTableRules },
   { key: 'storyMenhir', label: 'Mode Histoire : menhirs moins chers', hint: "À l'activation d'un menhir, le groupe retire un type de ressource du coût, au choix.", needs: hasTableRules, off: true },

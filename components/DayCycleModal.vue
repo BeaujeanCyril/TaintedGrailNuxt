@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { GUARDIAN_FACE_LABELS } from '~/utils/rules/day'
 // Fin de journée : le crépuscule (repos, énergie, rêves) puis l'aube (menhirs, Wyrd), dans l'ordre
 // du livret. Chaque étape montre d'abord ce qui va changer ; rien n'est écrit avant « Valider ».
 // Les règles sont dans utils/rules/day.ts, appliquées par le serveur (server/utils/day.ts).
@@ -18,7 +19,7 @@ interface DawnReport {
   noMenhirLeft: boolean
   reminders: string[]
 }
-const FACES: Record<string, string> = { N: 'vers le haut', E: 'vers la droite', S: 'vers le bas', W: 'vers la gauche', none: 'Rien', discard: 'Défausse' }
+const FACES: Record<string, string> = Object.fromEntries(Object.entries(GUARDIAN_FACE_LABELS).map(([k, f]) => [k, `${f.mark}, ${f.meaning}`]))
 
 // phase : 'dusk' quand le crépuscule de cette journée est déjà validé (il reste l'aube)
 const props = defineProps<{ campaignId: number; phase?: string }>()

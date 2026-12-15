@@ -19,7 +19,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const open = ref<'day' | 'group' | 'reward' | 'help' | null>(null)
-const helpCards = computed(() => getGame(props.campaign.game).helpCards)
+const game = computed(() => getGame(props.campaign.game))
+const helpCards = computed(() => game.value.helpCards)
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
 const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}`)
 </script>
@@ -31,7 +32,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     </button>
     <button v-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
     <button v-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
-    <TableRolls :campaign-id="campaign.id" :compact="compact" />
+    <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     <button v-if="helpCards.length" type="button" :class="tool" @click="open = 'help'">Aides de jeu</button>
     <CampaignDials v-if="on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
     <CampaignAutomation :campaign="campaign" @changed="emit('changed')" />

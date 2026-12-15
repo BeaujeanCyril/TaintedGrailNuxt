@@ -119,13 +119,23 @@ export function dawnTimeDial(value: number): number | null {
   return value > 1 ? value - 1 : null
 }
 
-// Étape 6 : le dé Gardien (livret p. 12). Trois sortes de face : un point cardinal, Rien, Défausse.
-// LA RÉPARTITION N'EST PAS DANS LE LIVRET : on suppose un dé à six faces, une par direction, une
-// « Rien », une « Défausse ». À confirmer sur le dé (d'où l'interrupteur coupé par défaut).
+// Le dé Gardien (livret p. 12) : six faces, confirmées par Cyril sur le dé (15 déc. 2026) : une par
+// point cardinal (N, E, S, W ; W = ouest), une face X « Rien » (le gardien reste sur place), une face
+// blanche « Défausse » (le gardien quitte le plateau).
 export const GUARDIAN_FACES = ['N', 'E', 'S', 'W', 'none', 'discard'] as const
 export type GuardianFace = typeof GUARDIAN_FACES[number]
-export function rollGuardianDie(random: () => number = Math.random): GuardianFace {
-  return GUARDIAN_FACES[Math.floor(random() * GUARDIAN_FACES.length)]
+// Ce qui est gravé sur la face, et ce que cela veut dire
+export const GUARDIAN_FACE_LABELS: Record<GuardianFace, { mark: string; meaning: string }> = {
+  N: { mark: 'N', meaning: 'vers le nord (le haut)' },
+  E: { mark: 'E', meaning: "vers l'est (la droite)" },
+  S: { mark: 'S', meaning: 'vers le sud (le bas)' },
+  W: { mark: 'W', meaning: "vers l'ouest (la gauche)" },
+  none: { mark: 'X', meaning: 'le gardien reste sur place' },
+  discard: { mark: 'Face blanche', meaning: 'le gardien disparaît' }
+}
+// pick(n) : un entier de 0 à n-1 ; le serveur y met son générateur (crypto), comme pour le jeton et le D6
+export function rollGuardianDie(pick: (n: number) => number = n => Math.floor(Math.random() * n)): GuardianFace {
+  return GUARDIAN_FACES[pick(GUARDIAN_FACES.length)]
 }
 // Où va le gardien : le lieu relié dans la direction tirée ; si ce n'est pas possible, le lieu relié
 // doté du plus grand numéro ; s'il n'y en a aucun, il reste. linked : lieux reliés à celui du gardien.
@@ -139,8 +149,8 @@ export function guardianMove(face: GuardianFace, linked: Partial<Record<'N' | 'E
 // Ce que l'appli ne peut pas faire à la place de la table : à rappeler à l'aube, dans l'ordre du livret
 export const DAWN_REMINDERS = [
   'Réduisez de 1 les cadrans Temps et retirez 1 pion Temps de chaque lieu qui en a (les cadrans Quête ne bougent pas).',
+  "Lancez le dé Gardien pour chaque gardien en jeu et déplacez-le (règle 2.0 : avant la carte Événement).",
   'Révélez une nouvelle carte Événement et lisez-la.',
-  'Lancez le dé Gardien pour chaque gardien en jeu et déplacez-le.',
   'Équipement : un seul objet face visible par mot-clé.'
 ]
 export const DUSK_REMINDERS = [

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import prisma from '~/server/utils/prisma'
 import { inCampaign, type Tx } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
@@ -170,7 +171,7 @@ async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
         const n = sides[d.key]
         if (n && tiles.some(t => t.number === n) && (lit.size === 0 || lit.has(n))) linked[d.key] = n
       }
-      const face = rollGuardianDie()
+      const face = rollGuardianDie(n => randomInt(n))
       const move = guardianMove(face, linked)
       const to = move === 'discard' ? null : move === 'stay' ? from : move
       // Rencontre : les personnages qui se trouvent là où le gardien finit (après les déplacements de l'aube)
