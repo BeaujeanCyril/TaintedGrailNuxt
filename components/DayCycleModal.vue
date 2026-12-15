@@ -5,7 +5,7 @@
 // Affiché seulement dans les jeux dont dayCycle est renseigné (utils/games.ts).
 interface Change { from: number; to: number }
 interface DuskReport {
-  characters: { id: number; name: string; ate: boolean; exhausted: boolean; energy: Change; health: Change; terror: Change; food: Change }[]
+  characters: { id: number; name: string; ate: boolean; eatUseful: boolean; exhausted: boolean; energy: Change; health: Change; terror: Change; food: Change }[]
   dreams: { number: number; name: string; dream: { text: string | null; readers: string[] } | null; nightmare: { text: string | null; readers: string[] } | null }[]
   reminders: string[]
 }
@@ -20,7 +20,8 @@ const props = defineProps<{ campaignId: number; characters: { id: number; charac
 const emit = defineEmits<{ close: []; changed: [] }>()
 
 const step = ref<'dusk' | 'dawn' | 'done'>('dusk')
-const eaters = ref<number[]>(props.characters.filter(c => (c.food ?? 0) > 0).map(c => c.id))
+// Cochés d'office : ceux à qui manger rapporte quelque chose (le serveur le dit au premier aperçu)
+const eaters = ref<number[]>([])
 const dusk = ref<DuskReport | null>(null)
 const dawn = ref<DawnReport | null>(null)
 const busy = ref(false)
@@ -56,8 +57,15 @@ async function applyDawn() {
   emit('changed')
   step.value = 'done'
 }
-watch(eaters, previewDusk, { deep: true })
-onMounted(previewDusk)
+onMounted(async () => {
+  await previewDusk()
+  const useful = (dusk.value?.characters ?? []).filter(c => c.eatUseful).map(c => c.id)
+  if (useful.length) {
+    eaters.value = useful
+    await previewDusk()
+  }
+  watch(eaters, previewDusk, { deep: true })
+})
 
 function delta(c: Change) {
   return c.from === c.to ? String(c.to) : `${c.from} → ${c.to}`
@@ -84,7 +92,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               <label class="flex items-center gap-3 min-h-[44px]">
                 <input v-model="eaters" type="checkbox" :value="c.id" :disabled="c.food.from < 1" class="w-6 h-6" />
                 <span class="font-semibold">{{ c.name }}</span>
-                <span class="text-sm text-stone-300">{{ c.food.from < 1 ? 'pas de nourriture' : 'mange 1 nourriture' }}</span>
+                <span class="text-sm text-stone-300">{{ c.food.from < 1 ? 'pas de nourriture' : c.eatUseful ? 'mange 1 nourriture' : "mange 1 nourriture (n'y gagnerait rien)" }}</span>
               </label>
               <p class="text-sm text-stone-200">
                 Énergie {{ delta(c.energy) }}<template v-if="c.exhausted"> (épuisé)</template> · Santé {{ delta(c.health) }} · Terreur {{ delta(c.terror) }} · Nourriture {{ delta(c.food) }}

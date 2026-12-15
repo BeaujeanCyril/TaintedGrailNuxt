@@ -41,10 +41,13 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
 
   const characters = campaign.characters.map((c) => {
     const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules)
+    // Manger sert-il à quelque chose ? Non si la santé est déjà à sa base et la terreur à 0.
+    const fed = rest(c, true, tracks.get(c.id)!, rules)
     return {
       id: c.id,
       name: c.characterType,
       ate: after.ate,
+      eatUseful: fed.ate && (fed.health !== c.health || fed.terror !== c.terror),
       exhausted: after.exhausted,
       energy: change(c.energy, after.energy),
       health: change(c.health, after.health),
