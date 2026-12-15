@@ -18,9 +18,6 @@ const deleteCharacterConfirm = ref<Character | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
 const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 0) > MIN_CHARACTERS)
 
-// Détail montré sur toutes les fiches sous les trois jauges
-const PANELS = [{ key: 'resources', label: 'Ressources' }, { key: 'traits', label: 'Caractéristiques et cartes' }] as const
-const panel = ref<'resources' | 'traits'>('resources')
 
 const locationNotice = ref('')
 // Charger la campagne et ses lieux
@@ -123,16 +120,6 @@ onUnmounted(() => {
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-xl font-bold text-amber-400">Personnages ({{ campaign.characters.length }}/{{ MAX_CHARACTERS }})</h2>
             <div class="flex flex-wrap items-center gap-2">
-              <!-- Ce que montrent les fiches sous les trois jauges : le même choix pour toutes, pour comparer -->
-              <div v-if="game.hasTraits && campaign.characters.length" class="flex rounded-lg border border-stone-600 overflow-hidden" role="group" aria-label="Détail affiché sur les fiches">
-                <button
-                    v-for="p in PANELS" :key="p.key" type="button"
-                    class="min-h-[44px] px-4 text-sm font-semibold"
-                    :class="panel === p.key ? 'bg-stone-200 text-stone-900 underline' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'"
-                    :aria-pressed="panel === p.key"
-                    @click="panel = p.key"
-                >{{ p.label }}</button>
-              </div>
               <button
                   v-if="campaign.characters.length < MAX_CHARACTERS" type="button"
                   class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold text-sm"
@@ -157,7 +144,6 @@ onUnmounted(() => {
                 :campaign="campaign"
                 :game="game"
                 :character="char"
-                :panel="panel"
                 :can-delete="canDeleteCharacter"
                 @changed="loadCampaign"
                 @delete="deleteCharacterConfirm = char"

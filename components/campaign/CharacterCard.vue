@@ -13,9 +13,8 @@ const props = defineProps<{
   game: GameDef
   character: Character
   canDelete: boolean
-  panel?: 'resources' | 'traits' // détail montré sous les jauges ; sans caractéristiques, toujours les ressources
 }>()
-const showTraits = computed(() => props.game.hasTraits && props.panel === 'traits')
+const showTraits = computed(() => props.game.hasTraits)
 // error : refus d'une action (vide pour l'effacer) ; notice : lieu retiré remplacé (vide pour l'effacer)
 const emit = defineEmits<{ changed: []; delete: []; error: [message: string]; notice: [message: string] }>()
 // Une seule saisie ouverte à la fois, toutes fiches confondues : la page garde laquelle
@@ -321,7 +320,7 @@ function getCharacterColor(type: string) {
     </div>
 
     <!-- Resources (selon le jeu) -->
-    <div v-if="!showTraits" class="grid grid-cols-1 gap-1">
+    <div class="grid grid-cols-1 gap-1">
       <CounterStepper v-for="res in game.resources" :key="res.key" :label="res.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, res.key, d)">{{ char[res.key] }}</CounterStepper>
     </div>
 
