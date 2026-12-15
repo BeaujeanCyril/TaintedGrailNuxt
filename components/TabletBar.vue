@@ -6,13 +6,31 @@ import { useTabletMode } from '~/composables/useTabletMode'
 
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
 const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean }>()
-const { optionsOpen } = useTabletMode()
+const { optionsOpen, barHidden, setBarHidden } = useTabletMode()
+const { fullscreen, supported, toggleFullscreen } = useFullscreen()
+// Plein écran : sur Exploration et Carte, la barre peut disparaître. Il ne reste alors que deux boutons
+// flottants, l'autre vue et le retour de la barre. Le choix tient d'une vue à l'autre et d'une visite à l'autre.
+const canHide = computed(() => props.active === 'explore' || props.active === 'table')
+const hidden = computed(() => canHide.value && barHidden.value)
+// Les vues où aller : l'autre des deux, et Exploration elle-même quand on est dans un lieu ouvert depuis elle
+const route = useRoute()
+const others = computed(() => [
+  { label: 'Exploration', to: `/campaigns/${props.campaignId}/explore` },
+  { label: 'Carte', to: `/campaigns/${props.campaignId}/table` }
+].filter(o => o.to !== route.path.replace(/\/$/, '')))
+// Le plein écran du navigateur suit quand l'appareil le permet (il exige un geste : ce bouton en est un)
+async function setFull(on: boolean) {
+  setBarHidden(on)
+  if (supported.value && fullscreen.value !== on) await toggleFullscreen()
+}
 // Le volet ne suit pas d'un écran à l'autre
 onMounted(() => { optionsOpen.value = false })
 
 // Glisser le doigt de côté passe à l'onglet voisin de la barre. Écouté sur toute la fenêtre ;
 // le plateau, les fenêtres et les champs de saisie gardent leurs propres gestes (voir useSwipe).
 const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
+  // Barre cachée : on reste entre Exploration et Carte
+  if (hidden.value) return false
   const i = tabs.value.findIndex(t => t.key === props.active) + (direction === 'next' ? 1 : -1)
   if (!tabs.value[i]) return false
   navigateTo(tabs.value[i].to)
@@ -41,11 +59,16 @@ const tabs = computed(() => [
 
 <template>
   <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous -->
-  <div class="tablet-bar-space" aria-hidden="true" />
-  <TabletOptionsDrawer v-if="!ownDrawer" />
+  <div v-if="!hidden" class="tablet-bar-space" aria-hidden="true" />
+  <TabletOptionsDrawer v-if="!ownDrawer && !hidden" />
+  <!-- Plein écran : plus de barre, seulement l'autre vue et le bouton qui la ramène -->
+  <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Plein écran">
+    <NuxtLink v-for="o in others" :key="o.to" :to="o.to" class="min-h-[44px] px-4 flex items-center rounded-lg bg-stone-900 border-2 border-white text-white font-semibold shadow-lg">{{ o.label }}</NuxtLink>
+    <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" aria-pressed="true" @click="setFull(false)">Quitter le plein écran</button>
+  </div>
   <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
-  <nav class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
-    <ul class="grid grid-cols-7">
+  <nav v-if="!hidden" class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
+    <ul class="grid" :style="{ gridTemplateColumns: `repeat(${tabs.length + (canHide ? 2 : 1)}, minmax(0, 1fr))` }">
       <li v-for="t in tabs" :key="t.key">
         <NuxtLink
             :to="t.to"
@@ -69,12 +92,19 @@ const tabs = computed(() => [
           Options
         </button>
       </li>
+      <li v-if="canHide">
+        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4 border-transparent text-stone-300" aria-pressed="false" title="Cache cette barre : il ne reste que l'autre vue et le bouton pour revenir" @click="setFull(true)">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          Plein écran
+        </button>
+      </li>
     </ul>
   </nav>
 </template>
 
 <style scoped>
 /* 3.5rem de barre, 2px de filet, et l'encoche basse des tablettes sans bouton */
+.full-buttons { bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
 .tablet-bar { padding-bottom: env(safe-area-inset-bottom); }
 .tablet-bar-space { height: calc(3.5rem + 2px + env(safe-area-inset-bottom)); flex: none; }
 </style>
