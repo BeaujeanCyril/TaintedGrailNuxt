@@ -77,7 +77,7 @@ onUnmounted(() => sync.disconnect())
       <main class="flex-1 min-w-0 px-4" :class="tablet ? 'py-4' : 'py-6'">
         <div class="mx-auto max-w-4xl">
           <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
-          <JournalReader v-else-if="view === 'book'" :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" />
+          <JournalReader v-else-if="view === 'book'" :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
           <CampaignStatusesModal v-else inline open :campaign-id="campaignId" />
         </div>
       </main>

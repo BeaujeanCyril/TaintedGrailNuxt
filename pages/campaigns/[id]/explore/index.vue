@@ -54,7 +54,7 @@ async function open() {
           <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ouvrir</button>
           <NuxtLink
               v-if="gameLocations[BOOK_OF_SECRETS]"
-              :to="`/campaigns/${campaignId}/explore/${BOOK_OF_SECRETS}`"
+              :to="`/campaigns/${campaignId}/secrets?vue=book`"
               class="min-h-[44px] px-4 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg"
           >{{ gameLocations[BOOK_OF_SECRETS].name }}</NuxtLink>
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>

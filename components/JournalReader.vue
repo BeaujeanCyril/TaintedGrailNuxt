@@ -28,7 +28,9 @@ interface Verse {
   imageLang: string | null
 }
 
-const props = defineProps<{ campaignId: number; game: string; location: number }>()
+// trail : lecture « sur place » (page Secrets). Le fil des versets ouverts vit en mémoire, avec ← et →,
+// au lieu de l'adresse ; il est oublié dès qu'on termine la lecture ou qu'on quitte la vue.
+const props = defineProps<{ campaignId: number; game: string; location: number; trail?: boolean }>()
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)
@@ -54,6 +56,24 @@ const inBook = computed(() => !!verse.value && verse.value.locationNumber !== pr
 const isBook = computed(() => props.location === BOOK_OF_SECRETS)
 const isEntry = computed(() => !isBook.value && !inBook.value && verse.value?.number === verse.value?.entryNumber)
 
+// Fil de la lecture sur place : les versets ouverts, et celui qu'on regarde
+const stack = ref<number[]>([])
+const pos = ref(-1)
+const currentId = computed<string | null>(() => {
+  if (props.trail) return pos.value >= 0 ? String(stack.value[pos.value]) : null
+  return typeof route.query.v === 'string' && /^\d+$/.test(route.query.v) ? route.query.v : null
+})
+// Ouvre un verset : à la suite du fil (ce qui suivait est abandonné), ou par l'adresse
+async function openVerse(verseId: number) {
+  if (!props.trail) return void await navigateTo(exploreLink(props.location, verseId))
+  stack.value = [...stack.value.slice(0, pos.value + 1), verseId]
+  pos.value = stack.value.length - 1
+}
+function endReading() {
+  stack.value = []
+  pos.value = -1
+}
+
 function exploreLink(location: number, verseId?: number) {
   return { path: `/campaigns/${props.campaignId}/explore/${location}`, query: verseId ? { v: String(verseId) } : {} }
 }
@@ -63,7 +83,7 @@ async function load() {
   missing.value = false
   picked.value = null
   jumpError.value = ''
-  const v = typeof route.query.v === 'string' && /^\d+$/.test(route.query.v) ? route.query.v : null
+  const v = currentId.value
   if (isBook.value && !v) {
     // Pas de verset demandé : on attend son numéro, au lieu d'afficher le premier du livre
     verse.value = null
@@ -122,7 +142,9 @@ async function follow(outcome: Outcome) {
   if (endsExploration(outcome)) {
     await navigateTo(`/campaigns/${props.campaignId}/explore`)
   } else if (outcome.verse) {
-    await navigateTo(exploreLink(props.location, outcome.verse))
+    await openVerse(outcome.verse)
+  } else if (props.trail && (outcome.location === BOOK_OF_SECRETS || outcome.location === props.location)) {
+    endReading()
   } else if (outcome.location) {
     // Depuis un verset du Livre des Secrets, « retour au livre » veut dire : retour au lieu exploré
     await navigateTo(exploreLink(outcome.location === BOOK_OF_SECRETS ? props.location : outcome.location))
@@ -151,7 +173,7 @@ async function goToNumber() {
       query: { game: props.game, location: props.location, number }
     })
     jump.value = ''
-    await navigateTo(exploreLink(props.location, found.id))
+    await openVerse(found.id)
   } catch {
     jumpError.value = isBook.value ? `Pas de verset ${number} dans le Livre des Secrets` : `Pas de verset ${number} dans ce lieu`
     // Les numéros ne se suivent pas : on indique ceux qui existent autour de celui demandé
@@ -164,14 +186,15 @@ function followLabel(outcome: Outcome) {
   if (endsExploration(outcome)) return 'Retour au plateau'
   if (outcome.verse) return 'Continuer'
   // Dans l'appli d'origine, la plupart de ces issues visent le lieu en cours : on repart de son entrée
+  if (props.trail && (outcome.location === props.location || outcome.location === BOOK_OF_SECRETS)) return 'Terminer la lecture'
   if (outcome.location === props.location || outcome.location === BOOK_OF_SECRETS) return 'Revenir au début du lieu'
   if (outcome.location) return `Aller au lieu ${outcome.location}`
   return ''
 }
 
-watch(() => [props.game, props.location, route.query.v], async () => {
+watch(() => [props.game, props.location, currentId.value], async () => {
   await load()
-  if (route.query.v) top.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (currentId.value) top.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }, { immediate: true })
 </script>
 
@@ -183,8 +206,15 @@ watch(() => [props.game, props.location, route.query.v], async () => {
         <span v-if="verse" class="text-sm font-normal text-stone-400">· <template v-if="inBook">{{ verse.locationName || 'Livre des Secrets' }}, </template>verset {{ verse.number }}</span>
       </h2>
       <div class="flex items-center gap-2">
+        <!-- Lecture sur place : remonter et redescendre le fil, puis tout oublier -->
+        <template v-if="trail && stack.length">
+          <button type="button" class="w-11 h-11 bg-stone-700 hover:bg-stone-600 rounded-lg text-xl disabled:opacity-40" :disabled="pos <= 0" aria-label="Verset précédent du fil" title="Verset précédent" @click="pos--">←</button>
+          <span class="text-sm text-stone-300" aria-label="Position dans le fil">{{ pos + 1 }} / {{ stack.length }}</span>
+          <button type="button" class="w-11 h-11 bg-stone-700 hover:bg-stone-600 rounded-lg text-xl disabled:opacity-40" :disabled="pos >= stack.length - 1" aria-label="Verset suivant du fil" title="Verset suivant" @click="pos++">→</button>
+          <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" title="Ferme la lecture : le fil est oublié" @click="endReading">Terminer la lecture</button>
+        </template>
         <NuxtLink
-            v-if="verse && !isEntry"
+            v-else-if="!trail && verse && !isEntry"
             :to="exploreLink(location)"
             class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm"
         >{{ isBook ? 'Autre verset' : inBook ? 'Revenir au lieu' : 'Début du lieu' }}</NuxtLink>
@@ -204,7 +234,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
 
     <p v-if="loading" class="text-stone-400">Chargement…</p>
     <p v-else-if="missing" class="text-stone-400">Ce lieu n'a pas de journal d'exploration dans le référentiel.</p>
-    <p v-else-if="isBook && !verse" class="text-stone-300">Tapez le numéro du verset que le jeu vous demande de lire, puis « Aller ».</p>
+    <p v-else-if="isBook && !verse" class="text-stone-300">Tapez le numéro du verset que le jeu vous demande de lire, puis « Aller ».<template v-if="trail"> Pendant la lecture, ← et → remontent et redescendent les versets ouverts ; rien n'est gardé une fois la lecture terminée.</template></p>
 
     <template v-else-if="verse">
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
