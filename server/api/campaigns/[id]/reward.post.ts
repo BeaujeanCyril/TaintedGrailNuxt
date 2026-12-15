@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       let gains: Gains
       try { gains = cleanGains(raw) } catch (e: any) { throw createError({ statusCode: 400, statusMessage: e.message }) }
       if (!Object.keys(gains).length) continue
-      const after = applyGains(character, gains, character.tracks, cap)
+      const after = applyGains(character, gains, character.tracks, cap, automationOn(campaign, 'resourceCap'))
       const data = Object.fromEntries(GAIN_KEYS.filter(k => after[k] !== character[k]).map(k => [k, after[k]]))
       done.push(Object.keys(data).length ? await tx.character.update({ where: { id: character.id }, data }) : character)
     }

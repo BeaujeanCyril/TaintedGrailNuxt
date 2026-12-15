@@ -93,3 +93,19 @@ export function planSharedAction(
   }
   return { ok: true, after }
 }
+
+// Action du plateau Personnage (livret p. 9) : seul son propriétaire l'utilise, le coût n'est payé
+// qu'une fois, les autres membres du groupe peuvent l'aider à payer, mais il doit TOUJOURS payer
+// lui-même au moins 1 Énergie. Seul, il paie tout : le coût doit donc compter au moins 1 Énergie.
+export function planCharacterAction(
+  members: GroupMember[], cost: GroupCost, shares: Record<number, GroupCost>, actor: number,
+  terrorMax: (id: number) => number | null = () => null
+): { ok: true; after: GroupMember[] } | { ok: false; error: string } {
+  const owner = members.find(m => m.id === actor)
+  if (!owner) return { ok: false, error: "Indiquez à qui est l'action de personnage" }
+  const split = members.length === 1 ? { [actor]: cost } : shares
+  if ((split[actor]?.energy ?? 0) < 1) {
+    return { ok: false, error: `${owner.name} utilise son action de personnage : il doit payer lui-même au moins 1 Énergie` }
+  }
+  return planSharedAction(members, cost, split, terrorMax)
+}

@@ -2,7 +2,7 @@
 // Action d'un personnage ou d'un groupe, et dons entre personnages (livret p. 8 à 11).
 // Tout ce qui touche aux ressources passe par ici quand les joueurs ne tiennent plus de fiche papier :
 // explorer, voyager, payer une action de lieu ou de personnage, payer pour un autre, donner.
-import { COST_KEYS, COST_LABELS, GIFT_KEYS, planGroupAction, planSharedAction, type CostKey, type GiftKey } from '~/utils/rules/group'
+import { COST_KEYS, COST_LABELS, GIFT_KEYS, planCharacterAction, planGroupAction, planSharedAction, type CostKey, type GiftKey } from '~/utils/rules/group'
 import { DIRECTIONS } from '~/utils/directions'
 import { resolveLocation } from '~/utils/games'
 
@@ -31,14 +31,18 @@ const placeName = (n: number | null) => (n === null ? 'hors du plateau' : `lieu 
 
 // ----- Action -----
 const members = ref<number[]>([])
-const kind = ref<'explore' | 'travel' | 'other'>('explore')
+const kind = ref<'explore' | 'travel' | 'other' | 'character'>('explore')
+// Action du plateau Personnage : à qui elle appartient (il paie lui-même au moins 1 énergie)
+const actor = ref<number | null>(null)
+const typed = computed(() => kind.value === 'other' || kind.value === 'character') // coût à saisir
 const to = ref<number | null>(null)
 const cost = reactive<Record<CostKey, number>>({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
 const payers = reactive<Record<number, number>>({})
 // Coût saisi à plusieurs : payé une seule fois et réparti (action de lieu, livret p. 9), ou payé par chacun
 const split = ref<'once' | 'each'>(props.initial ? 'each' : 'once')
 const shares = reactive<Record<number, Record<CostKey, number>>>({})
-const once = computed(() => kind.value === 'other' && split.value === 'once' && group.value.length > 1)
+const once = computed(() => group.value.length > 1 && (kind.value === 'character' || (kind.value === 'other' && split.value === 'once')))
+const owner = computed(() => (group.value.some(c => c.id === actor.value) ? actor.value : group.value[0]?.id ?? null))
 const usedKeys = computed(() => COST_KEYS.filter(k => num(cost[k]) > 0))
 const noShare = () => ({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
 const shareOf = (id: number) => shares[id] ?? noShare()
@@ -71,7 +75,7 @@ const destinations = computed(() => {
     return t ? [{ number: t.number, side: d.label }] : []
   })
 })
-const actualCost = computed<Partial<Record<CostKey, number>>>(() => (kind.value === 'other' ? clean(cost) : { energy: 1 }))
+const actualCost = computed<Partial<Record<CostKey, number>>>(() => (typed.value ? clean(cost) : { energy: 1 }))
 // Part de chacun, limitée aux ressources qui ont encore un coût
 const cleanShares = computed(() => Object.fromEntries(group.value.map((c) => {
   const own = clean(shareOf(c.id))
@@ -79,9 +83,11 @@ const cleanShares = computed(() => Object.fromEntries(group.value.map((c) => {
   return [c.id, own]
 })))
 const sheet = computed(() => group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })))
-const plan = computed(() => (once.value
-  ? planSharedAction(sheet.value, actualCost.value, cleanShares.value)
-  : planGroupAction(sheet.value, actualCost.value, payers)))
+const plan = computed(() => (kind.value === 'character'
+  ? planCharacterAction(sheet.value, actualCost.value, cleanShares.value, owner.value ?? -1)
+  : once.value
+    ? planSharedAction(sheet.value, actualCost.value, cleanShares.value)
+    : planGroupAction(sheet.value, actualCost.value, payers)))
 const summary = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => `${actualCost.value[k]} ${COST_LABELS[k]}`).join(', ') || 'rien')
 const ready = computed(() => plan.value.ok && (kind.value !== 'travel' || to.value !== null))
 
@@ -112,6 +118,7 @@ function act() {
     method: 'POST',
     body: {
       members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers },
+      ...(kind.value === 'character' ? { actor: owner.value } : {}),
       ...(once.value ? { shares: cleanShares.value } : {})
     }
   }), once.value ? `Action payée une fois par ${names} : ${summary.value} en tout.` : `Action payée par ${names} : ${summary.value} chacun.`)
@@ -167,7 +174,8 @@ useEscape(() => emit('close'))
           <select id="group-kind" v-model="kind" class="w-full min-h-[44px] px-2 mb-3 bg-stone-700 border border-stone-600 rounded-lg">
             <option value="explore">Explorer : 1 énergie par membre</option>
             <option value="travel">Voyager : 1 énergie par membre</option>
-            <option value="other">Action de lieu, de personnage, menhir… : coût à saisir</option>
+            <option value="other">Action de lieu, menhir… : coût à saisir</option>
+            <option value="character">Action du plateau Personnage : coût à saisir, au moins 1 énergie</option>
           </select>
 
           <div v-if="kind === 'travel'" class="mb-3">
@@ -184,8 +192,13 @@ useEscape(() => emit('close'))
             </div>
           </div>
 
-          <div v-if="kind === 'other'" class="mb-3">
-            <div v-if="group.length > 1" class="mb-2 flex flex-col gap-1" role="radiogroup" aria-label="Façon de payer">
+          <div v-if="typed" class="mb-3">
+            <label v-if="kind === 'character' && group.length > 1" class="mb-2 flex flex-col text-sm text-stone-300">À qui est cette action ?
+              <select :value="owner" class="min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg text-white" @change="actor = Number(($event.target as HTMLSelectElement).value)">
+                <option v-for="c in group" :key="c.id" :value="c.id">{{ c.characterType }}</option>
+              </select>
+            </label>
+            <div v-if="kind === 'other' && group.length > 1" class="mb-2 flex flex-col gap-1" role="radiogroup" aria-label="Façon de payer">
               <label class="min-h-[44px] flex items-center gap-2 text-sm"><input v-model="split" type="radio" value="once" class="w-5 h-5" /> Payé une seule fois, réparti entre les membres (action de lieu)</label>
               <label class="min-h-[44px] flex items-center gap-2 text-sm"><input v-model="split" type="radio" value="each" class="w-5 h-5" /> Payé par chaque membre (coût « par joueur », menhir)</label>
             </div>
@@ -196,7 +209,7 @@ useEscape(() => emit('close'))
                 <input v-model.number="cost[k]" type="number" min="0" max="20" inputmode="numeric" class="min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" />
               </label>
             </div>
-            <p class="mt-1 text-xs text-stone-400">Action du plateau Personnage : celui qui l'utilise doit payer lui-même au moins 1 énergie.</p>
+            <p v-if="kind === 'character'" class="mt-1 text-xs text-stone-400">Le coût est payé une seule fois. Les autres membres du groupe peuvent aider, mais le propriétaire de l'action paie lui-même au moins 1 énergie.</p>
           </div>
 
           <!-- Payer pour un autre : énergie, magie, nourriture et richesse seulement -->

@@ -3,19 +3,21 @@ import { broadcast } from '~/server/utils/wsHub'
 import { resolveLocation } from '~/utils/games'
 import { automationOn } from '~/utils/automation'
 import { trackLimit } from '~/utils/rules/day'
-import { cleanCost, planGroupAction, planSharedAction, type GroupCost } from '~/utils/rules/group'
+import { cleanCost, planCharacterAction, planGroupAction, planSharedAction, type GroupCost } from '~/utils/rules/group'
 import { assertLinked } from '~/server/utils/travel'
 
 // Action d'un personnage ou d'un groupe (livret p. 8 à 11), payée en une fois :
 // { members: [id…], kind: 'explore' | 'travel' | 'other', to?, cost?, payers?: { idMembre: idPayeur } }
 // Explorer et voyager coûtent 1 énergie par membre ; 'other' prend le coût saisi (action de lieu,
 // de personnage, menhir…), par membre. Avec `shares: { idMembre: coût }`, le coût n'est payé qu'une fois
-// et réparti ainsi entre les membres (action de lieu en groupe). Tout est appliqué d'un bloc, ou rien.
+// et réparti ainsi entre les membres (action de lieu en groupe). 'character' : action du plateau Personnage
+// de `actor`, payée une fois selon `shares` ; `actor` paie lui-même au moins 1 énergie.
+// Tout est appliqué d'un bloc, ou rien.
 export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
   const body = (await readBody(event)) ?? {}
   const ids: number[] = Array.isArray(body.members) ? [...new Set<number>(body.members)] : []
-  if (isNaN(campaignId) || !ids.length || !ids.every(Number.isInteger) || !['explore', 'travel', 'other'].includes(body.kind)) {
+  if (isNaN(campaignId) || !ids.length || !ids.every(Number.isInteger) || !['explore', 'travel', 'other', 'character'].includes(body.kind)) {
     throw createError({ statusCode: 400, statusMessage: 'Action invalide' })
   }
   const result = await inCampaign(campaignId, async (tx) => {
@@ -38,7 +40,7 @@ export default defineEventHandler(async (event) => {
 
   let cost: GroupCost
   let to: number | null = null
-  if (body.kind === 'other') {
+  if (body.kind === 'other' || body.kind === 'character') {
     try { cost = cleanCost(body.cost) } catch (e: any) { throw createError({ statusCode: 400, statusMessage: e.message }) }
   } else {
     cost = { energy: 1 }
@@ -59,12 +61,15 @@ export default defineEventHandler(async (event) => {
   const sheet = group.map(m => ({ id: m.id, name: m.characterType, energy: m.energy, health: m.health, food: m.food, wealth: m.wealth, magic: m.magic, terror: m.terror }))
   const terrorMax = (id: number) => trackLimit(group.find(m => m.id === id)!.tracks, 'terror')
   let plan: ReturnType<typeof planGroupAction>
-  if (body.kind === 'other' && body.shares && typeof body.shares === 'object') {
+  const shared = body.shares && typeof body.shares === 'object'
+  if (body.kind === 'character' || (body.kind === 'other' && shared)) {
     const shares: Record<number, GroupCost> = {}
     try {
-      for (const [k, v] of Object.entries(body.shares)) shares[parseInt(k)] = cleanCost(v)
+      for (const [k, v] of Object.entries(shared ? body.shares : {})) shares[parseInt(k)] = cleanCost(v)
     } catch (e: any) { throw createError({ statusCode: 400, statusMessage: e.message }) }
-    plan = planSharedAction(sheet, cost, shares, terrorMax)
+    plan = body.kind === 'character'
+      ? planCharacterAction(sheet, cost, shares, body.actor, terrorMax)
+      : planSharedAction(sheet, cost, shares, terrorMax)
   } else plan = planGroupAction(sheet, cost, payers, terrorMax)
   if (!plan.ok) throw createError({ statusCode: 400, statusMessage: plan.error })
 

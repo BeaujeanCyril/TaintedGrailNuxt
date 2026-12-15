@@ -53,16 +53,18 @@ async function dusk(tx: Tx, campaignId: number, eaters: number[], dryRun: boolea
     throw createError({ statusCode: 409, statusMessage: "Le crépuscule de cette journée est déjà validé : il reste l'aube à faire" })
   }
   const cap = automationOn(campaign, 'energyCap')
+  const challenge = automationOn(campaign, 'challengeRest')
 
   const characters = campaign.characters.map((c) => {
-    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules, cap)
+    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules, cap, challenge)
     // Manger sert-il à quelque chose ? Non si la santé est déjà à sa base et la terreur à 0.
-    const fed = rest(c, true, tracks.get(c.id)!, rules, cap)
+    const fed = rest(c, true, tracks.get(c.id)!, rules, cap, challenge)
     return {
       id: c.id,
       name: c.characterType,
       ate: after.ate,
-      eatUseful: fed.ate && (fed.health !== c.health || fed.terror !== c.terror),
+      // En mode Défi, manger évite toujours la chute d'énergie
+      eatUseful: fed.ate && (challenge || fed.health !== c.health || fed.terror !== c.terror),
       exhausted: after.exhausted,
       energy: change(c.energy, after.energy),
       health: change(c.health, after.health),

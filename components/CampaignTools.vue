@@ -45,7 +45,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     />
     <RewardPanel
         v-if="open === 'reward'"
-        :campaign-id="campaign.id" :characters="campaign.characters" :energy-cap="on('energyCap')"
+        :campaign-id="campaign.id" :characters="campaign.characters" :energy-cap="on('energyCap')" :resource-cap="on('resourceCap')"
         :replacements="campaign.replacements ?? []" :location-names="locationNames"
         @changed="emit('changed')" @close="open = null"
     />

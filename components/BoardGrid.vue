@@ -631,6 +631,7 @@ watch(() => props.links, resetLinkForm)
         :menhir="menhirsAt(menhirAt)[0] ?? null"
         :characters="campaign.characters.length"
         :can-pay="automationOn(campaign, 'group')"
+        :story-cost="automationOn(campaign, 'storyMenhir')" :challenge-dial="automationOn(campaign, 'challengeMenhir')"
         @changed="emit('changed')"
         @close="menhirAt = null"
         @pay="payMenhir"

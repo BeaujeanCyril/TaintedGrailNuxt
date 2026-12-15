@@ -5,7 +5,7 @@ import { GAIN_KEYS, GAIN_LABELS, applyGains, type GainKey } from '~/utils/rules/
 import { resolveLocation } from '~/utils/games'
 
 type Char = { id: number; characterType: string; locationNumber: number | null; tracks?: unknown } & Record<GainKey, number>
-const props = defineProps<{ campaignId: number; characters: Char[]; energyCap: boolean; replacements?: { fromNumber: number; toNumber: number }[]; locationNames?: Record<number, { name: string }> }>()
+const props = defineProps<{ campaignId: number; characters: Char[]; energyCap: boolean; resourceCap?: boolean; replacements?: { fromNumber: number; toNumber: number }[]; locationNames?: Record<number, { name: string }> }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 
 const members = ref<number[]>([])
@@ -29,7 +29,7 @@ function sameplace(c: Char) {
   for (const id of members.value) own[id] ??= blank()
 }
 const gainsOf = (c: Char) => (perCharacter.value ? own[c.id] ?? blank() : same)
-const preview = computed(() => chosen.value.map(c => ({ c, after: applyGains(c, gainsOf(c), c.tracks, props.energyCap) })))
+const preview = computed(() => chosen.value.map(c => ({ c, after: applyGains(c, gainsOf(c), c.tracks, props.energyCap, props.resourceCap) })))
 const changed = (p: { c: Char; after: Record<GainKey, number> }) => GAIN_KEYS.filter(k => p.after[k] !== p.c[k])
 const ready = computed(() => preview.value.some(p => changed(p).length))
 const step = (target: Record<GainKey, number>, k: GainKey, d: number) => { target[k] = Math.max(-20, Math.min(20, (target[k] || 0) + d)) }

@@ -2,6 +2,8 @@ import { broadcast } from '~/server/utils/wsHub'
 import { inCampaign, requireAutomation } from '~/server/utils/lock'
 import { resolveLocation } from '~/utils/games'
 import { GIFT_KEYS, type GiftKey } from '~/utils/rules/group'
+import { automationOn } from '~/utils/automation'
+import { RESOURCE_CAP } from '~/utils/rules/resources'
 
 // Don entre deux personnages d'un même lieu (livret p. 9 et 11) : { from, to, resource, amount }.
 // Seules la Nourriture et la Richesse se donnent ; pas pendant une rencontre (l'appli ne le sait pas : aux joueurs d'y veiller).
@@ -24,6 +26,9 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: `${giver.characterType} et ${taker.characterType} ne sont pas dans le même lieu` })
     }
     if (giver[key] < amount) throw createError({ statusCode: 400, statusMessage: `${giver.characterType} n'en a que ${giver[key]}` })
+    if (automationOn(campaign, 'resourceCap') && taker[key] + amount > RESOURCE_CAP) {
+      throw createError({ statusCode: 400, statusMessage: `${taker.characterType} en aurait plus de ${RESOURCE_CAP} : il ne peut en recevoir que ${Math.max(RESOURCE_CAP - taker[key], 0)}` })
+    }
     return [
       await tx.character.update({ where: { id: giver.id }, data: { [key]: giver[key] - amount } }),
       await tx.character.update({ where: { id: taker.id }, data: { [key]: taker[key] + amount } })
