@@ -27,6 +27,10 @@ model Campaign {
   // Ce que le lecteur est en train de lire, pour l'ecran du groupe (lieu, et verset GameVerse.id)
   readingLocation   Int?
   readingVerse      Int?
+  // Automatismes que le groupe peut couper (jeux qui les ont, voir utils/games.ts) :
+  // le Wyrd (brume, grille de 9 à l'activation d'un menhir) et la « Fin de journée »
+  autoWyrd          Boolean          @default(true)
+  autoDay           Boolean          @default(true)
   boardTiles      BoardTile[]
   menhirs         Menhir[]
   secrets         CampaignSecret[]

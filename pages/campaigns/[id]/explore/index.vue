@@ -58,7 +58,8 @@ async function open() {
               :to="`/campaigns/${campaignId}/explore/${BOOK_OF_SECRETS}`"
               class="min-h-[44px] px-4 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg"
           >{{ gameLocations[BOOK_OF_SECRETS].name }}</NuxtLink>
-          <button v-if="game.dayCycle" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="dayOpen = true">Fin de journée</button>
+          <button v-if="game.dayCycle && campaign.autoDay" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="dayOpen = true">Fin de journée</button>
+          <CampaignAutomation :campaign="campaign" @changed="reload" />
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>
         </form>
 
@@ -68,7 +69,7 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et il suffit de les toucher pour les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" wyrd editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="campaign.autoWyrd" editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
           <template v-if="tablet" #toolbar>
             <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
               <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
@@ -81,10 +82,11 @@ async function open() {
               <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</button>
               <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
             </form>
-            <button v-if="game.dayCycle" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="dayOpen = true">Fin de journée</button>
+            <button v-if="game.dayCycle && campaign.autoDay" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="dayOpen = true">Fin de journée</button>
+            <CampaignAutomation :campaign="campaign" @changed="reload" />
           </template>
         </BoardGrid>
-        <DayCycleModal v-if="dayOpen && game.dayCycle" :campaign-id="campaignId" :characters="campaign.characters" @changed="reload" @close="dayOpen = false" />
+        <DayCycleModal v-if="dayOpen && game.dayCycle && campaign.autoDay" :campaign-id="campaignId" :characters="campaign.characters" @changed="reload" @close="dayOpen = false" />
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />

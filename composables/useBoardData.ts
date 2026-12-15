@@ -19,6 +19,8 @@ export interface BoardCampaign {
   precursorLocation: number | null
   readingLocation: number | null
   readingVerse: number | null
+  autoWyrd: boolean // Wyrd automatique (réglage de la campagne)
+  autoDay: boolean  // « Fin de journée » proposée
 }
 export interface GameLocationInfo { number: number; name: string; image: string | null; symbols?: import('~/utils/locationSymbols').LocationSymbol[] }
 export type BoardLinks = Record<number, Partial<Record<Direction, number>>>

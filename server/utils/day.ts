@@ -17,6 +17,7 @@ async function loadDayCampaign(campaignId: number) {
   if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
   const game = getGame(campaign.game)
   if (!game.dayCycle) throw createError({ statusCode: 400, statusMessage: "Le Cours du Jour n'est pas géré pour ce jeu" })
+  if (!campaign.autoDay) throw createError({ statusCode: 400, statusMessage: 'La Fin de journée est coupée pour cette campagne' })
   // Les pistes viennent du plateau du personnage : sans plateau connu, on ne devine pas ses seuils
   const tracks = new Map<number, Tracks>()
   for (const c of campaign.characters) {
