@@ -683,22 +683,29 @@ watch(() => props.links, resetLinkForm)
                     :style="imageBox(c.tile)"
                 />
               </span>
-              <p class="absolute top-1 left-1 right-1 flex flex-wrap items-center gap-1">
-                <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
-                <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-stone-600/95 text-stone-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
-                <BoardTileSymbols
-                    :symbols="gameLocations[c.tile.number]?.symbols ?? []"
-                    :labels="symbolLabels"
-                    :dials="menhirsAt(c.tile.number).map(m => m.intensity)"
-                    :show-inactive="showNumbers"
-                    :clickable="editable"
-                    :menhir-clickable="game.hasGuardians"
-                    @open="action => openTile(action, c.tile!.number)"
-                />
-              </p>
-              <p v-if="showNames" class="absolute bottom-1 left-1 right-1 flex">
-                <span class="px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">{{ locationName(c.tile.number) }}</span>
-              </p>
+              <!-- Ligne 1 : numéro et nom. Ligne 2 : ce que le lieu contient (menhir, rêve…). Les pions sont en bas. -->
+              <div class="absolute top-1 left-1 right-1 flex flex-col items-start gap-1">
+                <p
+                    v-if="showNumbers || showNames || !gameLocations[c.tile.number]?.image"
+                    class="max-w-full px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight"
+                    :class="cell.w > 200 ? 'text-sm' : 'text-xs'"
+                >
+                  <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="text-amber-300 font-bold">{{ c.tile.number }}</span>
+                  <template v-if="showNames">{{ ' ' + locationName(c.tile.number) }}</template>
+                </p>
+                <p class="flex flex-wrap items-center gap-1">
+                  <BoardTileSymbols
+                      :symbols="gameLocations[c.tile.number]?.symbols ?? []"
+                      :labels="symbolLabels"
+                      :dials="menhirsAt(c.tile.number).map(m => m.intensity)"
+                      :show-inactive="showNumbers"
+                      :clickable="editable"
+                      :menhir-clickable="game.hasGuardians"
+                      @open="action => openTile(action, c.tile!.number)"
+                  />
+                  <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-stone-600/95 text-stone-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
+                </p>
+              </div>
             </template>
             <!-- Dos de la carte : seul le numéro est connu -->
             <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-1 text-center">
@@ -716,7 +723,7 @@ watch(() => props.links, resetLinkForm)
 
             <!-- Pions -->
             <BoardPawns
-                class="absolute inset-x-1 top-8"
+                class="absolute inset-x-1 bottom-1"
                 :characters="charactersAt(c.tile.number)"
                 :guardian="guardianAt(c.tile.number)"
                 :precursor="!!campaign.precursorLocation && effective(campaign.precursorLocation) === c.tile.number"
