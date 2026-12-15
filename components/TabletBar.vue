@@ -5,7 +5,7 @@
 import { useTabletMode } from '~/composables/useTabletMode'
 
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
-const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'campaign' | 'table'; ownDrawer?: boolean }>()
+const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean }>()
 const { optionsOpen } = useTabletMode()
 // Le volet ne suit pas d'un écran à l'autre
 onMounted(() => { optionsOpen.value = false })
@@ -31,10 +31,11 @@ const tabs = computed(() => [
   { key: 'explore', label: 'Exploration', to: `/campaigns/${props.campaignId}/explore`, icon: 'M12 6.25v13m0-13C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.25v13C4.2 18.5 5.8 18 7.5 18s3.3.5 4.5 1.25m0-13C13.2 5.5 14.8 5 16.5 5s3.3.5 4.5 1.25v13C19.8 18.5 18.2 18 16.5 18s-3.3.5-4.5 1.25' },
   // Livre des Secrets, secrets détenus et statuts : consultés à tout moment, sans passer par un lieu
   { key: 'secrets', label: 'Secrets', to: `/campaigns/${props.campaignId}/secrets`, icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+  // Statuts : cochés très souvent pendant la lecture
+  { key: 'statuses', label: 'Statuts', to: `/campaigns/${props.campaignId}/statuses`, icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
   // Ce que le groupe note sur les lieux
   { key: 'notes', label: 'Notes', to: `/campaigns/${props.campaignId}/notes`, icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.4-9.4a2 2 0 112.8 2.8L11.8 15H9v-2.8l8.6-8.6z' },
-  { key: 'save', label: 'Joueurs', to: `/campaigns/${props.campaignId}`, icon: 'M17 20h5v-2a3 3 0 00-5.4-1.9M17 20H7m10 0v-2c0-.7-.1-1.3-.4-1.9M7 20H2v-2a3 3 0 015.4-1.9M7 20v-2c0-.7.1-1.3.4-1.9m0 0a5 5 0 019.2 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
-  { key: 'campaign', label: 'Campagne', to: `/campaigns/${props.campaignId}/campaign`, icon: 'M5 5v15M5 5h11l-2 4 2 4H5' }
+  { key: 'save', label: 'Joueurs', to: `/campaigns/${props.campaignId}`, icon: 'M17 20h5v-2a3 3 0 00-5.4-1.9M17 20H7m10 0v-2c0-.7-.1-1.3-.4-1.9M7 20H2v-2a3 3 0 015.4-1.9M7 20v-2c0-.7.1-1.3.4-1.9m0 0a5 5 0 019.2 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' }
 ])
 </script>
 
@@ -42,6 +43,7 @@ const tabs = computed(() => [
   <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous -->
   <div class="tablet-bar-space" aria-hidden="true" />
   <TabletOptionsDrawer v-if="!ownDrawer" />
+  <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
   <nav class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
     <ul class="grid grid-cols-7">
       <li v-for="t in tabs" :key="t.key">
@@ -59,7 +61,7 @@ const tabs = computed(() => [
         <button
             type="button"
             class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
-            :class="optionsOpen ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
+            :class="optionsOpen || active === 'campaign' ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
             :aria-expanded="optionsOpen"
             @click="optionsOpen = !optionsOpen"
         >

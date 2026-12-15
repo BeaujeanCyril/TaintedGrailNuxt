@@ -7,6 +7,9 @@ import { useTabletMode } from '~/composables/useTabletMode'
 
 const { optionsOpen, setTablet } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
+// Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
+const route = useRoute()
+const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
 
 useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
 </script>
@@ -24,6 +27,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
     <div class="flex-1 overflow-y-auto p-4">
       <div class="options-list">
         <slot />
+        <NuxtLink v-if="campaignLink" :to="campaignLink" class="option option-link" @click="optionsOpen = false">Campagne : chapitre, sauvegardes, automatismes</NuxtLink>
         <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
@@ -46,5 +50,6 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
   background: rgb(68 64 60);
   font-size: 0.875rem;
 }
+.option-link { display: flex; align-items: center; padding-top: 0.5rem; padding-bottom: 0.5rem; font-weight: 600; }
 .option:hover { background: rgb(87 83 78); }
 </style>

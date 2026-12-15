@@ -7,7 +7,7 @@ import { getGame } from '~/utils/games'
 const props = defineProps<{
   campaignId: number
   campaign: { name: string; game: string; currentChapter?: string | null } | null
-  active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' | 'campaign'
+  active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' | 'statuses' | 'campaign'
 }>()
 const { tablet } = useTabletMode()
 const game = computed(() => getGame(props.campaign?.game))

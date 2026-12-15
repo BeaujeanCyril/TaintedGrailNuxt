@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Secrets et statuts : les pages du Livre des Secrets, les cartes Secret détenues, les statuts de la campagne.
-// Trois vues, une seule à l'écran ; la vue ouverte est gardée dans l'adresse.
+// Secrets : les cartes Secret détenues et les pages du Livre des Secrets (les statuts ont leur onglet).
+// Deux vues, une seule à l'écran ; la vue ouverte est gardée dans l'adresse.
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame } from '~/utils/games'
@@ -25,11 +25,10 @@ async function load() {
   }
 }
 
-type ViewKey = 'held' | 'book' | 'statuses'
+type ViewKey = 'held' | 'book'
 const views = computed(() => {
   const list: { key: ViewKey; label: string; count?: number }[] = [{ key: 'held', label: 'Secrets détenus', count: campaign.value?.secrets.length ?? 0 }]
   if (bookName.value) list.push({ key: 'book', label: bookName.value })
-  list.push({ key: 'statuses', label: 'Statuts' })
   return list
 })
 const view = computed<ViewKey>(() => views.value.find(v => v.key === route.query.vue)?.key ?? 'held')
@@ -75,12 +74,11 @@ onUnmounted(() => sync.disconnect())
 
     <!-- Colonne d'onglets à gauche ; au doigt, on glisse d'une vue à l'autre -->
     <div v-if="campaign" class="flex items-stretch" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
-      <SideTabs class="side sticky top-0 self-start" :class="tablet ? 'side-tablet' : ''" :items="views" :active="view" label="Secrets et statuts" @select="go($event as ViewKey)" />
+      <SideTabs class="side sticky top-0 self-start" :class="tablet ? 'side-tablet' : ''" :items="views" :active="view" label="Secrets" @select="go($event as ViewKey)" />
       <main class="flex-1 min-w-0 px-4" :class="tablet ? 'py-4' : 'py-6'">
         <div class="mx-auto max-w-4xl">
           <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
-          <JournalReader v-else-if="view === 'book'" :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
-          <CampaignStatusesModal v-else inline open :campaign-id="campaignId" />
+          <JournalReader v-else :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
         </div>
       </main>
     </div>
