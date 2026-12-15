@@ -642,10 +642,6 @@ watch(() => props.links, resetLinkForm)
       </template>
     </SideDrawer>
 
-    <p v-if="wyrdOn && tiles.length && !lit.size" class="mb-2 p-2 bg-stone-700/70 border border-stone-500 rounded text-stone-100 text-sm">
-      Aucun menhir actif sur le plateau : tout est sous le Wyrd. Les cartes déjà posées restent visibles dans l'onglet Plateau.
-    </p>
-
     <!-- La grille -->
     <div ref="viewport" class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
       <div

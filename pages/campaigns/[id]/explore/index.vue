@@ -40,7 +40,9 @@ async function open() {
     <main class="mx-auto px-4" :class="tablet ? 'py-3' : 'container py-6'">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else-if="campaign">
-        <form class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="open">
+        <!-- Vue classique : au-dessus du plateau. En mode tablette, « Ouvrir le lieu » est dans le volet Options
+             et le Livre des Secrets dans la barre du bas. -->
+        <form v-if="!tablet" class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="open">
           <label for="open-number" class="text-stone-300">Ouvrir le lieu</label>
           <input
               id="open-number"
@@ -57,13 +59,27 @@ async function open() {
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>
         </form>
 
-        <h2 class="text-xl font-bold text-amber-400 mb-2">Plateau</h2>
+        <h2 v-if="!tablet" class="text-xl font-bold text-amber-400 mb-2">Plateau</h2>
         <p v-if="!campaign.boardTiles.length" class="text-stone-400 text-sm mb-2">
           Le plateau est vide. Touchez la case du milieu, tapez le numéro de votre carte Lieu et posez-la.
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et un bouton permet de les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" wyrd editable :height-class="tablet ? 'h-[calc(100dvh-10rem)] min-h-[360px]' : undefined" @changed="reload" />
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" wyrd editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
+          <template v-if="tablet" #toolbar>
+            <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
+              <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
+              <input
+                  id="open-number-tablet"
+                  v-model="openNumber"
+                  type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
+                  class="w-full min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
+              />
+              <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</button>
+              <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
+            </form>
+          </template>
+        </BoardGrid>
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />
