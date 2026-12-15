@@ -15,7 +15,7 @@ interface DawnReport {
   characters: { id: number; name: string; health: Change; terror: Change; energy?: Change; from: number; movedTo: number | null }[]
   timeDials?: { id: number; label: string; from: number; to: number | null }[]
   freedActions?: number
-  guardian?: { pending?: boolean; from: number; face?: string; to?: number | null; encounter?: string[] } | null
+  guardians?: { id: number; name: string | null; pending?: boolean; from: number; face?: string; to?: number | null; encounter?: string[] }[]
   noMenhirLeft: boolean
   reminders: string[]
 }
@@ -154,14 +154,14 @@ useEscape(() => emit('close'))
               </li>
               <li v-if="dawn.freedActions">Actions de lieu de nouveau disponibles : {{ dawn.freedActions }}</li>
             </ul>
-            <p v-if="dawn.guardian" class="mb-3 p-2 rounded-lg border border-stone-500 text-sm">
-              <template v-if="dawn.guardian.pending">Gardien (lieu {{ dawn.guardian.from }}) : le dé sera lancé à la validation.</template>
+            <p v-for="g in dawn.guardians ?? []" :key="g.id" class="mb-3 p-2 rounded-lg border border-stone-500 text-sm">
+              <template v-if="g.pending">{{ g.name || 'Gardien' }} (lieu {{ g.from }}) : le dé sera lancé à la validation.</template>
               <template v-else>
-                <strong>Dé Gardien : {{ FACES[dawn.guardian.face ?? ''] }}.</strong>
-                <template v-if="dawn.guardian.to === null"> Le gardien quitte le plateau : remettez sa carte sous son paquet.</template>
-                <template v-else-if="dawn.guardian.to === dawn.guardian.from"> Il reste au lieu {{ dawn.guardian.from }}.</template>
-                <template v-else> Il va du lieu {{ dawn.guardian.from }} au lieu {{ dawn.guardian.to }}.</template>
-                <strong v-if="dawn.guardian.encounter?.length"> Rencontre avec {{ dawn.guardian.encounter.join(', ') }} !</strong>
+                <strong>{{ g.name || 'Gardien' }}, dé Gardien : {{ FACES[g.face ?? ''] }}.</strong>
+                <template v-if="g.to === null"> Il quitte le plateau : remettez sa carte sous son paquet.</template>
+                <template v-else-if="g.to === g.from"> Il reste au lieu {{ g.from }}.</template>
+                <template v-else> Il va du lieu {{ g.from }} au lieu {{ g.to }}.</template>
+                <strong v-if="g.encounter?.length"> Rencontre avec {{ g.encounter.join(', ') }} !</strong>
               </template>
             </p>
             <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">

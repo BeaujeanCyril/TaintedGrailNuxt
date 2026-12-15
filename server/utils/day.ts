@@ -15,7 +15,7 @@ import { automationOn } from '~/utils/automation'
 async function loadDayCampaign(campaignId: number, tx: Tx) {
   const campaign = await tx.campaign.findUnique({
     where: { id: campaignId },
-    include: { characters: { orderBy: { id: 'asc' } }, menhirs: true, boardTiles: true, replacements: true, dials: { orderBy: { id: 'asc' } } }
+    include: { characters: { orderBy: { id: 'asc' } }, menhirs: true, markers: { orderBy: { id: 'asc' } }, boardTiles: true, replacements: true, dials: { orderBy: { id: 'asc' } } }
   })
   if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
   const game = getGame(campaign.game)
@@ -155,15 +155,21 @@ async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
   const freedActions = dialsOn ? campaign.usedActions.length : 0
 
   // Étape 6 : le dé Gardien. Le tirage n'a lieu qu'à la validation : l'aperçu l'annonce seulement.
-  const guardianOn = automationOn(campaign, 'guardianDie') && campaign.guardianLocation !== null
-  let guardian: { from: number; face: GuardianFace; to: number | null; encounter: string[] } | { pending: true; from: number } | null = null
-  if (guardianOn) {
-    const from = resolve(campaign.guardianLocation!)
-    if (dryRun) guardian = { pending: true, from }
-    else {
-      const rows = await prisma.gameLocationLink.findMany({ where: { game: campaign.game } })
-      const links: LinkMap = {}
-      for (const r of rows) (links[r.number] ??= {})[r.direction as keyof LinkMap[number]] = r.neighbor
+  // Un jet par gardien posé sur un lieu, dans l'ordre où ils ont été posés
+  const placed = campaign.markers.filter(m => m.kind === 'guardian' && m.locationNumber !== null)
+  const guardianOn = automationOn(campaign, 'guardianDie') && placed.length > 0
+  type GuardianRoll = { id: number; name: string | null; from: number } & ({ pending: true } | { face: GuardianFace; to: number | null; encounter: string[] })
+  const guardians: GuardianRoll[] = []
+  if (guardianOn && dryRun) {
+    for (const m of placed) guardians.push({ id: m.id, name: m.name, from: resolve(m.locationNumber!), pending: true })
+  } else if (guardianOn) {
+    const rows = await prisma.gameLocationLink.findMany({ where: { game: campaign.game } })
+    const links: LinkMap = {}
+    for (const r of rows) (links[r.number] ??= {})[r.direction as keyof LinkMap[number]] = r.neighbor
+    // Rencontre : les personnages qui se trouvent là où le gardien finit (après les déplacements de l'aube)
+    const place = (c: typeof campaign.characters[number]) => characters.find(x => x.id === c.id)?.movedTo ?? (c.locationNumber ? resolve(c.locationNumber) : null)
+    for (const m of placed) {
+      const from = resolve(m.locationNumber!)
       // Seuls comptent les lieux reliés qui sont sur le plateau et encore éclairés
       const sides = effectiveSides(from, links, campaign.replacements)
       const linked: Partial<Record<'N' | 'E' | 'S' | 'W', number>> = {}
@@ -174,9 +180,7 @@ async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
       const face = rollGuardianDie(n => randomInt(n))
       const move = guardianMove(face, linked)
       const to = move === 'discard' ? null : move === 'stay' ? from : move
-      // Rencontre : les personnages qui se trouvent là où le gardien finit (après les déplacements de l'aube)
-      const place = (c: typeof campaign.characters[number]) => characters.find(x => x.id === c.id)?.movedTo ?? (c.locationNumber ? resolve(c.locationNumber) : null)
-      guardian = { from, face, to, encounter: to === null ? [] : campaign.characters.filter(c => place(c) === to).map(c => c.characterType) }
+      guardians.push({ id: m.id, name: m.name, from, face, to, encounter: to === null ? [] : campaign.characters.filter(c => place(c) === to).map(c => c.characterType) })
     }
   }
 
@@ -189,10 +193,13 @@ async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
         where: { id: campaignId },
         data: {
           dayPhase: 'day',
-          ...(dialsOn ? { usedActions: [] } : {}),
-          ...(guardian && 'face' in guardian ? { guardianLocation: guardian.to } : {})
+          ...(dialsOn ? { usedActions: [] } : {})
         }
       }),
+      // Face blanche : le gardien quitte le plateau ; sinon il prend son nouveau lieu
+      ...guardians.flatMap(g => !('face' in g) ? [] : [g.to === null
+        ? tx.campaignMarker.deleteMany({ where: { id: g.id, campaignId } })
+        : tx.campaignMarker.updateMany({ where: { id: g.id, campaignId }, data: { locationNumber: g.to } })]),
       ...menhirs.map(m => tx.menhir.update({ where: { id: m.id }, data: { intensity: m.to } })),
       ...characters.map(c => tx.character.update({
         where: { id: c.id },
@@ -204,6 +211,6 @@ async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
     for (const write of writes) await write
   }
   // Ne rappeler que ce que l'appli n'a pas fait elle-même
-  const reminders = DAWN_REMINDERS.filter((_, i) => !(i === 0 && dialsOn) && !(i === 2 && guardianOn))
-  return { applied: !dryRun, menhirs, characters, timeDials, freedActions, guardian, noMenhirLeft: lit.size === 0, reminders }
+  const reminders = DAWN_REMINDERS.filter((_, i) => !(i === 0 && dialsOn) && !(i === 1 && guardianOn))
+  return { applied: !dryRun, menhirs, characters, timeDials, freedActions, guardians, noMenhirLeft: lit.size === 0, reminders }
 }

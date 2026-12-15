@@ -14,9 +14,7 @@ export interface BoardCampaign {
   locations: { id: number; number: number; name: string }[]
   replacements: { fromNumber: number; toNumber: number }[]
   boardTiles: BoardTile[]
-  guardianLocation: number | null
-  guardianName: string | null
-  precursorLocation: number | null
+  markers?: { id: number; kind: string; name: string | null; locationNumber: number | null }[]
   readingLocation: number | null
   readingVerse: number | null
   autoWyrd: boolean // Wyrd automatique (réglage de la campagne)

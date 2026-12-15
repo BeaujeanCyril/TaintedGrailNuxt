@@ -20,7 +20,7 @@ model Campaign {
   // Chapitre en cours (libelle : "1", "3A"...) et chapitres termines, dans l'ordre
   currentChapter  String?
   chapterHistory  String           @default("")
-  // Lieu ou se trouvent eventuellement le precurseur et le gardien (Tainted Grail)
+  // Anciennes colonnes, plus lues : precurseurs et gardiens sont dans CampaignMarker (plusieurs possibles)
   precursorLocation Int?
   guardianLocation  Int?
   guardianName      String?
@@ -41,6 +41,7 @@ model Campaign {
   dials             CampaignDial[]
   boardTiles      BoardTile[]
   menhirs         Menhir[]
+  markers         CampaignMarker[]
   secrets         CampaignSecret[]
   locations       Location[]
   replacements    LocationReplacement[]
@@ -217,6 +218,19 @@ model Menhir {
   campaignId      Int
   campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   createdAt       DateTime  @default(now())
+}
+
+// Precurseur ou gardien pose sur le plateau (Tainted Grail) : plusieurs possibles de chaque sorte
+model CampaignMarker {
+  id              Int       @id @default(autoincrement())
+  kind            String    // 'precursor' | 'guardian'
+  name            String?
+  locationNumber  Int?
+  campaignId      Int
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdAt       DateTime  @default(now())
+
+  @@index([campaignId])
 }
 
 // Lieu retire : chaque fois que le lieu fromNumber est demande, on prend toNumber.

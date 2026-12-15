@@ -92,6 +92,14 @@ export interface Replacement {
   toNumber: number
 }
 
+// Précurseur ou gardien posé sur le plateau
+export interface Marker {
+  id: number
+  kind: 'precursor' | 'guardian'
+  name: string | null
+  locationNumber: number | null
+}
+
 export interface Menhir {
   id: number
   intensity: number | null // cadran ; null = menhir inactif
@@ -105,9 +113,7 @@ export interface Campaign {
   chapterSlices: string
   currentChapter: string | null
   chapterHistory: string
-  precursorLocation: number | null
-  guardianLocation: number | null
-  guardianName: string | null
+  markers: Marker[]
   menhirs: Menhir[]
   secrets: CampaignSecret[]
   locations: Location[]

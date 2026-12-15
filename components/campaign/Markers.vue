@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Précurseur, gardien et menhirs : où ils se trouvent sur le plateau
-import type { Campaign, Menhir, Replacement } from '~/types/campaign'
+import type { Campaign, Marker, Menhir, Replacement } from '~/types/campaign'
 import { resolveLocation } from '~/utils/games'
 import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
 
@@ -34,42 +34,42 @@ function readLocationInput(input: HTMLInputElement, label: string): number | nul
   return value
 }
 
-async function updateMarkerLocation(key: 'precursorLocation' | 'guardianLocation', label: string, event: Event) {
-  const value = readLocationInput(event.target as HTMLInputElement, label)
-  if (value === undefined) return
+// Précurseurs et gardiens : autant qu'il y en a sur le plateau
+const KINDS = { precursor: 'Précurseur', guardian: 'Gardien' } as const
+const markers = computed(() => props.campaign.markers ?? [])
+
+async function addMarker(kind: Marker['kind']) {
   try {
-    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body: { [key]: value } })
+    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'POST', body: { kind } })
     emit('changed')
   } catch (e) {
-    console.error('Erreur mise a jour ' + label + ':', e)
+    console.error('Erreur ajout pion:', e)
   }
 }
 
-async function updateGuardianName(event: Event) {
-  const name = (event.target as HTMLInputElement).value
+async function updateMarker(marker: Marker, field: 'name' | 'locationNumber', event: Event) {
+  const input = event.target as HTMLInputElement
+  let value: string | number | null | undefined = input.value
+  if (field === 'locationNumber') {
+    value = readLocationInput(input, KINDS[marker.kind])
+    if (value === undefined) { input.value = String(marker.locationNumber ?? ''); return }
+  }
   try {
-    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body: { guardianName: name } })
+    await $fetch(`/api/campaigns/${campaignId.value}/markers/${marker.id}`, { method: 'PUT', body: { [field]: value } })
     emit('changed')
   } catch (e) {
-    console.error('Erreur mise a jour gardien:', e)
+    console.error('Erreur mise a jour pion:', e)
   }
 }
 
-// Précurseur et gardien n'ont leur ligne que s'ils sont en jeu, ou si l'on vient de demander à en poser un
-const adding = ref({ precursor: false, guardian: false })
-const showPrecursor = computed(() => props.campaign.precursorLocation != null || adding.value.precursor)
-const showGuardian = computed(() => props.campaign.guardianLocation != null || !!props.campaign.guardianName || adding.value.guardian)
-
-async function removeMarker(which: 'precursor' | 'guardian') {
-  const label = which === 'precursor' ? 'le précurseur' : 'le gardien'
-  if (!await ask({ title: `Retirer ${label} ?`, text: `Il quitte le plateau. Vous pourrez en poser un de nouveau.`, confirm: 'Retirer' })) return
+async function deleteMarker(marker: Marker) {
+  const what = marker.kind === 'guardian' ? `le gardien${marker.name ? ' ' + marker.name : ''}` : 'ce précurseur'
+  if (!await ask({ title: `Retirer ${what} ?`, text: 'Il quitte le plateau.', confirm: 'Retirer' })) return
   try {
-    const body = which === 'precursor' ? { precursorLocation: null } : { guardianLocation: null, guardianName: null }
-    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body })
-    adding.value[which] = false
+    await $fetch(`/api/campaigns/${campaignId.value}/markers/${marker.id}`, { method: 'DELETE' })
     emit('changed')
   } catch (e) {
-    console.error('Erreur retrait ' + which + ':', e)
+    console.error('Erreur retrait pion:', e)
   }
 }
 
@@ -116,50 +116,31 @@ async function deleteMenhir(menhir: Menhir) {
 
 <template>
   <div class="mb-8 bg-stone-800/40 rounded-xl border border-stone-700 p-4 space-y-2">
-        <p v-if="!showPrecursor && !showGuardian && !campaign.menhirs.length" class="text-sm text-stone-300">Rien n'est posé sur le plateau.</p>
-        <div v-if="showPrecursor" class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
-          <span class="font-semibold text-stone-200 w-24">Précurseur :</span>
-          <span class="text-sm text-stone-400">Lieu</span>
+        <p v-if="!markers.length && !campaign.menhirs.length" class="text-sm text-stone-300">Rien n'est posé sur le plateau.</p>
+        <div v-for="k in markers" :key="`k${k.id}`" class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
+          <span class="font-semibold text-stone-200 w-24">{{ KINDS[k.kind] }} :</span>
           <input
-              :value="campaign.precursorLocation ?? ''"
-              type="text" inputmode="numeric" pattern="[0-9]*" placeholder="—"
-              class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
-              @change="updateMarkerLocation('precursorLocation', 'Précurseur', $event)"
-          />
-          <span v-if="campaign.precursorLocation && locationName(campaign.precursorLocation)" class="text-sm text-stone-400">
-            {{ locationName(campaign.precursorLocation) }}
-          </span>
-          <button
-              type="button"
-              class="ml-auto w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
-              title="Retirer le précurseur"
-              @click="removeMarker('precursor')"
-          >✕</button>
-        </div>
-
-        <div v-if="showGuardian" class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
-          <span class="font-semibold text-stone-200 w-24">Gardien :</span>
-          <input
-              :value="campaign.guardianName ?? ''"
-              type="text" placeholder="Nom du gardien"
+              v-if="k.kind === 'guardian'"
+              :value="k.name ?? ''"
+              type="text" placeholder="Nom du gardien" maxlength="80"
               class="flex-1 min-w-[8rem] min-h-[44px] px-3 bg-black/30 border border-stone-600 rounded text-white focus:outline-none focus:border-amber-500"
-              @change="updateGuardianName($event)"
+              :aria-label="`Nom du gardien`"
+              @change="updateMarker(k, 'name', $event)"
           />
-          <span class="text-sm text-stone-400">Lieu</span>
+          <span class="text-sm text-stone-300">Lieu</span>
           <input
-              :value="campaign.guardianLocation ?? ''"
+              :value="k.locationNumber ?? ''"
               type="text" inputmode="numeric" pattern="[0-9]*" placeholder="—"
               class="w-16 min-h-[44px] text-center bg-black/30 border border-stone-600 rounded text-amber-300 focus:outline-none focus:border-amber-500"
-              @change="updateMarkerLocation('guardianLocation', 'Gardien', $event)"
+              :aria-label="`Lieu : ${KINDS[k.kind]}`"
+              @change="updateMarker(k, 'locationNumber', $event)"
           />
-          <span v-if="campaign.guardianLocation && locationName(campaign.guardianLocation)" class="text-sm text-stone-400">
-            {{ locationName(campaign.guardianLocation) }}
-          </span>
+          <span v-if="k.locationNumber && locationName(k.locationNumber)" class="text-sm text-stone-300">{{ locationName(k.locationNumber) }}</span>
           <button
               type="button"
-              class="ml-auto w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
-              title="Retirer le gardien"
-              @click="removeMarker('guardian')"
+              class="ml-auto w-11 h-11 flex items-center justify-center text-stone-300 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+              :title="`Retirer : ${KINDS[k.kind]}`"
+              @click="deleteMarker(k)"
           >✕</button>
         </div>
 
@@ -196,9 +177,10 @@ async function deleteMenhir(menhir: Menhir) {
         </div>
 
         <div class="flex flex-wrap gap-2 pt-1">
-          <button v-if="!showPrecursor" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="adding.precursor = true">+ Ajouter le précurseur</button>
-          <button v-if="!showGuardian" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="adding.guardian = true">+ Ajouter un gardien</button>
-          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="addMenhir">+ Ajouter un menhir</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="addMarker('precursor')">+ Ajouter un précurseur</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="addMarker('guardian')">+ Ajouter un gardien</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" title="Correction à la main, sans rien payer" @click="addMenhir">+ Poser un menhir sans payer</button>
         </div>
+        <p class="text-sm text-stone-300">Pour activer un menhir en payant son coût : dans Exploration, touchez le symbole du menhir sur son lieu. Ici, on corrige seulement à la main.</p>
   </div>
 </template>

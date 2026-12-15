@@ -272,7 +272,7 @@ onUnmounted(() => {
         <!-- PLATEAU : ce qui est posé sur la table -->
         <section v-show="section === 'board'" aria-label="Plateau" class="grid gap-6 lg:grid-cols-2 items-start">
           <div v-if="game.hasGuardians">
-            <h2 class="mb-3 text-xl font-bold text-amber-400">Précurseur, gardien et menhirs</h2>
+            <h2 class="mb-3 text-xl font-bold text-amber-400">Précurseurs, gardiens et menhirs</h2>
             <CampaignMarkers :campaign="campaign" :location-names="locationNames" @changed="loadCampaign" @notice="locationNotice = $event" />
           </div>
           <div v-if="hasDials">

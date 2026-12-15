@@ -149,10 +149,9 @@ function charactersAt(number: number) {
 function menhirsAt(number: number) {
   return props.campaign.menhirs.filter(m => m.locationNumber && effective(m.locationNumber) === number)
 }
-// Nom du gardien s'il est sur cette carte ('' s'il n'a pas de nom), null sinon
-function guardianAt(number: number): string | null {
-  const c = props.campaign
-  return c.guardianLocation && effective(c.guardianLocation) === number ? (c.guardianName ?? '') : null
+// Gardiens et précurseurs posés sur cette carte
+function markersAt(number: number, kind: 'guardian' | 'precursor') {
+  return (props.campaign.markers ?? []).filter(m => m.kind === kind && m.locationNumber && effective(m.locationNumber) === number)
 }
 
 // ----- Wyrd : hors de portée d'un menhir actif, un lieu n'est plus visible -----
@@ -433,6 +432,14 @@ async function toggleAction(number: number) {
 // est relié et débite 1 énergie ; s'il refuse, on propose le déplacement spécial, sans coût ni contrôle
 // (un effet de jeu, une correction).
 const { ask } = useConfirm()
+// Gardien touché sur le plateau : vaincu, il quitte le plateau (sa carte retourne sous son paquet, à la table)
+async function defeatGuardian(id: number) {
+  const g = (props.campaign.markers ?? []).find(m => m.id === id)
+  if (!g) return
+  const name = g.name || 'Le gardien'
+  if (!await ask({ title: `${name} est vaincu ?`, text: 'Il quitte le plateau. Replacez sa carte au bas de son paquet Rencontre.', confirm: 'Gardien vaincu' })) return
+  await run(() => $fetch(`/api/campaigns/${props.campaign.id}/markers/${id}`, { method: 'DELETE' }), 'Impossible de retirer le gardien')
+}
 // Dernier voyage payé : dit en clair, parce que glisser un pion débite de l'énergie sans autre signe
 const travelNote = ref('')
 async function moveCharacter(id: number, number: number) {
@@ -816,11 +823,12 @@ watch(() => props.links, resetLinkForm)
             <BoardPawns
                 class="absolute inset-x-1 bottom-1"
                 :characters="charactersAt(c.tile.number)"
-                :guardian="guardianAt(c.tile.number)"
-                :precursor="!!campaign.precursorLocation && effective(campaign.precursorLocation) === c.tile.number"
+                :guardians="markersAt(c.tile.number, 'guardian')"
+                :precursors="markersAt(c.tile.number, 'precursor').length"
                 :editable="editable"
                 @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"
                 @drop-character="dropCharacter"
+                @guardian="defeatGuardian"
             />
           </template>
           <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin, on le touche pour le ressortir -->

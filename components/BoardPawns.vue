@@ -11,13 +11,14 @@ export interface PawnCharacter { id: number; characterType: string; playerName?:
 
 const props = defineProps<{
   characters: PawnCharacter[]
-  guardian: string | null   // nom du gardien présent, '' s'il n'a pas de nom, null s'il n'est pas là
-  precursor: boolean
+  guardians: { id: number; name: string | null }[] // gardiens présents sur cette carte
+  precursors: number                              // nombre de précurseurs présents
   editable?: boolean
 }>()
 const emit = defineEmits<{
   dragCharacter: [id: number, event: DragEvent]
   dropCharacter: [id: number, x: number, y: number] // lâché au doigt, à cet endroit de l'écran
+  guardian: [id: number] // gardien touché : l'écran propose de le déclarer vaincu
 }>()
 
 // Pion suivi au doigt : moved passe à vrai dès que le doigt s'écarte, pour ne pas prendre un simple appui pour un déplacement
@@ -67,19 +68,26 @@ function onTouchEnd() {
     </span>
 
     <!-- Gardien : bouclier rouge -->
-    <span v-if="guardian !== null" class="pawn rounded-md bg-red-700" :title="guardian ? `Gardien : ${guardian}` : 'Gardien'">
+    <component
+        :is="editable ? 'button' : 'span'"
+        v-for="g in guardians" :key="`g${g.id}`"
+        class="pawn rounded-md bg-red-700" :class="editable ? 'pointer-events-auto' : ''"
+        :type="editable ? 'button' : undefined"
+        :title="editable ? `Gardien${g.name ? ' : ' + g.name : ''} — toucher s'il est vaincu` : `Gardien${g.name ? ' : ' + g.name : ''}`"
+        @click.stop="editable && emit('guardian', g.id)"
+    >
       <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path d="M10 1l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V4z" />
       </svg>
-      <span>{{ guardian || 'Gardien' }}</span>
-    </span>
+      <span>{{ g.name || 'Gardien' }}</span>
+    </component>
 
     <!-- Précurseur : losange violet -->
-    <span v-if="precursor" class="pawn rounded-md bg-violet-700" title="Précurseur">
+    <span v-if="precursors" class="pawn rounded-md bg-violet-700" title="Précurseur">
       <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path d="M10 1l8 9-8 9-8-9z" />
       </svg>
-      <span>Précurseur</span>
+      <span>Précurseur<template v-if="precursors > 1"> ×{{ precursors }}</template></span>
     </span>
 
     <!-- Pion porté au doigt : il suit le doigt, un peu au-dessus pour rester visible -->
