@@ -187,6 +187,15 @@ function isOutOfRange(tile: BoardTile) {
   return wyrdOn.value && !lit.value.has(tile.number)
     && (noMenhir.value || uncovered.value.has(tile.number) || charactersAt(tile.number).length > 0)
 }
+// Avec la règle du Wyrd, c'est le menhir qui décide de ce qu'on voit : un lieu éclairé (ou ressorti
+// de la brume) est toujours montré face visible, et il se recouvre tout seul quand il sort de portée.
+function faceUp(tile: BoardTile) {
+  return tile.revealed || wyrdOn.value
+}
+function uncover(tile: BoardTile) {
+  setUncovered(tile.number, true)
+  if (!tile.revealed) setRevealed(tile, true)
+}
 // Pour la fenêtre du lieu : 'fog' = sous la brume, 'shown' = ressorti à la main, 'out' = visible mais hors de portée
 function wyrdState(tile: BoardTile): 'fog' | 'shown' | 'out' | null {
   if (isFogged(tile)) return 'fog'
@@ -589,10 +598,13 @@ watch(() => props.links, resetLinkForm)
         :campaign-id="campaign.id"
         :number="exploreTile.number"
         :name="locationName(exploreTile.number)"
-        :revealed="exploreTile.revealed"
+        :revealed="faceUp(exploreTile)"
+        :can-hide="!wyrdOn"
+        :menhir-label="game.hasGuardians && ((gameLocations[exploreTile.number]?.symbols ?? []).includes('menhir') || menhirsAt(exploreTile.number).length) ? game.labels.menhir : null"
+        @menhir="menhirAt = exploreTile.number; closeExplore()"
         :image="gameLocations[exploreTile.number]?.image ?? null"
         :wyrd="wyrdState(exploreTile)"
-        @uncover="setUncovered(exploreTile.number, true); closeExplore()"
+        @uncover="uncover(exploreTile); closeExplore()"
         @cover="setUncovered(exploreTile.number, false); closeExplore()"
         @reveal="setRevealed(exploreTile, true); closeExplore()"
         @hide="setRevealed(exploreTile, false); closeExplore()"
@@ -687,7 +699,7 @@ watch(() => props.links, resetLinkForm)
             class="relative overflow-hidden select-none"
             :class="[
               c.tile || c.closed ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
-              c.tile && isFogged(c.tile) ? 'wyrd-fog' : c.tile && !c.tile.revealed ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
+              c.tile && isFogged(c.tile) ? 'wyrd-fog' : c.tile && !faceUp(c.tile) ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
               editable ? 'cursor-pointer' : '',
               !c.tile && target && target.x === c.x && target.y === c.y ? 'border-2 border-amber-400 bg-amber-900/20' : '',
               !c.tile && !c.closed && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
@@ -699,7 +711,7 @@ watch(() => props.links, resetLinkForm)
             @drop.prevent="onCell(c)"
         >
           <template v-if="c.tile && !isFogged(c.tile)">
-            <template v-if="c.tile.revealed">
+            <template v-if="faceUp(c.tile)">
               <span v-if="gameLocations[c.tile.number]?.image" class="absolute inset-0 overflow-hidden">
                 <img
                     :src="`/content/${gameLocations[c.tile.number].image}${cell.w > 260 ? '' : '.thumb'}.jpg`"
@@ -710,7 +722,7 @@ watch(() => props.links, resetLinkForm)
                 />
               </span>
               <!-- Ligne 1 : numéro et nom. Ligne 2 : ce que le lieu contient (menhir, rêve…). Les pions sont en bas. -->
-              <div class="absolute top-1 left-1 right-1 flex flex-col items-start gap-1">
+              <div class="absolute z-10 top-1 left-1 right-1 flex flex-col items-start gap-1">
                 <p
                     v-if="showNumbers || showNames || !gameLocations[c.tile.number]?.image"
                     class="max-w-full px-1.5 py-0.5 rounded bg-black/70 text-white font-semibold leading-tight"
@@ -736,16 +748,10 @@ watch(() => props.links, resetLinkForm)
             <div v-if="isOutOfRange(c.tile)" class="wyrd-veil absolute inset-0 pointer-events-none flex items-center justify-center">
               <span class="px-2 py-1 rounded bg-black/80 border border-stone-300 text-white font-bold uppercase tracking-wide" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">Sous le Wyrd</span>
             </div>
-            <!-- Dos de la carte : seul le numéro est connu -->
+            <!-- Dos de la carte : seul le numéro est connu. On la touche pour la dévoiler. -->
             <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-1 text-center">
               <span class="font-bold text-amber-300/90" :class="cell.w > 160 ? 'text-4xl' : 'text-2xl'">{{ c.tile.number }}</span>
               <span class="text-xs text-stone-400">face cachée</span>
-              <button
-                  v-if="editable"
-                  type="button"
-                  class="min-h-[44px] px-3 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold text-white"
-                  @click.stop="setRevealed(c.tile, true)"
-              >Dévoiler</button>
             </div>
 
             <div v-if="selected === c.tile.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
