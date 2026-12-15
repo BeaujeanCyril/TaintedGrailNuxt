@@ -58,10 +58,22 @@ onMounted(async () => {
   loading.value = false
 })
 
-const groups = computed(() => [
-  { title: 'Tainted Grail', rows: characters.value.filter(c => c.tainted) },
-  { title: 'Kings of Ruin', rows: characters.value.filter(c => !c.tainted) }
+// Un onglet par plateau, plus un pour les personnages qui n'en ont pas ; puis un onglet par personnage
+const NONE = ''
+const tab = ref<string>(TG_SUPPORTS[0].id)
+const person = ref<string>('')
+const tabs = computed(() => [
+  ...supports.value.map(s => ({ id: s.id, label: `${s.letter} · ${s.label.replace('Support ', '')}` })),
+  { id: NONE, label: 'Sans plateau' }
 ])
+const board = computed(() => supports.value.find(s => s.id === tab.value) ?? null)
+const people = computed(() => characters.value.filter(c => c.support === tab.value))
+const current = computed(() => people.value.find(c => c.name === person.value) ?? people.value[0] ?? null)
+// Changer le plateau d'un personnage l'emmène dans l'autre onglet : on le suit
+function moved(c: CharacterRow) {
+  person.value = c.name
+  tab.value = c.support
+}
 function supportOf(c: CharacterRow) {
   return supports.value.find(s => s.id === c.support) ?? null
 }
@@ -103,90 +115,86 @@ function reset() {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <header class="bg-stone-800/50 border-b border-stone-700 py-4">
+    <header class="bg-stone-800/50 border-b border-stone-700 py-2">
       <div class="container mx-auto px-4">
         <NuxtLink to="/admin" class="text-stone-400 hover:text-amber-400 text-sm">← Administration</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-1">Personnages</h1>
-        <p class="text-stone-400 text-sm">
-          Ces valeurs servent à créer un personnage et à la « Fin de journée ». Un personnage déjà en campagne garde ses compteurs.
-        </p>
+        <p class="text-stone-400 text-xs">Servent à créer un personnage et à la « Fin de journée ». Un personnage déjà en campagne garde ses compteurs.</p>
       </div>
     </header>
 
-    <main class="container mx-auto px-4 py-6 pb-28">
+    <main class="container mx-auto px-4 py-4 pb-24">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else>
-        <!-- Plateaux -->
-        <h2 class="text-xl font-bold text-amber-400 mb-1">Plateaux Personnage</h2>
-        <p class="text-stone-400 text-sm mb-3">Un personnage posé sur un plateau en prend l'énergie, la santé et les seuils.</p>
-        <div class="grid gap-4 md:grid-cols-2 mb-8">
-          <fieldset v-for="s in supports" :key="s.id" class="p-4 bg-stone-800/60 border border-stone-700 rounded-xl">
-            <legend class="px-2 font-bold">
-              <span class="inline-flex items-center justify-center w-8 h-8 mr-1 rounded-full bg-stone-600 border border-white/70">{{ s.letter }}</span>
-              {{ s.label }}
-            </legend>
-            <div class="grid grid-cols-2 gap-3">
-              <label v-for="f in SUPPORT_FIELDS" :key="f.key" class="text-sm text-stone-300">
-                {{ f.label }}
-                <input v-model.number="s.values[f.key]" type="number" min="0" max="20" inputmode="numeric" class="field" />
-              </label>
-            </div>
-            <p class="mt-3 text-sm text-stone-400">
-              Énergie jusqu'à {{ s.values.energy + s.values.energyBonus }} avec les bonus · épuisé de 0 à {{ Math.max(s.values.exhaustedBelow - 1, 0) }} ·
-              folie de {{ s.values.madFrom }} à {{ s.values.terrorMax }}
-            </p>
-          </fieldset>
+        <!-- Onglets : un plateau, ou les personnages sans plateau -->
+        <div class="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Plateaux">
+          <button
+              v-for="t in tabs" :key="t.id" type="button" role="tab" class="tab"
+              :class="tab === t.id ? 'tab-on' : ''" :aria-selected="tab === t.id"
+              @click="tab = t.id; person = ''"
+          >{{ t.label }}</button>
         </div>
 
-        <!-- Personnages -->
-        <template v-for="g in groups" :key="g.title">
-          <h2 class="text-xl font-bold text-amber-400 mb-3">{{ g.title }}</h2>
-          <div class="grid gap-4 lg:grid-cols-2 mb-8">
-            <fieldset v-for="c in g.rows" :key="c.name" class="p-4 bg-stone-800/60 border border-stone-700 rounded-xl">
-              <legend class="px-2 font-bold text-lg">{{ c.name }}</legend>
-
-              <p v-if="c.anySupport" class="text-sm text-stone-300">
-                Pas de plateau à elle : on lui en choisit un libre à chaque campagne, et elle en prend l'énergie, la santé et la terreur.
-              </p>
-              <div v-else class="grid grid-cols-3 gap-3">
-                <label v-if="c.tainted" class="text-sm text-stone-300">
-                  Plateau
-                  <select v-model="c.support" class="field">
-                    <option value="">Aucun</option>
-                    <option v-for="s in supports" :key="s.id" :value="s.id">{{ s.letter }} · {{ s.label.replace('Support ', '') }}</option>
-                  </select>
-                </label>
-                <template v-if="supportOf(c)">
-                  <p class="text-sm text-stone-300">Énergie<span class="block min-h-[44px] pt-2 text-lg text-white">{{ supportOf(c)!.values.energy }}</span></p>
-                  <p class="text-sm text-stone-300">Santé<span class="block min-h-[44px] pt-2 text-lg text-white">{{ supportOf(c)!.values.health }}</span></p>
-                </template>
-                <template v-else>
-                  <label class="text-sm text-stone-300">Énergie<input v-model.number="c.energy" type="number" min="0" max="20" inputmode="numeric" class="field" /></label>
-                  <label class="text-sm text-stone-300">Santé<input v-model.number="c.health" type="number" min="0" max="20" inputmode="numeric" class="field" /></label>
-                </template>
-              </div>
-              <p v-if="supportOf(c)" class="text-sm text-stone-400">L'énergie, la santé et la terreur viennent du plateau.</p>
-
-              <template v-if="c.tainted">
-                <h3 class="mt-4 mb-1 text-sm font-semibold uppercase tracking-wide text-stone-400">Caractéristiques de départ</h3>
-                <div class="grid grid-cols-3 gap-3">
-                  <label v-for="t in TRAITS" :key="t.key" class="text-sm text-stone-300">
-                    {{ t.label }}
-                    <input v-model.number="c.traits[t.key]" type="number" min="0" max="20" inputmode="numeric" class="field" />
-                  </label>
-                </div>
-              </template>
-
-              <h3 class="mt-4 mb-1 text-sm font-semibold uppercase tracking-wide text-stone-400">Ressources de départ</h3>
-              <div class="grid grid-cols-3 gap-3">
-                <label v-for="k in RESOURCE_KEYS" :key="k" class="text-sm text-stone-300">
-                  {{ RESOURCE_LABELS[k] }}
-                  <input v-model.number="c.start[k]" type="number" min="0" max="20" inputmode="numeric" class="field" />
-                </label>
-              </div>
-            </fieldset>
+        <!-- Le plateau : ses sept valeurs sur une ligne -->
+        <section v-if="board" class="panel mb-3">
+          <div class="grid grid-cols-4 md:grid-cols-7 gap-2">
+            <label v-for="f in SUPPORT_FIELDS" :key="f.key" class="cell">
+              {{ f.label }}
+              <input v-model.number="board.values[f.key]" type="number" min="0" max="20" inputmode="numeric" class="field" />
+            </label>
           </div>
-        </template>
+          <p class="mt-2 text-xs text-stone-400">
+            Énergie jusqu'à {{ board.values.energy + board.values.energyBonus }} avec les bonus · épuisé de 0 à {{ Math.max(board.values.exhaustedBelow - 1, 0) }} ·
+            folie de {{ board.values.madFrom }} à {{ board.values.terrorMax }}
+          </p>
+        </section>
+
+        <!-- Onglets : les personnages de ce plateau -->
+        <p v-if="!people.length" class="text-stone-400 text-sm">Aucun personnage ici.</p>
+        <div v-else class="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Personnages">
+          <button
+              v-for="c in people" :key="c.name" type="button" role="tab" class="tab"
+              :class="current?.name === c.name ? 'tab-on' : ''" :aria-selected="current?.name === c.name"
+              @click="person = c.name"
+          >{{ c.name }}</button>
+        </div>
+
+        <section v-if="current" class="panel">
+          <p v-if="current.anySupport" class="mb-2 text-sm text-stone-300">
+            Pas de plateau à elle : on lui en choisit un libre à chaque campagne, et elle en prend l'énergie, la santé et la terreur.
+          </p>
+          <div v-else class="grid grid-cols-4 md:grid-cols-7 gap-2 mb-2">
+            <label v-if="current.tainted" class="cell col-span-2">
+              Plateau
+              <select v-model="current.support" class="field" @change="moved(current)">
+                <option value="">Aucun</option>
+                <option v-for="s in supports" :key="s.id" :value="s.id">{{ s.letter }} · {{ s.label.replace('Support ', '') }}</option>
+              </select>
+            </label>
+            <template v-if="!supportOf(current)">
+              <label class="cell">Énergie<input v-model.number="current.energy" type="number" min="0" max="20" inputmode="numeric" class="field" /></label>
+              <label class="cell">Santé<input v-model.number="current.health" type="number" min="0" max="20" inputmode="numeric" class="field" /></label>
+            </template>
+          </div>
+
+          <template v-if="current.tainted">
+            <h3 class="heading">Caractéristiques de départ</h3>
+            <div class="grid grid-cols-3 md:grid-cols-6 gap-2 mb-2">
+              <label v-for="t in TRAITS" :key="t.key" class="cell">
+                {{ t.label }}
+                <input v-model.number="current.traits[t.key]" type="number" min="0" max="20" inputmode="numeric" class="field" />
+              </label>
+            </div>
+          </template>
+
+          <h3 class="heading">Ressources de départ</h3>
+          <div class="grid grid-cols-3 md:grid-cols-6 gap-2">
+            <label v-for="k in RESOURCE_KEYS" :key="k" class="cell">
+              {{ RESOURCE_LABELS[k] }}
+              <input v-model.number="current.start[k]" type="number" min="0" max="20" inputmode="numeric" class="field" />
+            </label>
+          </div>
+        </section>
       </template>
     </main>
 
@@ -203,11 +211,25 @@ function reset() {
 </template>
 
 <style scoped>
+.tab {
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  border: 2px solid transparent;
+  background: rgb(68 64 60);
+  font-weight: 600;
+}
+.tab:hover { background: rgb(87 83 78); }
+/* Onglet choisi : fond, bordure claire et soulignement, pour ne pas dépendre de la couleur */
+.tab-on { background: rgb(217 119 6); border-color: white; text-decoration: underline; }
+.panel { padding: 0.75rem; border: 1px solid rgb(68 64 60); border-radius: 0.75rem; background: rgb(41 37 36 / 0.6); }
+.heading { margin: 0.25rem 0; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: rgb(168 162 158); }
+.cell { display: block; font-size: 0.75rem; line-height: 1.1; color: rgb(214 211 209); }
 .field {
   display: block;
   width: 100%;
   min-height: 44px;
-  margin-top: 0.25rem;
+  margin-top: 0.2rem;
   padding: 0 0.5rem;
   border-radius: 0.5rem;
   border: 1px solid rgb(87 83 78);
