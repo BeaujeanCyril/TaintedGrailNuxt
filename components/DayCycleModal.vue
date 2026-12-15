@@ -12,9 +12,13 @@ interface DuskReport {
 interface DawnReport {
   menhirs: { id: number; location: number | null; from: number; to: number | null; extinguished: boolean }[]
   characters: { id: number; name: string; health: Change; terror: Change; from: number; movedTo: number | null }[]
+  timeDials?: { id: number; label: string; from: number; to: number | null }[]
+  freedActions?: number
+  guardian?: { pending?: boolean; from: number; face?: string; to?: number | null; encounter?: string[] } | null
   noMenhirLeft: boolean
   reminders: string[]
 }
+const FACES: Record<string, string> = { N: 'vers le haut', E: 'vers la droite', S: 'vers le bas', W: 'vers la gauche', none: 'Rien', discard: 'Défausse' }
 
 const props = defineProps<{ campaignId: number; characters: { id: number; characterType: string; food?: number }[] }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -137,6 +141,22 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                 <template v-else> Plus aucun menhir actif : il reste sur place.</template>
               </li>
             </ul>
+            <ul v-if="dawn.timeDials?.length || dawn.freedActions" class="mb-3 space-y-1 text-sm">
+              <li v-for="d in dawn.timeDials ?? []" :key="d.id">
+                Cadran Temps « {{ d.label }} » : <strong v-if="d.to === null">retiré du jeu</strong><template v-else>{{ d.from }} → {{ d.to }}</template>
+              </li>
+              <li v-if="dawn.freedActions">Actions de lieu de nouveau disponibles : {{ dawn.freedActions }}</li>
+            </ul>
+            <p v-if="dawn.guardian" class="mb-3 p-2 rounded-lg border border-stone-500 text-sm">
+              <template v-if="dawn.guardian.pending">Gardien (lieu {{ dawn.guardian.from }}) : le dé sera lancé à la validation.</template>
+              <template v-else>
+                <strong>Dé Gardien : {{ FACES[dawn.guardian.face ?? ''] }}.</strong>
+                <template v-if="dawn.guardian.to === null"> Le gardien quitte le plateau : remettez sa carte sous son paquet.</template>
+                <template v-else-if="dawn.guardian.to === dawn.guardian.from"> Il reste au lieu {{ dawn.guardian.from }}.</template>
+                <template v-else> Il va du lieu {{ dawn.guardian.from }} au lieu {{ dawn.guardian.to }}.</template>
+                <strong v-if="dawn.guardian.encounter?.length"> Rencontre avec {{ dawn.guardian.encounter.join(', ') }} !</strong>
+              </template>
+            </p>
             <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">
               <li v-for="r in dawn.reminders" :key="r">{{ r }}</li>
             </ul>

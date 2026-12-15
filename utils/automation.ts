@@ -8,7 +8,8 @@ export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' |
 // Les règles de table d'un jeu (livret relu) : pour l'instant celles de La Chute d'Avalon
 const hasTableRules = (g: GameDef) => !!g.dayCycle
 
-export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; needs: (g: GameDef) => boolean }[] = [
+// off : coupé tant que le groupe ne l'active pas (règle dont un détail reste à confirmer)
+export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; needs: (g: GameDef) => boolean; off?: boolean }[] = [
   { key: 'wyrd', label: 'Wyrd', hint: "La brume recouvre les lieux hors de portée d'un menhir actif ; un menhir activé fait apparaître ses neuf lieux.", needs: g => g.hasWyrd },
   { key: 'day', label: 'Fin de journée', hint: 'Bouton « Fin de journée » : repos, cadrans des menhirs, pénalités du Wyrd.', needs: hasTableRules },
   { key: 'states', label: 'États du personnage', hint: 'Épuisé, Panique, Mourant et Fou sont affichés dès que les compteurs y mènent.', needs: hasTableRules },
@@ -17,7 +18,7 @@ export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; nee
   { key: 'actions', label: 'Actions', hint: 'Boutons Explorer (1 énergie) et Passer ; « a passé » est remis à zéro à l\'aube.', needs: hasTableRules },
   { key: 'exp', label: "Coût en expérience", hint: "Augmenter une caractéristique débite l'expérience selon le barème du livret.", needs: hasTableRules },
   { key: 'dials', label: 'Cadrans Temps et Quête', hint: "Cadrans libres ; ceux de Temps baissent seuls à l'aube, et les actions de lieu utilisées sont libérées.", needs: hasTableRules },
-  { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé.", needs: hasTableRules },
+  { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé. Faces supposées : 4 directions, Rien, Défausse (à vérifier sur le dé).", needs: hasTableRules, off: true },
   { key: 'encounter', label: 'Panneau de rencontre', hint: 'Aide au combat et à la diplomatie : potentiel, affinité, taille de main, traits, pile ou face.', needs: hasTableRules }
 ]
 
@@ -30,5 +31,6 @@ export function automationOn(campaign: AutomationState | null | undefined, key: 
   if (!def || !def.needs(getGame(campaign.game))) return false
   if (key === 'wyrd') return campaign.autoWyrd !== false
   if (key === 'day') return campaign.autoDay !== false
-  return (campaign.options as Record<string, unknown> | null)?.[key] !== false
+  const chosen = (campaign.options as Record<string, unknown> | null)?.[key]
+  return typeof chosen === 'boolean' ? chosen : !def.off
 }

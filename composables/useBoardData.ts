@@ -22,6 +22,8 @@ export interface BoardCampaign {
   autoWyrd: boolean // Wyrd automatique (réglage de la campagne)
   autoDay: boolean  // « Fin de journée » proposée
   options?: Record<string, boolean> | null // les autres automatismes (utils/automation.ts)
+  usedActions?: number[] // lieux dont l'action « une fois par jour » est prise
+  dials?: { id: number; kind: string; label: string; value: number; locationNumber: number | null }[]
 }
 export interface GameLocationInfo { number: number; name: string; image: string | null; symbols?: import('~/utils/locationSymbols').LocationSymbol[] }
 export type BoardLinks = Record<number, Partial<Record<Direction, number>>>

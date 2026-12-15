@@ -4,8 +4,8 @@
 // image : illustration du lieu, montrée en grand pour toute la table (jamais pour une carte face cachée)
 // wyrd : 'fog' = le lieu est sous la brume (on propose seulement de le ressortir),
 //        'shown' = ressorti à la main (on peut le recouvrir), 'out' = visible mais hors de portée
-const props = defineProps<{ campaignId: number; number: number; name: string; revealed: boolean; image?: string | null; canHide?: boolean; menhirLabel?: string | null; wyrd?: 'fog' | 'shown' | 'out' | null }>()
-const emit = defineEmits<{ reveal: []; hide: []; close: []; uncover: []; cover: []; menhir: [] }>()
+const props = defineProps<{ campaignId: number; number: number; name: string; revealed: boolean; image?: string | null; canHide?: boolean; menhirLabel?: string | null; actionUsed?: boolean | null; wyrd?: 'fog' | 'shown' | 'out' | null }>()
+const emit = defineEmits<{ reveal: []; hide: []; close: []; uncover: []; cover: []; menhir: []; toggleAction: [] }>()
 
 function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') emit('close')
@@ -54,6 +54,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold text-white"
               @click="emit('reveal')"
           >Dévoiler</button>
+          <button v-if="props.revealed && props.actionUsed !== null && props.actionUsed !== undefined" type="button" class="w-full min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :aria-pressed="props.actionUsed" title="Action « une fois par jour » : libérée à l'aube" @click="emit('toggleAction')">Action du lieu utilisée aujourd'hui : <strong>{{ props.actionUsed ? 'OUI' : 'non' }}</strong></button>
           <button v-if="props.revealed && props.menhirLabel" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('menhir')">{{ props.menhirLabel }}</button>
           <button v-if="props.revealed && props.canHide" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('hide')">Cacher la carte</button>
           <button v-if="props.wyrd === 'shown'" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('cover')">Recouvrir par le Wyrd</button>

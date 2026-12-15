@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
       menhirs: {
         orderBy: { id: 'asc' }
       },
-      boardTiles: true
+      boardTiles: true,
+      dials: { orderBy: { id: 'asc' } }
     }
   })
 

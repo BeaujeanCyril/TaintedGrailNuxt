@@ -2,7 +2,9 @@ import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation } from '~/utils/games'
 import { litLocations } from '~/utils/rules/wyrd'
-import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dreamKind, nearestLit, readTracks, rest, wyrdPenalty, type Tracks } from '~/utils/rules/day'
+import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dawnTimeDial, dreamKind, guardianMove, nearestLit, readTracks, rest, rollGuardianDie, wyrdPenalty, type GuardianFace, type Tracks } from '~/utils/rules/day'
+import { DIRECTIONS, effectiveSides, type LinkMap } from '~/utils/directions'
+import { automationOn } from '~/utils/automation'
 
 // Cours du Jour : applique à une campagne ce que calculent les règles (utils/rules/day.ts).
 // Chaque fonction sait aussi répondre « à blanc » (dryRun) : le compte rendu sans rien écrire,
@@ -12,7 +14,7 @@ async function loadDayCampaign(campaignId: number) {
   if (isNaN(campaignId)) throw createError({ statusCode: 400, statusMessage: 'ID campagne invalide' })
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    include: { characters: { orderBy: { id: 'asc' } }, menhirs: true, boardTiles: true, replacements: true }
+    include: { characters: { orderBy: { id: 'asc' } }, menhirs: true, boardTiles: true, replacements: true, dials: { orderBy: { id: 'asc' } } }
   })
   if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
   const game = getGame(campaign.game)
@@ -117,8 +119,51 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
     extinguished: d.next.extinguished
   }))
 
+  // Étape 4 : cadrans Temps, et actions de lieu « une fois par jour » de nouveau disponibles
+  const dialsOn = automationOn(campaign, 'dials')
+  const timeDials = dialsOn
+    ? campaign.dials.filter(d => d.kind === 'time').map(d => ({ id: d.id, label: d.label, from: d.value, to: dawnTimeDial(d.value) }))
+    : []
+  const freedActions = dialsOn ? campaign.usedActions.length : 0
+
+  // Étape 6 : le dé Gardien. Le tirage n'a lieu qu'à la validation : l'aperçu l'annonce seulement.
+  const guardianOn = automationOn(campaign, 'guardianDie') && campaign.guardianLocation !== null
+  let guardian: { from: number; face: GuardianFace; to: number | null; encounter: string[] } | { pending: true; from: number } | null = null
+  if (guardianOn) {
+    const from = resolve(campaign.guardianLocation!)
+    if (dryRun) guardian = { pending: true, from }
+    else {
+      const rows = await prisma.gameLocationLink.findMany({ where: { game: campaign.game } })
+      const links: LinkMap = {}
+      for (const r of rows) (links[r.number] ??= {})[r.direction as keyof LinkMap[number]] = r.neighbor
+      // Seuls comptent les lieux reliés qui sont sur le plateau et encore éclairés
+      const sides = effectiveSides(from, links, campaign.replacements)
+      const linked: Partial<Record<'N' | 'E' | 'S' | 'W', number>> = {}
+      for (const d of DIRECTIONS) {
+        const n = sides[d.key]
+        if (n && tiles.some(t => t.number === n) && (lit.size === 0 || lit.has(n))) linked[d.key] = n
+      }
+      const face = rollGuardianDie()
+      const move = guardianMove(face, linked)
+      const to = move === 'discard' ? null : move === 'stay' ? from : move
+      // Rencontre : les personnages qui se trouvent là où le gardien finit (après les déplacements de l'aube)
+      const place = (c: typeof campaign.characters[number]) => characters.find(x => x.id === c.id)?.movedTo ?? (c.locationNumber ? resolve(c.locationNumber) : null)
+      guardian = { from, face, to, encounter: to === null ? [] : campaign.characters.filter(c => place(c) === to).map(c => c.characterType) }
+    }
+  }
+
   if (!dryRun) {
     await prisma.$transaction([
+      ...timeDials.map(d => d.to === null
+        ? prisma.campaignDial.delete({ where: { id: d.id } })
+        : prisma.campaignDial.update({ where: { id: d.id }, data: { value: d.to } })),
+      prisma.campaign.update({
+        where: { id: campaignId },
+        data: {
+          ...(dialsOn ? { usedActions: [] } : {}),
+          ...(guardian && 'face' in guardian ? { guardianLocation: guardian.to } : {})
+        }
+      }),
       ...menhirs.map(m => prisma.menhir.update({ where: { id: m.id }, data: { intensity: m.to } })),
       ...characters.map(c => prisma.character.update({
         where: { id: c.id },
@@ -129,5 +174,7 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
     ])
     broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
   }
-  return { applied: !dryRun, menhirs, characters, noMenhirLeft: lit.size === 0, reminders: DAWN_REMINDERS }
+  // Ne rappeler que ce que l'appli n'a pas fait elle-même
+  const reminders = DAWN_REMINDERS.filter((_, i) => !(i === 0 && dialsOn) && !(i === 2 && guardianOn))
+  return { applied: !dryRun, menhirs, characters, timeDials, freedActions, guardian, noMenhirLeft: lit.size === 0, reminders }
 }

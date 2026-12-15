@@ -108,6 +108,29 @@ export function nearestLit(from: Tile, tiles: Tile[], lit: Set<number>): number 
   return best?.number ?? null
 }
 
+// Étape 4 : un cadran Temps baisse de 1 ; s'il ne peut plus baisser (il est à 1), il est retiré du jeu.
+// Les cadrans Quête ne bougent pas à l'aube.
+export function dawnTimeDial(value: number): number | null {
+  return value > 1 ? value - 1 : null
+}
+
+// Étape 6 : le dé Gardien (livret p. 12). Trois sortes de face : un point cardinal, Rien, Défausse.
+// LA RÉPARTITION N'EST PAS DANS LE LIVRET : on suppose un dé à six faces, une par direction, une
+// « Rien », une « Défausse ». À confirmer sur le dé (d'où l'interrupteur coupé par défaut).
+export const GUARDIAN_FACES = ['N', 'E', 'S', 'W', 'none', 'discard'] as const
+export type GuardianFace = typeof GUARDIAN_FACES[number]
+export function rollGuardianDie(random: () => number = Math.random): GuardianFace {
+  return GUARDIAN_FACES[Math.floor(random() * GUARDIAN_FACES.length)]
+}
+// Où va le gardien : le lieu relié dans la direction tirée ; si ce n'est pas possible, le lieu relié
+// doté du plus grand numéro ; s'il n'y en a aucun, il reste. linked : lieux reliés à celui du gardien.
+export function guardianMove(face: GuardianFace, linked: Partial<Record<'N' | 'E' | 'S' | 'W', number>>): number | 'stay' | 'discard' {
+  if (face === 'discard') return 'discard'
+  if (face === 'none') return 'stay'
+  const all = Object.values(linked).filter((n): n is number => typeof n === 'number')
+  return linked[face] ?? (all.length ? Math.max(...all) : 'stay')
+}
+
 // Ce que l'appli ne peut pas faire à la place de la table : à rappeler à l'aube, dans l'ordre du livret
 export const DAWN_REMINDERS = [
   'Réduisez de 1 les cadrans Temps et retirez 1 pion Temps de chaque lieu qui en a (les cadrans Quête ne bougent pas).',

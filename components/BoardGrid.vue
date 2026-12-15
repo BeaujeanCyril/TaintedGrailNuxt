@@ -412,6 +412,12 @@ async function setRevealed(tile: BoardTile, revealed: boolean) {
   }), 'Impossible de retourner la carte')
 }
 
+// Action « une fois par jour » d'un lieu : prise ou libre (elle se libère toute seule à l'aube)
+async function toggleAction(number: number) {
+  const used = !(props.campaign.usedActions ?? []).includes(number)
+  await run(() => $fetch(`/api/campaigns/${props.campaign.id}/used-actions`, { method: 'PUT', body: { number, used } }), "Impossible de noter l'action du lieu")
+}
+
 // Déplace un personnage. Avec la règle du voyage (utils/automation.ts), le serveur vérifie que le lieu
 // est relié et débite 1 énergie ; s'il refuse, on propose le déplacement spécial, sans coût ni contrôle
 // (un effet de jeu, une correction).
@@ -608,6 +614,8 @@ watch(() => props.links, resetLinkForm)
         :revealed="faceUp(exploreTile)"
         :can-hide="!wyrdOn"
         :menhir-label="game.hasGuardians && ((gameLocations[exploreTile.number]?.symbols ?? []).includes('menhir') || menhirsAt(exploreTile.number).length) ? game.labels.menhir : null"
+        :action-used="automationOn(campaign, 'dials') ? (campaign.usedActions ?? []).includes(exploreTile.number) : null"
+        @toggle-action="toggleAction(exploreTile.number)"
         @menhir="menhirAt = exploreTile.number; closeExplore()"
         :image="gameLocations[exploreTile.number]?.image ?? null"
         :wyrd="wyrdState(exploreTile)"
@@ -751,6 +759,7 @@ watch(() => props.links, resetLinkForm)
                 </p>
               </div>
             </template>
+            <span v-if="automationOn(campaign, 'dials') && (campaign.usedActions ?? []).includes(c.tile.number)" class="absolute right-1 top-1 z-10 px-1.5 rounded border border-white/80 bg-black/80 text-xs font-semibold text-white" title="Action « une fois par jour » déjà utilisée">Action utilisée</span>
             <!-- Hors de portée d'un menhir actif : voile hachuré et bandeau, lisibles sans la couleur -->
             <div v-if="isOutOfRange(c.tile)" class="wyrd-veil absolute inset-0 pointer-events-none flex items-center justify-center">
               <span class="px-2 py-1 rounded bg-black/80 border border-stone-300 text-white font-bold uppercase tracking-wide" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">Sous le Wyrd</span>
