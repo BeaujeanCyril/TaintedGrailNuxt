@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const [data] = validateCharacters(
     getGame(campaign.game),
     [body],
-    campaign.characters.map(c => c.characterType)
+    campaign.characters
   )
 
   const character = await prisma.character.create({

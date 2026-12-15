@@ -1,6 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { findCharacter, findSupport, getGame, resolveLocation } from '~/utils/games'
+import { characterSupport, getGame, resolveLocation } from '~/utils/games'
 import { litLocations } from '~/utils/rules/wyrd'
 import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dreamKind, nearestLit, rest, wyrdPenalty, type Tracks } from '~/utils/rules/day'
 
@@ -21,7 +21,7 @@ async function loadDayCampaign(campaignId: number) {
   // Les pistes viennent du plateau du personnage : sans plateau connu, on ne devine pas ses seuils
   const tracks = new Map<number, Tracks>()
   for (const c of campaign.characters) {
-    const support = findSupport(findCharacter(game, c.characterType)?.support)
+    const support = characterSupport(game, c)
     if (!support) {
       throw createError({ statusCode: 400, statusMessage: `Les pistes de ${c.characterType} ne sont pas connues` })
     }

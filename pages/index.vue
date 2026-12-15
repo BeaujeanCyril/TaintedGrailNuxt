@@ -16,6 +16,7 @@ interface Campaign {
 interface TeamMember {
   characterType: string
   playerName: string
+  support?: string | null // plateau choisi, pour un personnage qui n'en a pas à lui
 }
 
 const campaigns = ref<Campaign[]>([])
@@ -40,8 +41,12 @@ watch(newGame, () => { team.value = emptyTeam() })
 // Personnages proposés pour une ligne : ceux du jeu pas encore pris par une autre ligne
 function charactersFor(index: number) {
   if (!selectedGame.value) return []
-  const taken = team.value.filter((_, i) => i !== index).map(m => m.characterType).filter(Boolean)
-  return selectableCharacters(selectedGame.value, taken)
+  return selectableCharacters(selectedGame.value, others(index))
+}
+
+// Le reste de l'équipe, vu d'une ligne
+function others(index: number) {
+  return team.value.filter((m, i) => i !== index && m.characterType)
 }
 
 function addTeamMember() {
@@ -114,7 +119,7 @@ async function saveCampaign() {
         body: {
           name: newCampaignName.value.trim(),
           game: newGame.value,
-          characters: team.value.map(m => ({ characterType: m.characterType, playerName: m.playerName.trim() }))
+          characters: team.value.map(m => ({ characterType: m.characterType, playerName: m.playerName.trim(), support: m.support ?? null }))
         }
       })
       // Rediriger vers la nouvelle campagne
@@ -369,9 +374,10 @@ onMounted(loadCampaigns)
                 </p>
 
                 <div v-else class="space-y-2">
-                  <div v-for="(member, i) in team" :key="i" class="flex gap-2">
+                  <div v-for="(member, i) in team" :key="i" class="flex flex-wrap gap-2">
                     <select
                         v-model="member.characterType"
+                        @change="member.support = null"
                         class="flex-1 min-w-0 min-h-[44px] px-3 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none"
                     >
                       <option value="" disabled>Personnage…</option>
@@ -392,6 +398,7 @@ onMounted(loadCampaigns)
                         title="Retirer"
                         @click="removeTeamMember(i)"
                     >✕</button>
+                    <SupportChoice v-model="member.support" class="w-full" :game="selectedGame" :character-type="member.characterType" :team="others(i)" />
                   </div>
                   <button
                       v-if="team.length < MAX_CHARACTERS"

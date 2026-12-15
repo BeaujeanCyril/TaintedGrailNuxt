@@ -13,6 +13,7 @@ interface SupportRow { id: string; label: string; letter: string; values: Record
 interface CharacterRow {
   name: string
   tainted: boolean // personnage de Tainted Grail : il a un plateau et des caractéristiques
+  anySupport: boolean // pas de plateau à lui : choisi à chaque campagne
   support: string  // '' = aucun plateau
   energy: number | null
   health: number | null
@@ -38,6 +39,7 @@ function fill() {
   characters.value = allCharacters().map(c => ({
     name: c.name,
     tainted: taintedNames.has(c.name),
+    anySupport: !!c.anySupport,
     support: c.support ?? '',
     energy: c.energy,
     health: c.health,
@@ -69,9 +71,9 @@ function payload(): Roster {
   return {
     supports: Object.fromEntries(supports.value.map(s => [s.id, { ...s.values }])),
     characters: Object.fromEntries(characters.value.map(c => [c.name, {
-      support: c.tainted ? (c.support || null) : undefined,
-      energy: c.support ? undefined : c.energy,
-      health: c.support ? undefined : c.health,
+      support: c.tainted && !c.anySupport ? (c.support || null) : undefined,
+      energy: c.support || c.anySupport ? undefined : c.energy,
+      health: c.support || c.anySupport ? undefined : c.health,
       traits: c.tainted ? { ...c.traits } : undefined,
       start: Object.fromEntries(RESOURCE_KEYS.filter(k => c.start[k] > 0).map(k => [k, c.start[k]]))
     }]))
@@ -143,7 +145,10 @@ function reset() {
             <fieldset v-for="c in g.rows" :key="c.name" class="p-4 bg-stone-800/60 border border-stone-700 rounded-xl">
               <legend class="px-2 font-bold text-lg">{{ c.name }}</legend>
 
-              <div class="grid grid-cols-3 gap-3">
+              <p v-if="c.anySupport" class="text-sm text-stone-300">
+                Pas de plateau à elle : on lui en choisit un libre à chaque campagne, et elle en prend l'énergie, la santé et la terreur.
+              </p>
+              <div v-else class="grid grid-cols-3 gap-3">
                 <label v-if="c.tainted" class="text-sm text-stone-300">
                   Plateau
                   <select v-model="c.support" class="field">

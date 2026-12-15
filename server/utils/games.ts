@@ -1,18 +1,19 @@
-import { findCharacter, findSupport, MIN_CHARACTERS, MAX_CHARACTERS, TRAITS, type GameDef } from '~/utils/games'
+import { characterSupport, findCharacter, findSupport, MIN_CHARACTERS, MAX_CHARACTERS, TRAITS, type GameDef, type TeamSlot } from '~/utils/games'
 
 export interface CharacterInput {
   characterType: string
   playerName: string
+  support?: string | null // plateau choisi, pour un personnage qui n'en a pas à lui
 }
 
 // Valide une liste de personnages pour un jeu et renvoie les données à créer.
-// `existing` = noms déjà présents dans la campagne.
-export function validateCharacters(game: GameDef, inputs: CharacterInput[], existing: string[] = []) {
-  const seen = new Set(existing)
+// `existing` = personnages déjà présents dans la campagne.
+export function validateCharacters(game: GameDef, inputs: CharacterInput[], existing: TeamSlot[] = []) {
+  const seen = new Set(existing.map(e => e.characterType))
   const supports = new Map<string, string>() // support -> personnage qui l'occupe
-  for (const name of existing) {
-    const s = findCharacter(game, name)?.support
-    if (s) supports.set(s, name)
+  for (const e of existing) {
+    const s = characterSupport(game, e)
+    if (s) supports.set(s.id, e.characterType)
   }
   return inputs.map((input) => {
     const name = typeof input?.characterType === 'string' ? input.characterType : ''
@@ -27,15 +28,23 @@ export function validateCharacters(game: GameDef, inputs: CharacterInput[], exis
       throw createError({ statusCode: 400, statusMessage: `${def.name} est déjà dans cette campagne` })
     }
     seen.add(def.name)
-    if (def.support) {
-      const holder = supports.get(def.support)
+    // Un personnage sans plateau à lui prend celui qu'on lui choisit
+    let support = findSupport(def.support)
+    if (def.anySupport) {
+      support = findSupport(typeof input.support === 'string' ? input.support : undefined)
+      if (!support) {
+        throw createError({ statusCode: 400, statusMessage: `Choisissez le plateau de ${def.name}` })
+      }
+    }
+    if (support) {
+      const holder = supports.get(support.id)
       if (holder) {
         throw createError({
           statusCode: 400,
-          statusMessage: `${def.name} et ${holder} se jouent sur le même support (${findSupport(def.support)?.label}) : un seul des deux par équipe`
+          statusMessage: `${def.name} et ${holder} se jouent sur le même support (${support.label}) : un seul des deux par équipe`
         })
       }
-      supports.set(def.support, def.name)
+      supports.set(support.id, def.name)
     }
     const playerName = typeof input.playerName === 'string' ? input.playerName.trim() : ''
     if (!playerName) {
@@ -44,9 +53,10 @@ export function validateCharacters(game: GameDef, inputs: CharacterInput[], exis
     return {
       characterType: def.name,
       playerName,
-      energy: def.energy ?? 0,
-      health: def.health ?? 0,
-      terror: findSupport(def.support)?.terror ?? 0,
+      support: def.anySupport ? support!.id : null,
+      energy: (def.anySupport ? support!.energy : def.energy) ?? 0,
+      health: (def.anySupport ? support!.health : def.health) ?? 0,
+      terror: support?.terror ?? 0,
       // Ressources et caractéristiques de départ propres au personnage
       ...def.start,
       ...Object.fromEntries(TRAITS.map(t => [t.key, def.traits?.[t.key] ?? 0]))

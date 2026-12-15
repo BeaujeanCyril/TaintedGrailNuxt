@@ -6,7 +6,7 @@
 // Vue habituelle : un carré de 9 cartes ; le zoom élargit quand beaucoup de lieux sont reliés.
 // Tout se fait au toucher (on choisit, puis on touche la destination) ou au glisser-déposer.
 // Sur un écran tactile : un doigt fait glisser la carte, deux doigts la zooment.
-import { findCharacter, findSupport, getGame, resolveLocation } from '~/utils/games'
+import { characterSupport, findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
 import { cropFor, cropStyle, type Overlaps } from '~/utils/cardCrop'
@@ -141,7 +141,7 @@ function charactersAt(number: number) {
         ...c,
         color: def?.color ?? 'from-stone-500 to-stone-700',
         // La lettre du support (M, V, G, B) ; sans support, l'initiale du personnage
-        letter: findSupport(def?.support)?.letter ?? c.characterType.charAt(0).toUpperCase()
+        letter: characterSupport(game.value, c)?.letter ?? c.characterType.charAt(0).toUpperCase()
       }
     })
 }

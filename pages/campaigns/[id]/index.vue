@@ -159,9 +159,10 @@ const formError = ref('')
 // Character management
 const showCharacterModal = ref(false)
 const deleteCharacterConfirm = ref<Character | null>(null)
-const characterForm = ref({
+const characterForm = ref<{ characterType: string; playerName: string; support: string | null }>({
   characterType: '',
-  playerName: ''
+  playerName: '',
+  support: null // plateau choisi, pour un personnage qui n'en a pas à lui
 })
 const characterFormError = ref('')
 const charactersExpanded = ref(true)
@@ -266,7 +267,7 @@ function scrollToStatusLetter(letter: string) {
 // Personnages disponibles (non encore dans la campagne)
 const availableCharacterTypes = computed(() => {
   const usedTypes = campaign.value?.characters.map((c: Character) => c.characterType) ?? []
-  return selectableCharacters(game.value, usedTypes)
+  return selectableCharacters(game.value, campaign.value?.characters ?? [])
 })
 
 // Locations filtrees par recherche
@@ -468,7 +469,8 @@ function getExploredCount(entries: Entry[]) {
 function openCharacterModal() {
   characterForm.value = {
     characterType: availableCharacterTypes.value[0]?.name || '',
-    playerName: ''
+    playerName: '',
+    support: null
   }
   characterFormError.value = ''
   showCharacterModal.value = true
@@ -492,7 +494,8 @@ async function createCharacter() {
       method: 'POST',
       body: {
         characterType: characterForm.value.characterType,
-        playerName: characterForm.value.playerName.trim()
+        playerName: characterForm.value.playerName.trim(),
+        support: characterForm.value.support
       }
     })
     showCharacterModal.value = false
@@ -1821,7 +1824,7 @@ onUnmounted(() => {
                     v-for="charDef in availableCharacterTypes"
                     :key="charDef.name"
                     type="button"
-                    @click="characterForm.characterType = charDef.name"
+                    @click="characterForm.characterType = charDef.name; characterForm.support = null"
                     class="p-4 rounded-xl border-2 transition-all text-left"
                     :class="characterForm.characterType === charDef.name
                       ? 'border-amber-500 bg-amber-500/20'
@@ -1833,6 +1836,7 @@ onUnmounted(() => {
                   </div>
                 </button>
               </div>
+              <SupportChoice v-model="characterForm.support" class="mt-3" :game="game" :character-type="characterForm.characterType" :team="campaign?.characters ?? []" />
               <p v-if="availableCharacterTypes.length === 0" class="text-stone-500 text-sm mt-2">
                 Tous les personnages sont deja dans la campagne
               </p>

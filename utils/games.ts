@@ -56,6 +56,10 @@ export interface CharacterDef {
   // Support physique (Tainted Grail) : il fixe l'énergie, la santé et la couleur.
   // Deux personnages du même support ne peuvent pas être dans la même équipe.
   support?: string
+  // Personnage sans plateau à lui : il se joue sur un plateau libre, choisi pour chaque campagne
+  // (Character.support). hardSupports : plateaux déconseillés, plus difficiles à jouer avec lui.
+  anySupport?: boolean
+  hardSupports?: string[]
   color: string // classes Tailwind du dégradé de la carte
 }
 
@@ -182,9 +186,9 @@ const TG_CHARACTERS: CharacterDef[] = [
   onSupport('support-3', { name: 'Mabd', traits: traits(1, 2, 0, 1, 0, 1), start: { food: 1, reputation: 3, magic: 1 } }),
   onSupport('support-1', { name: 'Fyul', traits: traits(0, 1, 1, 1, 2, 0), start: { food: 2, magic: 2 } }),
   onSupport('support-4', { name: 'Sloan', traits: traits(0, 2, 0, 0, 2, 1), start: { food: 1, wealth: 3, magic: 1 } }),
-  // Jouable dans toutes les parties. Couleur à part (rouge), hors des quatre supports.
-  // TODO: son énergie et sa santé de départ.
-  { name: 'Niamh', energy: null, health: null, traits: traits(1, 1, 1, 1, 1, 1), start: { food: 1, wealth: 1 }, color: 'from-red-600 to-red-800' }
+  // Jouable dans toutes les parties, sur le plateau libre de son choix (le bleu est déconseillé :
+  // plus difficile). Trouvé par Cyril sur internet le 15 déc. 2026, pas dans un livret.
+  { name: 'Niamh', energy: null, health: null, anySupport: true, hardSupports: ['support-2'], traits: traits(1, 1, 1, 1, 1, 1), start: { food: 1, wealth: 1 }, color: 'from-red-600 to-red-800' }
 ]
 
 // Marge d'impression des illustrations de lieu : 2 % mesurés sur La Chute d'Avalon (101, 103, 104, 105).
@@ -375,10 +379,26 @@ export function suggestNextChapter(chapters: ChapterDef[], state: ChapterState):
   return next?.label ?? null
 }
 
+// Un personnage dans une équipe : son nom et, s'il n'a pas de plateau à lui, celui qu'on lui a choisi
+export interface TeamSlot { characterType: string; support?: string | null }
+
+// Plateau sur lequel un personnage est joué dans une campagne
+export function characterSupport(game: GameDef, slot: TeamSlot): SupportDef | undefined {
+  return findSupport(slot.support ?? findCharacter(game, slot.characterType)?.support)
+}
+
+// Plateaux encore libres à côté d'une équipe
+export function freeSupports(game: GameDef, team: TeamSlot[]): SupportDef[] {
+  const used = new Set(team.map(m => characterSupport(game, m)?.id).filter(Boolean))
+  return TG_SUPPORTS.filter(s => !used.has(s.id))
+}
+
 // Personnages encore choisissables à côté de ceux déjà pris : pas deux fois le même,
 // et pas deux personnages du même support (un seul support physique par couleur)
-export function selectableCharacters(game: GameDef, taken: string[]): CharacterDef[] {
-  const takenDefs = taken.map(n => findCharacter(game, n)).filter(Boolean) as CharacterDef[]
-  const usedSupports = new Set(takenDefs.map(c => c.support).filter(Boolean))
-  return game.characters.filter(c => !taken.includes(c.name) && !(c.support && usedSupports.has(c.support)))
+export function selectableCharacters(game: GameDef, team: TeamSlot[]): CharacterDef[] {
+  const taken = team.map(m => m.characterType)
+  const free = new Set(freeSupports(game, team).map(s => s.id))
+  return game.characters.filter(c => !taken.includes(c.name)
+    && !(c.support && !free.has(c.support))
+    && !(c.anySupport && free.size === 0))
 }
