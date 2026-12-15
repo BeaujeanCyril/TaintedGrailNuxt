@@ -3,7 +3,7 @@ import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
 import type { TraitKey } from '~/utils/games'
 import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
-import { trackLimit } from '~/utils/rules/day'
+import { readTracks, trackLimit } from '~/utils/rules/day'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 
 interface Entry {
@@ -504,6 +504,11 @@ async function createCharacter() {
   } catch (e: any) {
     characterFormError.value = e.data?.statusMessage || 'Erreur lors de la creation'
   }
+}
+
+// Énergie de base d'un personnage qui a une piste (au-dessus, ce sont des cases bonus) ; null sinon
+function energyBase(character: Character): number | null {
+  return readTracks((character as any).tracks)?.energy ?? null
 }
 
 async function updateCharacterStat(character: Character, stat: string, delta: number) {
@@ -1196,7 +1201,9 @@ onUnmounted(() => {
                   <span class="text-xs text-white/70">Energie</span>
                   <div class="flex items-center gap-1">
                     <button @click="updateCharacterStat(char, 'energy', -1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">-</button>
-                    <span class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}<span v-if="trackLimit(char.tracks, 'energy') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'energy') }}</span></span>
+                    <span v-if="energyBase(char) === null" class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}</span>
+                    <!-- Avec une piste : la valeur sur la base, et à part ce qui est du bonus (les cases au-dessus de la base) -->
+                    <span v-else class="text-center font-bold text-yellow-300" :title="`Base ${energyBase(char)}, bonus possible jusqu'à +${trackLimit(char.tracks, 'energy')! - energyBase(char)!}`">{{ Math.min(char.energy, energyBase(char)!) }}<span class="text-xs font-normal text-white/60">/{{ energyBase(char) }}</span><span v-if="char.energy > energyBase(char)!" class="ml-1 px-1 rounded bg-black/40 text-xs font-semibold text-white">bonus +{{ char.energy - energyBase(char)! }}</span></span>
                     <button @click="updateCharacterStat(char, 'energy', 1)" class="w-5 h-5 flex items-center justify-center text-white/70 hover:text-white hover:bg-black/30 rounded">+</button>
                   </div>
                 </div>
