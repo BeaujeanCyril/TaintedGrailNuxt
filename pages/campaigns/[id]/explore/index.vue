@@ -11,6 +11,16 @@ const campaignId = computed(() => parseInt(route.params.id as string))
 const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 const { tablet } = useTabletMode()
+// Fiches réduites des personnages sur les côtés du plateau : deux à gauche, deux à droite.
+// Le choix d'affichage est propre à l'appareil.
+const SHEETS_KEY = 'tg-explore-sheets'
+const sheets = ref(false)
+onMounted(() => { try { sheets.value = localStorage.getItem(SHEETS_KEY) === '1' } catch {} })
+function setSheets(on: boolean) {
+  sheets.value = on
+  try { localStorage.setItem(SHEETS_KEY, on ? '1' : '0') } catch {}
+}
+const team = computed(() => (campaign.value?.characters ?? []) as any[])
 const openNumber = ref('')
 const openError = ref('')
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -67,24 +77,39 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et il suffit de les toucher pour les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
-          <template v-if="tablet" #toolbar>
-            <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
-              <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
-              <input
-                  id="open-number-tablet"
-                  v-model="openNumber"
-                  type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
-                  class="w-full min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
-              />
-              <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ouvrir</button>
-              <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
-            </form>
-            <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
-          </template>
-        </BoardGrid>
+        <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
+        <div class="flex items-stretch gap-2">
+          <button
+              v-if="team.length" type="button"
+              class="shrink-0 w-11 rounded-xl border border-stone-500 bg-stone-800 hover:bg-stone-700 text-sm font-semibold text-white flex items-center justify-center"
+              :aria-pressed="sheets"
+              @click="setSheets(!sheets)"
+          ><span class="vertical whitespace-nowrap">{{ sheets ? 'Masquer les fiches' : 'Afficher les fiches' }}</span></button>
+          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :game="game" :states="automationOn(campaign, 'states')" />
+          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
+            <template v-if="tablet" #toolbar>
+              <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
+                <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
+                <input
+                    id="open-number-tablet"
+                    v-model="openNumber"
+                    type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°"
+                    class="w-full min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
+                />
+                <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Ouvrir</button>
+                <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
+              </form>
+              <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
+            </template>
+          </BoardGrid>
+          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :game="game" :states="automationOn(campaign, 'states')" />
+        </div>
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />
   </div>
 </template>
+
+<style scoped>
+.vertical { writing-mode: vertical-rl; transform: rotate(180deg); }
+</style>
