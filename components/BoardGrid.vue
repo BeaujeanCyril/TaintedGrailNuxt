@@ -5,6 +5,7 @@
 // et on les dévoile le moment venu.
 // Vue habituelle : un carré de 9 cartes ; le zoom élargit quand beaucoup de lieux sont reliés.
 // Tout se fait au toucher (on choisit, puis on touche la destination) ou au glisser-déposer.
+// Sur un écran tactile : un doigt fait glisser la carte, deux doigts la zooment.
 import { findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
@@ -23,6 +24,7 @@ const props = defineProps<{
   links: BoardLinks
   editable?: boolean
   heightClass?: string
+  fill?: boolean // le plateau occupe toute la hauteur que lui laisse son parent (mode tablette)
   cardBleed?: number // marge des illustrations réglée dans l'administration ; à défaut, celle du jeu
 }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -144,7 +146,8 @@ const unplaced = computed(() => {
 // ----- taille des cartes -----
 const viewport = ref<HTMLElement | null>(null)
 const size = ref({ w: 900, h: 600 })
-const visible = ref(3) // nombre de cartes visibles en hauteur et en largeur
+const visible = ref(3) // nombre de cartes visibles en hauteur et en largeur ; fractionnaire pendant un pincement
+const grid = ref<HTMLElement | null>(null)
 const maxVisible = computed(() => Math.max(3, bounds.value.cols, bounds.value.rows))
 const cell = computed(() => {
   const n = visible.value
@@ -176,8 +179,51 @@ function center() {
   })
 }
 function setVisible(n: number) {
-  visible.value = Math.min(maxVisible.value, Math.max(1, n))
+  visible.value = Math.min(maxVisible.value, Math.max(1, Math.round(n)))
   center()
+}
+
+// ----- zoom au pincement (deux doigts), et à la molette avec Ctrl (pavé tactile) -----
+// Le point sous les doigts reste sous les doigts : on note quelle fraction de la grille il
+// désigne, on change la taille des cartes, puis on fait défiler pour le ramener au même endroit.
+async function zoomAt(n: number, clientX: number, clientY: number) {
+  const view = viewport.value
+  const el = grid.value
+  if (!view || !el) return
+  const before = el.getBoundingClientRect()
+  const fx = (clientX - before.left) / before.width
+  const fy = (clientY - before.top) / before.height
+  visible.value = Math.min(maxVisible.value, Math.max(1, n))
+  await nextTick()
+  const after = el.getBoundingClientRect()
+  view.scrollLeft += after.left + fx * after.width - clientX
+  view.scrollTop += after.top + fy * after.height - clientY
+}
+let pinch: { distance: number; visible: number } | null = null
+function spread(e: TouchEvent) {
+  const [a, b] = [e.touches[0], e.touches[1]]
+  return {
+    distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2
+  }
+}
+function onTouchStart(e: TouchEvent) {
+  pinch = e.touches.length === 2 ? { distance: spread(e).distance, visible: visible.value } : null
+}
+function onTouchMove(e: TouchEvent) {
+  if (!pinch || e.touches.length !== 2) return
+  e.preventDefault() // sinon le navigateur zoome toute la page
+  const now = spread(e)
+  if (pinch.distance > 0 && now.distance > 0) zoomAt(pinch.visible * pinch.distance / now.distance, now.x, now.y)
+}
+function onTouchEnd(e: TouchEvent) {
+  if (e.touches.length < 2) pinch = null
+}
+function onWheel(e: WheelEvent) {
+  if (!e.ctrlKey) return
+  e.preventDefault()
+  zoomAt(visible.value * Math.exp(e.deltaY / 300), e.clientX, e.clientY)
 }
 
 onMounted(() => {
@@ -186,10 +232,25 @@ onMounted(() => {
       size.value = { w: entry.contentRect.width, h: entry.contentRect.height }
     })
     observer.observe(viewport.value)
+    // passive: false, pour pouvoir empêcher le zoom de page pendant un pincement
+    viewport.value.addEventListener('touchstart', onTouchStart, { passive: true })
+    viewport.value.addEventListener('touchmove', onTouchMove, { passive: false })
+    viewport.value.addEventListener('touchend', onTouchEnd, { passive: true })
+    viewport.value.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    viewport.value.addEventListener('wheel', onWheel, { passive: false })
   }
   center()
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  const el = viewport.value
+  if (!el) return
+  el.removeEventListener('touchstart', onTouchStart)
+  el.removeEventListener('touchmove', onTouchMove)
+  el.removeEventListener('touchend', onTouchEnd)
+  el.removeEventListener('touchcancel', onTouchEnd)
+  el.removeEventListener('wheel', onWheel)
+})
 watch(() => focus.value?.number, center)
 
 // ----- actions -----
@@ -385,7 +446,7 @@ watch(() => props.links, resetLinkForm)
 </script>
 
 <template>
-  <div>
+  <div :class="fill ? 'h-full flex flex-col' : ''">
     <!-- Barre : zoom, et ce qu'on est en train de faire -->
     <div class="flex flex-wrap items-center gap-2 mb-2">
       <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
@@ -533,8 +594,9 @@ watch(() => props.links, resetLinkForm)
     </SideDrawer>
 
     <!-- La grille -->
-    <div ref="viewport" class="overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="heightClass || 'h-[70dvh]'">
+    <div ref="viewport" class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
       <div
+          ref="grid"
           class="grid w-max mx-auto"
           :style="{ gridTemplateColumns: `repeat(${bounds.cols}, ${cell.w}px)`, gridAutoRows: `${cell.h}px`, gap: `${GAP}px`, padding: `${GAP}px` }"
       >
@@ -626,6 +688,8 @@ watch(() => props.links, resetLinkForm)
   font-size: 0.875rem;
 }
 .tool:hover { background: rgb(87 83 78); }
+/* Un doigt : le navigateur fait défiler la carte. Deux doigts : c'est le plateau qui zoome, pas la page. */
+.board-viewport { touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .tool-on { background: rgb(217 119 6); }
 /* Dos d'une carte Lieu : un tissage sombre, pour qu'on la distingue d'une case vide */
 .card-back {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Exploration d'un lieu : sa fiche, puis son journal
 import { getGame, resolveLocation } from '~/utils/games'
+import { useTabletMode } from '~/composables/useTabletMode'
 
 interface Campaign {
   id: number
@@ -12,6 +13,7 @@ interface Campaign {
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const number = computed(() => parseInt(route.params.number as string))
+const { tablet } = useTabletMode()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
 
@@ -33,7 +35,7 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <header class="bg-stone-800/50 border-b border-stone-700 py-6">
+    <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-6">
       <div class="container mx-auto px-4">
         <NuxtLink :to="`/campaigns/${campaignId}/explore`" class="text-stone-400 hover:text-amber-400 text-sm">← Exploration</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-2">{{ campaign?.name || 'Chargement…' }}</h1>
@@ -42,7 +44,7 @@ onMounted(async () => {
       </div>
     </header>
 
-    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4 py-8 max-w-4xl">
+    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4 max-w-4xl" :class="tablet ? 'py-4' : 'py-8'">
       <div v-if="replacedBy" class="mb-6 p-4 bg-red-900/30 border border-red-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
         <p class="text-red-200">
           <span class="font-semibold">Lieu retiré.</span>
@@ -58,5 +60,6 @@ onMounted(async () => {
       <GameLocationCard :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
     </main>
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" />
   </div>
 </template>

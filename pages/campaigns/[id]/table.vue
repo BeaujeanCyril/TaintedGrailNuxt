@@ -4,6 +4,8 @@
 import { getGame, resolveLocation } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 import { useBoardData } from '~/composables/useBoardData'
+import { useFullscreen } from '~/composables/useFullscreen'
+import { useTabletMode } from '~/composables/useTabletMode'
 
 type View = 'board' | 'scene' | 'both'
 const VIEWS: { key: View; label: string }[] = [
@@ -18,8 +20,10 @@ const { campaign, gameLocations, links, loading, cardBleed } = useBoardData(camp
 const game = computed(() => getGame(campaign.value?.game))
 
 const view = ref<View>('both')
-const screen = ref<HTMLElement | null>(null)
-const fullscreen = ref(false)
+const { tablet } = useTabletMode()
+const { fullscreen, toggleFullscreen } = useFullscreen()
+// Sans en-tête : en plein écran, ou en mode tablette (la barre du bas le remplace)
+const bare = computed(() => fullscreen.value || tablet.value)
 const card = ref<{ image: string; lang: string | null } | null>(null) // carte du verset en cours
 
 // Lieu où se trouve le groupe : celui qui réunit le plus de personnages
@@ -53,19 +57,6 @@ function setView(v: View) {
   try { localStorage.setItem('tg-table-view', v) } catch {}
 }
 
-function onFullscreenChange() {
-  fullscreen.value = !!document.fullscreenElement
-}
-
-async function toggleFullscreen() {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await screen.value?.requestFullscreen()
-  } catch (e) {
-    console.error('Plein écran refusé:', e)
-  }
-}
-
 // La carte de rencontre du verset en cours, s'il en a une (le texte du verset n'est pas gardé)
 watch(() => campaign.value?.readingVerse, async (verseId) => {
   card.value = null
@@ -83,14 +74,13 @@ onMounted(() => {
     const saved = localStorage.getItem('tg-table-view')
     if (saved && VIEWS.some(v => v.key === saved)) view.value = saved as View
   } catch {}
-  document.addEventListener('fullscreenchange', onFullscreenChange)
 })
-onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscreenChange))
 </script>
 
 <template>
-  <div ref="screen" class="min-h-screen bg-stone-900 text-white flex flex-col">
-    <header v-if="!fullscreen" class="bg-stone-800/50 border-b border-stone-700 py-4">
+  <!-- Mode tablette : l'écran fait exactement la hauteur de la tablette, le plateau prend ce qui reste -->
+  <div class="bg-stone-900 text-white flex flex-col" :class="tablet ? 'h-dvh overflow-hidden' : 'min-h-screen'">
+    <header v-if="!bare" class="bg-stone-800/50 border-b border-stone-700 py-4">
       <div class="container mx-auto px-4">
         <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-1">{{ campaign?.name || 'Chargement…' }}</h1>
@@ -101,12 +91,19 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
 
     <!-- Sans plateau à l'écran, les boutons de vue ont leur propre ligne ; sinon ils sont dans sa barre -->
     <div v-if="!boardShown" class="px-4 py-2 flex flex-wrap items-center gap-2">
-      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" :hide-fullscreen="tablet" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
     </div>
 
     <p v-if="loading" class="px-4 text-stone-400">Chargement…</p>
-    <main v-else-if="campaign" class="flex-1 px-4 pb-4 grid gap-4" :class="view === 'both' ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''">
-      <section v-if="view !== 'scene'" class="min-w-0 pt-2">
+    <main
+        v-else-if="campaign"
+        class="flex-1 grid"
+        :class="[
+          tablet ? 'min-h-0 px-2 pb-2 gap-2 grid-rows-[minmax(0,1fr)]' : 'px-4 pb-4 gap-4',
+          view === 'both' ? (tablet ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]') : ''
+        ]"
+    >
+      <section v-if="view !== 'scene'" class="min-w-0 pt-2" :class="tablet ? 'min-h-0' : ''">
         <p v-if="!campaign.boardTiles.length" class="text-stone-400">Le plateau est vide : posez les cartes depuis l'onglet Exploration.</p>
         <BoardGrid
             v-else
@@ -114,15 +111,16 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
             :game-locations="gameLocations"
             :links="links"
             :card-bleed="cardBleed"
+            :fill="tablet"
             :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
         >
           <template #toolbar>
-            <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+            <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" :hide-fullscreen="tablet" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
           </template>
         </BoardGrid>
       </section>
 
-      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center">
+      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center" :class="tablet ? 'min-h-0 overflow-y-auto' : ''">
         <template v-if="scene">
           <p class="text-stone-400 text-sm uppercase tracking-wide">Lieu {{ scene.number }}</p>
           <h2 class="text-3xl font-bold text-amber-400 text-center mb-3">{{ scene.name }}</h2>
@@ -149,5 +147,6 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
         </template>
       </section>
     </main>
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="table" />
   </div>
 </template>

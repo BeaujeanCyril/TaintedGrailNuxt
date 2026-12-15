@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
+import { useTabletMode } from '~/composables/useTabletMode'
 import type { TraitKey } from '~/utils/games'
 import { formatMenhirDial, parseMenhirDial } from '~/utils/rules/menhirs'
 import { getGame, findCharacter, describeCharacter, selectableCharacters, resolveLocation, pickStats, TRAITS, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
@@ -129,6 +130,7 @@ interface StatusItem {
 }
 
 const route = useRoute()
+const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 
 const campaign = ref<Campaign | null>(null)
@@ -996,10 +998,10 @@ onUnmounted(() => {
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <!-- Header -->
-    <header class="bg-stone-800/50 border-b border-stone-700 py-6">
+    <header class="bg-stone-800/50 border-b border-stone-700" :class="tablet ? 'py-2' : 'py-6'">
       <div class="container mx-auto px-4">
         <div class="flex items-center justify-between">
-          <div>
+          <div v-if="!tablet">
             <NuxtLink
                 to="/"
                 class="text-stone-400 hover:text-amber-400 text-sm flex items-center gap-1 mb-2 transition-colors"
@@ -1019,7 +1021,7 @@ onUnmounted(() => {
             </p>
             <CampaignTabs :campaign-id="campaignId" active="save" />
           </div>
-          <div class="flex gap-3">
+          <div class="flex gap-3" :class="tablet ? 'flex-wrap' : ''">
             <button
                 @click="openSaveModal"
                 class="px-4 py-3 bg-emerald-600 hover:bg-emerald-500 rounded-lg font-semibold transition-colors flex items-center gap-2"
@@ -2299,5 +2301,6 @@ onUnmounted(() => {
         </div>
       </div>
     </Teleport>
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="save" />
   </div>
 </template>

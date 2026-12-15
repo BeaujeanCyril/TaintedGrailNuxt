@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // Les deux espaces d'une campagne : l'état de la partie, et ce qu'on fait pendant la partie
+import { useTabletMode } from '~/composables/useTabletMode'
+
 defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' }>()
+const { setTablet } = useTabletMode()
 </script>
 
 <template>
@@ -23,5 +26,11 @@ defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' }>()
         :class="active === 'table' ? 'bg-amber-600 text-white' : 'bg-stone-700/60 text-stone-300 hover:bg-stone-700'"
         :aria-current="active === 'table' ? 'page' : undefined"
     >Écran du groupe</NuxtLink>
+    <button
+        type="button"
+        class="min-h-[44px] px-4 flex items-center rounded-lg font-semibold border border-stone-500 text-stone-200 hover:bg-stone-700"
+        title="Tablette posée sur la table : barre de navigation en bas, en-têtes masqués"
+        @click="setTablet(true)"
+    >Mode tablette</button>
   </nav>
 </template>

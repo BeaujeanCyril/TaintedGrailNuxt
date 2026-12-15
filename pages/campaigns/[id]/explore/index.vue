@@ -2,11 +2,13 @@
 // Espace Exploration : le plateau, puis l'accès direct à un lieu par son numéro
 import { getGame, resolveLocation } from '~/utils/games'
 import { useBoardData } from '~/composables/useBoardData'
+import { useTabletMode } from '~/composables/useTabletMode'
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const { campaign, gameLocations, links, loading, reload, cardBleed } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
+const { tablet } = useTabletMode()
 const openNumber = ref('')
 const openError = ref('')
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -25,7 +27,7 @@ async function open() {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <header class="bg-stone-800/50 border-b border-stone-700 py-4">
+    <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-4">
       <div class="container mx-auto px-4">
         <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-1">{{ campaign?.name || 'Chargement…' }}</h1>
@@ -34,7 +36,7 @@ async function open() {
       </div>
     </header>
 
-    <main class="container mx-auto px-4 py-6">
+    <main class="mx-auto px-4" :class="tablet ? 'py-3' : 'container py-6'">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else-if="campaign">
         <form class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="open">
@@ -60,8 +62,9 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et un bouton permet de les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable @changed="reload" />
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable :height-class="tablet ? 'h-[calc(100dvh-13rem)] min-h-[360px]' : undefined" @changed="reload" />
       </template>
     </main>
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" />
   </div>
 </template>
