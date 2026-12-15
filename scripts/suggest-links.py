@@ -11,6 +11,9 @@ suggestions.json à côté, par jeu :
             la suivante d'un tiers ; 16 = ex æquo.
   variants  les groupes de cartes qui partagent un emplacement (une carte et celle qui la
             remplace) : leurs propres bords sont presque identiques
+Écrit aussi overlaps.json : pour chaque carte, côté et candidate, la largeur de la bande de dessin
+que les deux cartes ont en commun, en part de l'image (largeur pour E et W, hauteur pour N et S).
+Elle sert à rogner chaque carte au plus juste ; une paire sans mesure nette n'y figure pas.
 Ce ne sont que des propositions : elles se valident dans l'administration. Demande Pillow.
 """
 import glob
@@ -49,6 +52,23 @@ def edge(image, side):
     return part.resize((round(EDGE_STEPS * W / H), 1), Image.BOX)
 
 
+def band(image, side, o):
+    # Bande de o pixels le long d'un bord, sans les coins (souvent abîmés par le cadre d'impression)
+    box = {'E': (W - o, 80, W, H - 80), 'W': (0, 80, o, H - 80), 'S': (80, H - o, W - 80, H), 'N': (80, 0, W - 80, o)}[side]
+    part = image.crop(box)
+    return part.resize((o, 290)) if side in 'EW' else part.resize((185, o))
+
+
+def measure_overlap(a, b, side):
+    # Largeur de la bande commune entre a et sa voisine b, ou None si aucune largeur ne se détache :
+    # sur un bord uni (ciel, mer, brume) toutes les largeurs se valent, la mesure ne dit rien.
+    scores = [(diff(band(a, side, o), band(b, OPPOSITE[side], o)), o) for o in range(12, 82, 2)]
+    best, o = min(scores)
+    if best > 12 or max(s for s, _ in scores) - best < 3:
+        return None
+    return o
+
+
 def diff(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / 3
 
@@ -56,6 +76,7 @@ def diff(a, b):
 def suggest(folder, o, continuous=False):
     strips = {}
     edges = {}
+    images = {}
     for path in glob.glob(os.path.join(folder, '*.jpg')):
         m = re.fullmatch(r'(\d+)\.jpg', os.path.basename(path))
         if not m or m.group(1) == '999':
@@ -63,6 +84,7 @@ def suggest(folder, o, continuous=False):
         image = Image.open(path).convert('RGB')
         if image.size != (W, H):
             image = image.resize((W, H))
+        images[int(m.group(1))] = image
         for side in 'NESW':
             strips[(int(m.group(1)), side)] = strip(image, side, o)
             edges[(int(m.group(1)), side)] = edge(image, side)
@@ -108,18 +130,34 @@ def suggest(folder, o, continuous=False):
             out = [{'number': m, 'score': round(16 / margin, 1)}]
             out += [{'number': x, 'score': round(16 * score / second, 1)} for score, x in mine[1:3]]
             sides[n][side] = out
-    return {'sides': sides, 'variants': variants}
+    # Bande commune avec chaque candidate. Jeu bord à bord : sans bande nette, il n'y en a pas (0).
+    overlaps = {}
+    for n in numbers:
+        for side in 'NESW':
+            for candidate in sides[n][side]:
+                m = candidate['number']
+                px = measure_overlap(images[n], images[m], side)
+                if px is None and continuous:
+                    px = 0
+                if px is not None:
+                    share = px / (W if side in 'EW' else H)
+                    overlaps.setdefault(n, {}).setdefault(side, {})[m] = round(share, 4)
+    return {'sides': sides, 'variants': variants}, overlaps
 
 
 def main():
     root = sys.argv[1]
     result = {}
+    overlaps = {}
     for folder in sorted(glob.glob(os.path.join(root, 'images', '*'))):
         game = os.path.basename(folder)
-        result[game] = suggest(folder, OVERLAP.get(game, DEFAULT_OVERLAP), game in CONTINUOUS)
+        result[game], overlaps[game] = suggest(folder, OVERLAP.get(game, DEFAULT_OVERLAP), game in CONTINUOUS)
         print(game, len(result[game]['sides']), 'cartes,', result[game]['variants'])
+        print('  bandes communes mesurées :', sum(len(v) for sides in overlaps[game].values() for v in sides.values()))
     with open(os.path.join(root, 'suggestions.json'), 'w', encoding='utf-8') as f:
         json.dump(result, f)
+    with open(os.path.join(root, 'overlaps.json'), 'w', encoding='utf-8') as f:
+        json.dump(overlaps, f)
 
 
 if __name__ == '__main__':

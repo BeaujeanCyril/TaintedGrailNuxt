@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Espace Exploration : le plateau, puis l'accès direct à un lieu par son numéro
+// Espace Exploration : la partie en cours. Le plateau n'y montre que les lieux éclairés par un
+// menhir actif (dans les jeux qui ont la règle du Wyrd), puis l'accès direct à un lieu par son numéro.
 import { getGame, resolveLocation } from '~/utils/games'
 import { useBoardData } from '~/composables/useBoardData'
 import { useTabletMode } from '~/composables/useTabletMode'
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
-const { campaign, gameLocations, links, loading, reload, cardBleed } = useBoardData(campaignId)
+const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 const { tablet } = useTabletMode()
 const openNumber = ref('')
@@ -62,7 +63,7 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et un bouton permet de les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable :height-class="tablet ? 'h-[calc(100dvh-10rem)] min-h-[360px]' : undefined" @changed="reload" />
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" wyrd editable :height-class="tablet ? 'h-[calc(100dvh-10rem)] min-h-[360px]' : undefined" @changed="reload" />
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />

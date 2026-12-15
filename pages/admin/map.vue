@@ -4,8 +4,9 @@
 // toucher une carte ouvre le volet de vérification de ses quatre côtés. Les cartes se déplacent :
 // glisser une carte sur une case libre la relie aux cartes qui touchent cette case.
 import { GAMES, getGame } from '~/utils/games'
-import { DIRECTIONS } from '~/utils/directions'
+import { DIRECTIONS, type Direction } from '~/utils/directions'
 import { buildMap, mergeSpots, sideOf, withoutCrossing, type Links, type Suggestions } from '~/utils/gameMap'
+import { cropFor, type Overlaps } from '~/utils/cardCrop'
 
 interface Info { number: number; name: string; image: string | null; spot: number | null; isRule?: boolean; apart?: boolean }
 const BOOK = 999
@@ -17,6 +18,7 @@ const locations = ref<Record<number, Info>>({})
 const rawLinks = ref<Links>({})
 const rawAttach = ref<Links>({}) // cartes accrochées : voisines par le dessin, sans passage
 const rawSuggestions = ref<Suggestions>({})
+const overlaps = ref<Overlaps>({}) // bande commune mesurée entre cartes voisines
 const loading = ref(true)
 const maxScore = ref(12)      // écart maximal d'une proposition retenue
 const useProposals = ref(true)
@@ -75,6 +77,15 @@ function join() {
   setSpot(n, selected.value)
 }
 const bleed = computed(() => bleedPercent.value / 100)
+// Rognage d'une carte d'après ses voisines sur la carte : la bande commune mesurée, sinon la marge du jeu
+function tileCrop(tiles: { number: number; x: number; y: number }[], t: { number: number; x: number; y: number }) {
+  const neighbors: Partial<Record<Direction, number>> = {}
+  for (const d of DIRECTIONS) {
+    const other = tiles.find(o => o.x === t.x + d.dx && o.y === t.y + d.dy)
+    if (other) neighbors[d.key] = other.number
+  }
+  return cropFor(t.number, neighbors, overlaps.value, bleed.value)
+}
 const cellHeight = computed(() => {
   const b = Math.round(1015 * bleed.value)
   return Math.round(cellWidth.value * (1488 - 2 * b) / (1015 - 2 * b))
@@ -177,11 +188,12 @@ async function load() {
     const [rows, sug, settings] = await Promise.all([
       $fetch<Info[]>('/api/game-locations', { query }),
       $fetch<Suggestions>('/api/game-link-suggestions', { query }),
-      $fetch<{ cardBleed: number; defaultCardBleed: number }>('/api/game-settings', { query })
+      $fetch<{ cardBleed: number; defaultCardBleed: number; overlaps?: Overlaps }>('/api/game-settings', { query })
     ])
     locations.value = Object.fromEntries(rows.map(r => [r.number, r]))
     rawSuggestions.value = sug
     bleedPercent.value = savedBleed.value = Math.round(settings.cardBleed * 1000) / 10
+    overlaps.value = settings.overlaps ?? {}
     defaultBleed.value = Math.round(settings.defaultCardBleed * 1000) / 10
     await loadLinks()
   } catch (e) {
@@ -328,7 +340,7 @@ onMounted(load)
                   @dragend="moving = null"
                   @click="selected = t.number"
               >
-                <LocationTileImage v-if="locations[t.number]?.image" :image="locations[t.number].image!" :bleed="bleed" :thumb="cellWidth <= 240" />
+                <LocationTileImage v-if="locations[t.number]?.image" :image="locations[t.number].image!" :bleed="bleed" :crop="tileCrop(island.tiles, t)" :thumb="cellWidth <= 240" />
                 <span
                     v-if="showNumbers || !locations[t.number]?.image"
                     class="absolute top-0.5 left-0.5 px-1 rounded font-bold text-xs"

@@ -2,6 +2,7 @@
 // Se recharge tout seul quand un autre appareil change quelque chose.
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import type { Direction } from '~/utils/directions'
+import type { Overlaps } from '~/utils/cardCrop'
 
 export interface BoardTile { id: number; number: number; x: number; y: number; revealed: boolean }
 export interface BoardCampaign {
@@ -35,6 +36,7 @@ export function useBoardData(campaignId: Ref<number>) {
   const links = ref<BoardLinks>({})
   const loading = ref(true)
   const cardBleed = ref<number | undefined>(undefined) // réglage du jeu, modifiable dans l'administration
+  const overlaps = ref<Overlaps>({}) // bande commune mesurée entre cartes voisines
 
   async function reload() {
     campaign.value = await $fetch<BoardCampaign>(`/api/campaigns/${campaignId.value}`)
@@ -50,7 +52,9 @@ export function useBoardData(campaignId: Ref<number>) {
       await reload()
       const rows = await $fetch<GameLocationInfo[]>('/api/game-locations', { query: { game: campaign.value!.game } })
       gameLocations.value = Object.fromEntries(rows.map(r => [r.number, r]))
-      cardBleed.value = (await $fetch<{ cardBleed: number }>('/api/game-settings', { query: { game: campaign.value!.game } })).cardBleed
+      const settings = await $fetch<{ cardBleed: number; overlaps: Overlaps }>('/api/game-settings', { query: { game: campaign.value!.game } })
+      cardBleed.value = settings.cardBleed
+      overlaps.value = settings.overlaps ?? {}
     } catch (e: any) {
       if (e.statusCode === 404) await navigateTo('/')
       console.error('Erreur chargement du plateau:', e)
@@ -61,5 +65,5 @@ export function useBoardData(campaignId: Ref<number>) {
     sync.connect()
   })
 
-  return { campaign, gameLocations, links, loading, reload, cardBleed }
+  return { campaign, gameLocations, links, loading, reload, cardBleed, overlaps }
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // Écran du groupe : ce que la table regarde pendant que le lecteur lit.
+// En mode tablette c'est l'onglet « Plateau », le carnet de la carte : tous les lieux posés depuis
+// le début, sans tenir compte du Wyrd, et modifiables (l'onglet Exploration, lui, montre la partie en cours).
 // On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
 import { getGame, resolveLocation } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -16,7 +18,7 @@ const VIEWS: { key: View; label: string }[] = [
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
-const { campaign, gameLocations, links, loading, cardBleed } = useBoardData(campaignId)
+const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 
 const view = ref<View>('both')
@@ -115,7 +117,10 @@ onMounted(() => {
             :game-locations="gameLocations"
             :links="links"
             :card-bleed="cardBleed"
+            :overlaps="overlaps"
+            :editable="tablet"
             :fill="tablet"
+            @changed="reload"
             :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
         >
           <template #toolbar>

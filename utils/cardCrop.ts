@@ -1,0 +1,41 @@
+// Rognage des illustrations de lieu. Deux cartes voisines portent chacune, sur leur bord commun,
+// une bande où le dessin de l'autre est répété : pour qu'elles se raccordent, chacune en retire
+// la moitié. La largeur de cette bande change d'une paire à l'autre : quand elle a été mesurée
+// (scripts/suggest-links.py, « overlaps »), on prend la mesure ; sinon la marge réglée pour le jeu.
+import type { Direction } from '~/utils/directions'
+
+// overlaps[a][côté][b] : largeur de la bande commune entre a et sa voisine b, en part de la
+// largeur (côtés E et W) ou de la hauteur (N et S) de l'image
+export type Overlaps = Record<number, Partial<Record<Direction, Record<number, number>>>>
+// Part de l'image retirée sur chaque bord
+export type Crop = Record<Direction, number>
+
+const IMAGE_W = 1015
+const IMAGE_H = 1488
+
+export function defaultCrop(bleed: number): Crop {
+  const vertical = bleed * IMAGE_W / IMAGE_H // la marge est la même en pixels sur les quatre bords
+  return { W: bleed, E: bleed, N: vertical, S: vertical }
+}
+
+// Rognage d'une carte d'après ses voisines affichées (aucune voisine de ce côté : la marge du jeu)
+export function cropFor(number: number, neighbors: Partial<Record<Direction, number>>, overlaps: Overlaps | undefined, bleed: number): Crop {
+  const crop = defaultCrop(bleed)
+  for (const d of Object.keys(neighbors) as Direction[]) {
+    const measured = overlaps?.[number]?.[d]?.[neighbors[d]!]
+    if (measured !== undefined) crop[d] = measured / 2
+  }
+  return crop
+}
+
+// Place l'image dans sa case : la partie gardée remplit exactement la case
+export function cropStyle(crop: Crop) {
+  const w = 1 - crop.W - crop.E
+  const h = 1 - crop.N - crop.S
+  return {
+    left: `${(-crop.W / w) * 100}%`,
+    top: `${(-crop.N / h) * 100}%`,
+    width: `${(1 / w) * 100}%`,
+    height: `${(1 / h) * 100}%`
+  }
+}

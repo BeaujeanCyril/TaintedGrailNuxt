@@ -317,6 +317,7 @@ model GameLinkSuggestion {
 model GameSetting {
   game      String @id
   cardBleed Float? // marge rognée sur chaque bord des illustrations, en part de la largeur
+  overlaps  Json?  // bande commune mesurée entre cartes voisines : { carte: { côté: { voisine: part de l'image } } }
 }
 
 // Cartes voisines par le dessin mais sans clé de direction entre elles : on ne passe pas de

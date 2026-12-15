@@ -1,19 +1,11 @@
 <script setup lang="ts">
 // Illustration d'une carte Lieu rognée de sa marge d'impression, pour que deux cartes posées
 // bord à bord se raccordent. Remplit son parent, qui doit être positionné.
-const props = defineProps<{ image: string; bleed: number; thumb?: boolean }>()
+// crop : rognage propre à cette carte (mesuré avec ses voisines) ; à défaut, la marge bleed.
+import { cropStyle, defaultCrop, type Crop } from '~/utils/cardCrop'
 
-const W = 1015
-const H = 1488
-const box = computed(() => {
-  const b = Math.round(W * props.bleed)
-  return {
-    left: `${(-b / (W - 2 * b)) * 100}%`,
-    top: `${(-b / (H - 2 * b)) * 100}%`,
-    width: `${(W / (W - 2 * b)) * 100}%`,
-    height: `${(H / (H - 2 * b)) * 100}%`
-  }
-})
+const props = defineProps<{ image: string; bleed: number; crop?: Crop; thumb?: boolean }>()
+const box = computed(() => cropStyle(props.crop ?? defaultCrop(props.bleed)))
 </script>
 
 <template>

@@ -2,6 +2,7 @@
 // Exploration d'un lieu : sa fiche, puis son journal
 import { getGame, resolveLocation } from '~/utils/games'
 import { useTabletMode } from '~/composables/useTabletMode'
+import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 interface Campaign {
   id: number
@@ -60,6 +61,6 @@ onMounted(async () => {
       <GameLocationCard :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
     </main>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" />
+    <TabletBar v-if="tablet" :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" />
   </div>
 </template>

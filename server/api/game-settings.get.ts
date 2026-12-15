@@ -6,5 +6,5 @@ export default defineEventHandler(async (event) => {
   const { game } = getQuery(event)
   const def = getGame(typeof game === 'string' ? game : null)
   const stored = await prisma.gameSetting.findUnique({ where: { game: def.id } })
-  return { game: def.id, cardBleed: stored?.cardBleed ?? def.cardBleed, defaultCardBleed: def.cardBleed }
+  return { game: def.id, cardBleed: stored?.cardBleed ?? def.cardBleed, defaultCardBleed: def.cardBleed, overlaps: stored?.overlaps ?? {} }
 })

@@ -59,6 +59,17 @@ if (!suggestions) {
   }
 }
 
+// Bandes communes mesurées entre cartes voisines (scripts/suggest-links.py) : rognage des illustrations
+const overlaps = await read('overlaps.json').catch(() => null)
+if (!overlaps) {
+  console.log('Pas de overlaps.json : rognage par paire non importé.')
+} else {
+  for (const [game, map] of Object.entries(overlaps)) {
+    await prisma.gameSetting.upsert({ where: { game }, create: { game, overlaps: map }, update: { overlaps: map } })
+    console.log(`${game} : bandes communes de ${Object.keys(map).length} cartes`)
+  }
+}
+
 const verses = await read('verses.json').catch(() => null)
 if (!verses) {
   console.log('Pas de verses.json : journal non importé.')

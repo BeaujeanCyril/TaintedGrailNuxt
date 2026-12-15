@@ -86,6 +86,8 @@ export interface GameDef {
   hasTraits: boolean
   // Ligne « Précurseur / Gardien » sous les personnages (Tainted Grail)
   hasGuardians: boolean
+  // Le Wyrd recouvre les lieux hors de portée d'un menhir actif (utils/rules/wyrd.ts)
+  hasWyrd: boolean
   characters: CharacterDef[]
   // Chapitres dans l'ordre. Vide = pas encore renseigné.
   chapters: ChapterDef[]
@@ -180,6 +182,9 @@ const TG_CARD_BLEED: Partial<Record<GameId, number>> = {
   'tg-dernier-chevalier': 0.026
 }
 
+// Jeux où la règle du Wyrd est vérifiée. Les autres boîtes y entreront une fois leur livret relu.
+const WYRD_GAMES: GameId[] = ['tg-chute-avalon']
+
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-chute-avalon': [
     { label: '1', parts: 6 },
@@ -211,6 +216,7 @@ function tainted(id: GameId, subtitle: string): GameDef {
     ],
     hasTraits: true,
     hasGuardians: true,
+    hasWyrd: WYRD_GAMES.includes(id),
     characters: TG_CHARACTERS,
     chapters: TG_CHAPTERS[id] ?? [],
     hasReplacements: true,
@@ -233,6 +239,7 @@ export const GAMES: GameDef[] = [
     ],
     hasTraits: false,
     hasGuardians: false,
+    hasWyrd: false,
     characters: withColors([
       { name: 'Iunis', energy: 6, health: 9 },
       { name: 'Gerdwyn', energy: 6, health: 8 },

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Petite fenêtre ouverte en touchant une carte du plateau : l'explorer, la cacher (la remettre
 // face cachée) ou annuler ; la dévoiler si elle est face cachée. Le reste est dans le volet « Gestion ».
-const props = defineProps<{ campaignId: number; number: number; name: string; revealed: boolean }>()
+// image : illustration du lieu, montrée en grand pour toute la table (jamais pour une carte face cachée)
+const props = defineProps<{ campaignId: number; number: number; name: string; revealed: boolean; image?: string | null }>()
 const emit = defineEmits<{ reveal: []; hide: []; close: [] }>()
 
 function onKey(event: KeyboardEvent) {
@@ -20,9 +21,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         aria-labelledby="board-tile-title"
         @click.self="emit('close')"
     >
-      <div class="w-full max-w-xs p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl">
+      <div class="w-full p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl max-h-full overflow-y-auto" :class="props.revealed && props.image ? 'max-w-md' : 'max-w-xs'">
         <p class="text-sm uppercase tracking-wide text-stone-400">Lieu {{ props.number }}</p>
         <h2 id="board-tile-title" class="text-lg font-bold text-amber-400 mb-3">{{ props.revealed ? props.name : 'Carte face cachée' }}</h2>
+        <img
+            v-if="props.revealed && props.image"
+            :src="`/content/${props.image}.jpg`"
+            :alt="`Illustration : ${props.name}`"
+            class="mb-3 mx-auto rounded-lg object-contain max-w-full max-h-[62dvh]"
+        />
         <div class="flex flex-wrap gap-2">
           <NuxtLink
               v-if="props.revealed"

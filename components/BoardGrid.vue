@@ -9,6 +9,8 @@
 import { findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
+import { cropFor, cropStyle, type Overlaps } from '~/utils/cardCrop'
+import { litLocations } from '~/utils/rules/wyrd'
 import type { TileAction } from '~/components/BoardTileSymbols.vue'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 import { useTabletMode } from '~/composables/useTabletMode'
@@ -28,6 +30,8 @@ const props = defineProps<{
   heightClass?: string
   fill?: boolean // le plateau occupe toute la hauteur que lui laisse son parent (mode tablette)
   cardBleed?: number // marge des illustrations réglée dans l'administration ; à défaut, celle du jeu
+  overlaps?: Overlaps // bande commune mesurée entre cartes voisines, pour un raccord exact
+  wyrd?: boolean // ne montrer que les lieux éclairés par un menhir actif (si le jeu a cette règle)
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -45,12 +49,6 @@ const game = computed(() => getGame(props.campaign.game))
 const { tablet } = useTabletMode()
 const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
-const imageBox = computed(() => ({
-  left: `${(-bleed.value / (IMAGE_W - 2 * bleed.value)) * 100}%`,
-  top: `${(-bleed.value / (IMAGE_H - 2 * bleed.value)) * 100}%`,
-  width: `${(IMAGE_W / (IMAGE_W - 2 * bleed.value)) * 100}%`,
-  height: `${(IMAGE_H / (IMAGE_H - 2 * bleed.value)) * 100}%`
-}))
 const tiles = computed(() => props.campaign.boardTiles)
 const tileAt = computed(() => new Map(tiles.value.map(t => [`${t.x},${t.y}`, t])))
 const placed = computed(() => new Set(tiles.value.map(t => t.number)))
@@ -65,6 +63,16 @@ function locationName(number: number) {
 }
 function direction(key: Direction) {
   return DIRECTIONS.find(d => d.key === key)!
+}
+
+// Rognage de l'illustration d'une carte : d'après ses voisines face visible, côté par côté
+function imageBox(tile: BoardTile) {
+  const neighbors: Partial<Record<Direction, number>> = {}
+  for (const d of DIRECTIONS) {
+    const other = tileAt.value.get(`${tile.x + d.dx},${tile.y + d.dy}`)
+    if (other?.revealed) neighbors[d.key] = other.number
+  }
+  return cropStyle(cropFor(tile.number, neighbors, props.overlaps, props.cardBleed ?? game.value.cardBleed))
 }
 
 // ----- étendue de la grille : les cartes posées, une marge libre autour, au moins 3 x 3 -----
@@ -136,6 +144,18 @@ function menhirsAt(number: number) {
 function guardianAt(number: number): string | null {
   const c = props.campaign
   return c.guardianLocation && effective(c.guardianLocation) === number ? (c.guardianName ?? '') : null
+}
+
+// ----- Wyrd : hors de portée d'un menhir actif, un lieu n'est plus visible -----
+// Le volet de gestion montre tout : on doit pouvoir corriger une carte que le Wyrd recouvre.
+const wyrdOn = computed(() => !!props.wyrd && game.value.hasWyrd && !managing.value)
+const lit = computed(() => litLocations(tiles.value, props.campaign.menhirs, effective))
+// Un lieu où se trouve un personnage reste en jeu, même hors de portée
+function isFogged(tile: BoardTile) {
+  return wyrdOn.value && !lit.value.has(tile.number) && !charactersAt(tile.number).length
+}
+function isOutOfRange(tile: BoardTile) {
+  return wyrdOn.value && !lit.value.has(tile.number) && charactersAt(tile.number).length > 0
 }
 
 // Lieux connus de la campagne qui ne sont pas encore sur le plateau
@@ -423,6 +443,7 @@ function onCell(c: Cell) {
   const p = pending.value
   if (c.tile) {
     if (p?.kind === 'char') return moveCharacter(p.id, c.tile.number)
+    if (isFogged(c.tile)) return // sous le Wyrd : on peut y amener un personnage, rien d'autre
     pending.value = null
     target.value = null
     selected.value = selected.value === c.tile.number ? null : c.tile.number
@@ -534,6 +555,7 @@ watch(() => props.links, resetLinkForm)
         :number="exploreTile.number"
         :name="locationName(exploreTile.number)"
         :revealed="exploreTile.revealed"
+        :image="gameLocations[exploreTile.number]?.image ?? null"
         @reveal="setRevealed(exploreTile, true); closeExplore()"
         @hide="setRevealed(exploreTile, false); closeExplore()"
         @close="closeExplore()"
@@ -612,6 +634,10 @@ watch(() => props.links, resetLinkForm)
       </template>
     </SideDrawer>
 
+    <p v-if="wyrdOn && tiles.length && !lit.size" class="mb-2 p-2 bg-violet-950/60 border border-violet-800 rounded text-violet-100 text-sm">
+      Aucun menhir actif sur le plateau : tout est sous le Wyrd. Les cartes déjà posées restent visibles dans l'onglet Plateau.
+    </p>
+
     <!-- La grille -->
     <div ref="viewport" class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
       <div
@@ -627,7 +653,7 @@ watch(() => props.links, resetLinkForm)
             class="relative overflow-hidden select-none"
             :class="[
               c.tile || c.closed ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
-              c.tile && !c.tile.revealed ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
+              c.tile && isFogged(c.tile) ? 'wyrd-fog' : c.tile && !c.tile.revealed ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
               editable ? 'cursor-pointer' : '',
               !c.tile && target && target.x === c.x && target.y === c.y ? 'border-2 border-amber-400 bg-amber-900/20' : '',
               !c.tile && !c.closed && editable && pending && pending.kind !== 'char' ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
@@ -638,7 +664,7 @@ watch(() => props.links, resetLinkForm)
             @dragover.prevent
             @drop.prevent="onCell(c)"
         >
-          <template v-if="c.tile">
+          <template v-if="c.tile && !isFogged(c.tile)">
             <template v-if="c.tile.revealed">
               <span v-if="gameLocations[c.tile.number]?.image" class="absolute inset-0 overflow-hidden">
                 <img
@@ -646,11 +672,12 @@ watch(() => props.links, resetLinkForm)
                     alt=""
                     draggable="false"
                     class="absolute max-w-none object-fill"
-                    :style="imageBox"
+                    :style="imageBox(c.tile)"
                 />
               </span>
               <p class="absolute top-1 left-1 right-1 flex flex-wrap items-center gap-1">
                 <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
+                <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-violet-900/90 text-violet-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
                 <BoardTileSymbols
                     :symbols="gameLocations[c.tile.number]?.symbols ?? []"
                     :labels="symbolLabels"
@@ -691,6 +718,8 @@ watch(() => props.links, resetLinkForm)
                 @drop-character="dropCharacter"
             />
           </template>
+          <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin -->
+          <span v-else-if="c.tile" class="sr-only">Lieu sous le Wyrd</span>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
           <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-600 text-2xl">+</span>
         </div>
@@ -712,6 +741,14 @@ watch(() => props.links, resetLinkForm)
 /* Un doigt : le navigateur fait défiler la carte. Deux doigts : c'est le plateau qui zoome, pas la page. */
 .board-viewport { touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .tool-on { background: rgb(217 119 6); }
+/* Lieu recouvert par le Wyrd : une brume sombre et violette */
+.wyrd-fog {
+  background-color: rgb(24 20 32);
+  background-image:
+    radial-gradient(ellipse at 30% 25%, rgb(91 60 130 / 0.45), transparent 55%),
+    radial-gradient(ellipse at 75% 70%, rgb(60 70 110 / 0.4), transparent 60%),
+    radial-gradient(ellipse at 50% 50%, rgb(20 16 28 / 0.6), transparent 80%);
+}
 /* Dos d'une carte Lieu : un tissage sombre, pour qu'on la distingue d'une case vide */
 .card-back {
   box-shadow: inset 0 0 0 1px rgb(120 113 108 / 0.6);
