@@ -6,7 +6,7 @@
 // Vue habituelle : un carré de 9 cartes ; le zoom élargit quand beaucoup de lieux sont reliés.
 // Tout se fait au toucher (on choisit, puis on touche la destination) ou au glisser-déposer.
 // Sur un écran tactile : un doigt fait glisser la carte, deux doigts la zooment.
-import { findCharacter, getGame, resolveLocation } from '~/utils/games'
+import { findCharacter, findSupport, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
 import { cropFor, cropStyle, type Overlaps } from '~/utils/cardCrop'
@@ -135,7 +135,15 @@ const cells = computed(() => {
 function charactersAt(number: number) {
   return props.campaign.characters
     .filter(c => c.locationNumber && effective(c.locationNumber) === number)
-    .map(c => ({ ...c, color: findCharacter(game.value, c.characterType)?.color ?? 'from-stone-500 to-stone-700' }))
+    .map((c) => {
+      const def = findCharacter(game.value, c.characterType)
+      return {
+        ...c,
+        color: def?.color ?? 'from-stone-500 to-stone-700',
+        // La lettre du support (M, V, G, B) ; sans support, l'initiale du personnage
+        letter: findSupport(def?.support)?.letter ?? c.characterType.charAt(0).toUpperCase()
+      }
+    })
 }
 function menhirsAt(number: number) {
   return props.campaign.menhirs.filter(m => m.locationNumber && effective(m.locationNumber) === number)
@@ -634,7 +642,7 @@ watch(() => props.links, resetLinkForm)
       </template>
     </SideDrawer>
 
-    <p v-if="wyrdOn && tiles.length && !lit.size" class="mb-2 p-2 bg-violet-950/60 border border-violet-800 rounded text-violet-100 text-sm">
+    <p v-if="wyrdOn && tiles.length && !lit.size" class="mb-2 p-2 bg-stone-700/70 border border-stone-500 rounded text-stone-100 text-sm">
       Aucun menhir actif sur le plateau : tout est sous le Wyrd. Les cartes déjà posées restent visibles dans l'onglet Plateau.
     </p>
 
@@ -677,7 +685,7 @@ watch(() => props.links, resetLinkForm)
               </span>
               <p class="absolute top-1 left-1 right-1 flex flex-wrap items-center gap-1">
                 <span v-if="showNumbers || !gameLocations[c.tile.number]?.image" class="px-1.5 rounded bg-black/70 text-amber-300 font-bold text-sm">{{ c.tile.number }}</span>
-                <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-violet-900/90 text-violet-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
+                <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-stone-600/95 text-stone-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
                 <BoardTileSymbols
                     :symbols="gameLocations[c.tile.number]?.symbols ?? []"
                     :labels="symbolLabels"
@@ -713,7 +721,6 @@ watch(() => props.links, resetLinkForm)
                 :guardian="guardianAt(c.tile.number)"
                 :precursor="!!campaign.precursorLocation && effective(campaign.precursorLocation) === c.tile.number"
                 :editable="editable"
-                :large="cell.w > 220"
                 @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"
                 @drop-character="dropCharacter"
             />
@@ -741,13 +748,13 @@ watch(() => props.links, resetLinkForm)
 /* Un doigt : le navigateur fait défiler la carte. Deux doigts : c'est le plateau qui zoome, pas la page. */
 .board-viewport { touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .tool-on { background: rgb(217 119 6); }
-/* Lieu recouvert par le Wyrd : une brume sombre et violette */
+/* Lieu recouvert par le Wyrd : une brume grise */
 .wyrd-fog {
-  background-color: rgb(24 20 32);
+  background-color: rgb(58 60 64);
   background-image:
-    radial-gradient(ellipse at 30% 25%, rgb(91 60 130 / 0.45), transparent 55%),
-    radial-gradient(ellipse at 75% 70%, rgb(60 70 110 / 0.4), transparent 60%),
-    radial-gradient(ellipse at 50% 50%, rgb(20 16 28 / 0.6), transparent 80%);
+    radial-gradient(ellipse at 30% 25%, rgb(150 154 160 / 0.45), transparent 55%),
+    radial-gradient(ellipse at 75% 70%, rgb(110 114 122 / 0.4), transparent 60%),
+    radial-gradient(ellipse at 50% 50%, rgb(40 42 46 / 0.6), transparent 80%);
 }
 /* Dos d'une carte Lieu : un tissage sombre, pour qu'on la distingue d'une case vide */
 .card-back {

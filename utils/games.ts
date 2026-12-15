@@ -60,6 +60,7 @@ export interface CharacterDef {
 export interface SupportDef {
   id: string
   label: string
+  letter: string // lettre imprimée sur le support : elle le désigne sans dépendre de la couleur
   energy: number
   health: number
   terror: number
@@ -125,10 +126,10 @@ function withColors(list: Omit<CharacterDef, 'color'>[]): CharacterDef[] {
 
 // Supports de Tainted Grail : un par couleur, valeurs de base communes à ses personnages.
 export const TG_SUPPORTS: SupportDef[] = [
-  { id: 'support-1', label: 'Support vert', energy: 7, health: 7, terror: 0, color: 'from-green-600 to-green-800' },
-  { id: 'support-2', label: 'Support mauve', energy: 6, health: 9, terror: 0, color: 'from-purple-600 to-purple-800' },
-  { id: 'support-3', label: 'Support brun', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
-  { id: 'support-4', label: 'Support gris', energy: 6, health: 8, terror: 0, color: 'from-slate-500 to-slate-700' }
+  { id: 'support-1', label: 'Support vert', letter: 'V', energy: 7, health: 7, terror: 0, color: 'from-green-600 to-green-800' },
+  { id: 'support-2', label: 'Support mauve', letter: 'M', energy: 6, health: 9, terror: 0, color: 'from-purple-600 to-purple-800' },
+  { id: 'support-3', label: 'Support brun', letter: 'B', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
+  { id: 'support-4', label: 'Support gris', letter: 'G', energy: 6, health: 8, terror: 0, color: 'from-slate-500 to-slate-700' }
 ]
 
 // Personnage joué sur un support : il en prend l'énergie, la santé et la couleur

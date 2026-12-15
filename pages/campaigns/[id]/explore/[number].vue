@@ -58,7 +58,9 @@ onMounted(async () => {
         >Aller au lieu {{ replacedBy }}</NuxtLink>
       </div>
 
-      <GameLocationCard :game="campaign.game" :number="number" />
+      <!-- Le Livre des Secrets n'est pas un lieu : pas de fiche ni d'illustration, seulement son titre -->
+      <h1 v-if="number === BOOK_OF_SECRETS" class="mb-4 text-2xl font-bold text-amber-400">Livre des Secrets</h1>
+      <GameLocationCard v-else :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" />

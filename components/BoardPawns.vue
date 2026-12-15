@@ -1,17 +1,19 @@
 <script setup lang="ts">
-// Ce qui se trouve sur une carte du plateau : personnages (et leur joueur), gardien, précurseur.
+// Ce qui se trouve sur une carte du plateau : personnages, gardien, précurseur.
+// Un personnage est une pastille à la couleur de son support, marquée de la lettre du support
+// (M, V, G, B) : on le reconnaît sans dépendre de la couleur, et la carte reste lisible.
+// Son nom se lit en le survolant, ou pendant qu'on le déplace.
 // Les menhirs sont montrés avec les symboles de la carte (BoardTileSymbols). Chaque sorte a sa forme et sa couleur,
 // en plus de son texte, pour se reconnaître d'un coup d'œil même de loin.
 // Un personnage se déplace à la souris (glisser-déposer) ou au doigt : sur un écran tactile le
 // glisser-déposer du navigateur n'existe pas, on suit donc le doigt nous-mêmes avec une pastille.
-export interface PawnCharacter { id: number; characterType: string; playerName?: string; color: string }
+export interface PawnCharacter { id: number; characterType: string; playerName?: string; color: string; letter: string }
 
 const props = defineProps<{
   characters: PawnCharacter[]
   guardian: string | null   // nom du gardien présent, '' s'il n'a pas de nom, null s'il n'est pas là
   precursor: boolean
   editable?: boolean
-  large?: boolean           // carte assez grande pour écrire le nom du joueur
 }>()
 const emit = defineEmits<{
   dragCharacter: [id: number, event: DragEvent]
@@ -49,7 +51,9 @@ function onTouchEnd() {
     <span
         v-for="p in characters"
         :key="`c${p.id}`"
-        class="pawn rounded-full bg-gradient-to-br pointer-events-auto"
+        class="pawn pawn-disc rounded-full bg-gradient-to-br pointer-events-auto"
+        role="img"
+        :aria-label="p.playerName ? `${p.characterType}, joué par ${p.playerName}` : p.characterType"
         :class="[p.color, editable ? 'pawn-movable' : '', drag?.moved && drag.pawn.id === p.id ? 'opacity-40' : '']"
         :draggable="editable"
         :title="p.playerName ? `${p.characterType}, joué par ${p.playerName}` : p.characterType"
@@ -59,10 +63,7 @@ function onTouchEnd() {
         @touchend.stop="onTouchEnd"
         @touchcancel.stop="drag = null"
     >
-      <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-        <circle cx="10" cy="6" r="3.5" /><path d="M3 18a7 7 0 0114 0z" />
-      </svg>
-      <span>{{ p.characterType }}<template v-if="large && p.playerName"> · {{ p.playerName }}</template></span>
+      <span class="text-base leading-none" aria-hidden="true">{{ p.letter }}</span>
     </span>
 
     <!-- Gardien : bouclier rouge -->
@@ -89,7 +90,7 @@ function onTouchEnd() {
           :class="drag.pawn.color"
           :style="{ left: `${drag.x}px`, top: `${drag.y}px` }"
           aria-hidden="true"
-      >{{ drag.pawn.characterType }}</span>
+      >{{ drag.pawn.letter }} · {{ drag.pawn.characterType }}</span>
     </Teleport>
   </div>
 </template>
@@ -110,7 +111,9 @@ function onTouchEnd() {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
 }
 /* Un doigt posé sur un pion le déplace : le navigateur ne doit ni faire défiler ni zoomer */
-.pawn-movable { touch-action: none; min-height: 36px; }
+.pawn-movable { touch-action: none; }
+/* Pastille d'un personnage : un rond, assez grand pour être attrapé au doigt */
+.pawn-disc { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
 .pawn-ghost {
   position: fixed;
   z-index: 60;
