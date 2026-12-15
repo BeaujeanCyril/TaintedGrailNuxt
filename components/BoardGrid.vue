@@ -762,7 +762,7 @@ watch(() => props.links, resetLinkForm)
             />
           </template>
           <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin, on le touche pour le ressortir -->
-          <span v-else-if="c.tile" class="absolute inset-0 flex items-center justify-center text-xs font-semibold uppercase tracking-wide text-stone-300/80">Wyrd</span>
+          <span v-else-if="c.tile" class="sr-only">Lieu sous le Wyrd</span>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
           <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-600 text-2xl">+</span>
         </div>
