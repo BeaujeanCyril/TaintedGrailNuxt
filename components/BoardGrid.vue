@@ -47,7 +47,7 @@ const IMAGE_H = 1488
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
 const game = computed(() => getGame(props.campaign.game))
-const { tablet } = useTabletMode()
+const { tablet, optionsOpen } = useTabletMode()
 const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
 const tiles = computed(() => props.campaign.boardTiles)
@@ -432,23 +432,33 @@ async function toggleAction(number: number) {
 // Déplace un personnage. Avec la règle du voyage (utils/automation.ts), le serveur vérifie que le lieu
 // est relié et débite 1 énergie ; s'il refuse, on propose le déplacement spécial, sans coût ni contrôle
 // (un effet de jeu, une correction).
+const { ask } = useConfirm()
+// Dernier voyage payé : dit en clair, parce que glisser un pion débite de l'énergie sans autre signe
+const travelNote = ref('')
 async function moveCharacter(id: number, number: number) {
+  const who = props.campaign.characters.find(c => c.id === id)?.characterType ?? 'Le personnage'
+  travelNote.value = ''
   const travel = (free: boolean) => $fetch(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free } })
   pending.value = null
   if (!automationOn(props.campaign, 'travel')) return void await run(() => travel(true), 'Impossible de déplacer le personnage')
-  if (await run(() => travel(false), 'Impossible de déplacer le personnage')) return
+  let cost = 0
+  if (await run(async () => { cost = (await travel(false) as { cost?: number }).cost ?? 0 }, 'Impossible de déplacer le personnage')) {
+    travelNote.value = cost ? `${who} voyage au lieu ${number} : −${cost} énergie.` : `${who} est posé au lieu ${number}, sans coût.`
+    return
+  }
   const refusal = error.value
-  if (confirm(`${refusal}.\n\nDéplacer quand même, sans coût (déplacement spécial) ?`)) {
-    await run(() => travel(true), 'Impossible de déplacer le personnage')
+  error.value = ''
+  if (await ask({ title: 'Voyage refusé', text: `${refusal}.\n\nUn effet de jeu ou une correction peut quand même le déplacer.`, confirm: 'Déplacement spécial, sans coût' })) {
+    if (await run(() => travel(true), 'Impossible de déplacer le personnage')) travelNote.value = `${who} est déplacé au lieu ${number}, sans coût.`
   }
 }
 
 // unlink : la carte a été liée par erreur, on oublie aussi le côté qui la désignait
 async function removeTile(tile: BoardTile, unlink = false) {
   const question = unlink
-    ? `Retirer le lieu ${tile.number} et oublier qu'il est voisin des cartes qui l'entourent ?`
-    : `Retirer le lieu ${tile.number} du plateau ?`
-  if (!confirm(question)) return
+    ? `Le lieu ${tile.number} quitte le plateau, et les cartes qui l'entourent oublient qu'il est leur voisin.`
+    : `Le lieu ${tile.number} quitte le plateau. Ses voisinages restent connus.`
+  if (!await ask({ title: `Enlever le lieu ${tile.number} ?`, text: question, confirm: unlink ? 'Enlever et oublier le lien' : 'Enlever du plateau' })) return
   const ok = await run(() => $fetch(`/api/campaigns/${props.campaign.id}/board/${tile.id}`, {
     method: 'DELETE',
     query: unlink ? { unlink: 1 } : {}
@@ -553,14 +563,21 @@ watch(() => props.links, resetLinkForm)
     <component :is="tablet ? TabletOptionsDrawer : 'div'" :class="tablet ? '' : 'flex flex-wrap items-center gap-2 mb-2'">
       <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
       <slot name="toolbar" />
-      <button type="button" class="tool" :class="visible === 3 ? 'tool-on' : ''" @click="setVisible(3)">9 cartes</button>
-      <button type="button" class="tool" aria-label="Agrandir les cartes" title="Agrandir les cartes" @click="setVisible(visible - 1)">+</button>
-      <button type="button" class="tool" aria-label="Voir plus de cartes" title="Voir plus de cartes" @click="setVisible(visible + 1)">−</button>
+      <!-- Réglages d'affichage : repliés, pour laisser la place aux outils de jeu -->
+      <details class="display-tools">
+        <summary class="tool">Affichage du plateau</summary>
+        <div class="mt-2 flex gap-2" :class="tablet ? 'flex-col' : 'flex-wrap'">
+      <button type="button" class="tool" :class="visible === 3 ? 'tool-on' : ''" :aria-pressed="visible === 3" @click="setVisible(3)">9 cartes</button>
+      <button type="button" class="tool" @click="setVisible(visible - 1)">Cartes plus grandes</button>
+      <button type="button" class="tool" @click="setVisible(visible + 1)">Voir plus de cartes</button>
       <button type="button" class="tool" :class="visible === maxVisible && visible !== 3 ? 'tool-on' : ''" @click="setVisible(maxVisible)">Tout voir</button>
       <button type="button" class="tool" @click="center">Recentrer</button>
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
       <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
-      <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null">Gestion</button>
+        </div>
+      </details>
+      <!-- Le volet de gestion prend la place du volet Options : on ne les empile pas -->
+      <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null; optionsOpen = false">Gérer le plateau</button>
       <p v-if="pending && !tablet" class="flex items-center gap-2 text-amber-300 text-sm">
         {{ pendingLabel }}
         <button type="button" class="tool" @click="pending = null">Annuler</button>
@@ -571,7 +588,8 @@ watch(() => props.links, resetLinkForm)
       {{ pendingLabel }}
       <button type="button" class="tool" @click="pending = null">Annuler</button>
     </p>
-    <p v-if="error" class="mb-2 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">{{ error }}</p>
+    <p v-if="error" class="mb-2 p-2 bg-red-900/50 border border-red-700 rounded text-white text-sm" role="alert">Refusé : {{ error }}</p>
+    <p v-else-if="travelNote" class="mb-2 p-2 bg-stone-700 border border-stone-400 rounded text-white text-sm" role="status">{{ travelNote }}</p>
 
     <!-- Lieux connus pas encore posés -->
     <div v-if="editable && unplaced.length" class="mb-2 flex flex-wrap items-center gap-2">
@@ -673,7 +691,7 @@ watch(() => props.links, resetLinkForm)
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm text-stone-400">Amener ici :</span>
+        <span class="text-sm text-stone-300">{{ automationOn(campaign, 'travel') ? 'Voyager ici (1 énergie si le lieu est relié) :' : 'Amener ici :' }}</span>
         <button
             v-for="c in campaign.characters.filter(c => !c.locationNumber || effective(c.locationNumber) !== selectedTile!.number)"
             :key="c.id"
@@ -681,7 +699,7 @@ watch(() => props.links, resetLinkForm)
             class="tool"
             @click="moveCharacter(c.id, selectedTile.number)"
         >{{ c.characterType }}</button>
-        <span v-if="campaign.characters.every(c => c.locationNumber && effective(c.locationNumber) === selectedTile!.number)" class="text-sm text-stone-500">tout le monde y est déjà</span>
+        <span v-if="campaign.characters.every(c => c.locationNumber && effective(c.locationNumber) === selectedTile!.number)" class="text-sm text-stone-400">tout le monde y est déjà</span>
       </div>
 
       <!-- Les quatre côtés : disposés comme autour de la carte -->
@@ -807,7 +825,7 @@ watch(() => props.links, resetLinkForm)
           <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin, on le touche pour le ressortir -->
           <span v-else-if="c.tile" class="sr-only">Lieu sous le Wyrd</span>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
-          <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-600 text-2xl">+</span>
+          <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-400 text-2xl">+</span>
         </div>
       </div>
     </div>
@@ -824,6 +842,7 @@ watch(() => props.links, resetLinkForm)
   font-size: 0.875rem;
 }
 .tool:hover { background: rgb(87 83 78); }
+.display-tools > summary { display: inline-flex; align-items: center; cursor: pointer; }
 /* Un doigt : le navigateur fait défiler la carte. Deux doigts : c'est le plateau qui zoome, pas la page. */
 .board-viewport { touch-action: pan-x pan-y; overscroll-behavior: contain; }
 /* Bouton enfoncé : fond, mais aussi liseré blanc et soulignement (jamais la couleur seule) */

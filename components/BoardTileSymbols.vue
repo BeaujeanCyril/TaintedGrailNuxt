@@ -96,7 +96,7 @@ function actionOf(key: LocationSymbol): TileAction | null {
 .symbol-button::before {
   content: '';
   position: absolute;
-  inset: -0.4rem;
+  inset: -0.5rem; /* 28 px + 2 × 8 px = 44 px de zone tactile */
 }
 .symbol-button:hover {
   outline-color: rgb(251 191 36);

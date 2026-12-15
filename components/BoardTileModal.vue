@@ -7,11 +7,7 @@
 const props = defineProps<{ campaignId: number; number: number; name: string; revealed: boolean; image?: string | null; canHide?: boolean; menhirLabel?: string | null; actionUsed?: boolean | null; wyrd?: 'fog' | 'shown' | 'out' | null }>()
 const emit = defineEmits<{ reveal: []; hide: []; close: []; uncover: []; cover: []; menhir: []; toggleAction: [] }>()
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+useEscape(() => emit('close'))
 </script>
 
 <template>
@@ -56,9 +52,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           >Dévoiler</button>
           <button v-if="props.revealed && props.actionUsed !== null && props.actionUsed !== undefined" type="button" class="w-full min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :aria-pressed="props.actionUsed" title="Action « une fois par jour » : libérée à l'aube" @click="emit('toggleAction')">Action du lieu utilisée aujourd'hui : <strong>{{ props.actionUsed ? 'OUI' : 'non' }}</strong></button>
           <button v-if="props.revealed && props.menhirLabel" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('menhir')">{{ props.menhirLabel }}</button>
-          <button v-if="props.revealed && props.canHide" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('hide')">Cacher la carte</button>
+          <button v-if="props.revealed && props.canHide" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('hide')">Remettre face cachée</button>
           <button v-if="props.wyrd === 'shown'" type="button" class="flex-1 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white whitespace-nowrap" @click="emit('cover')">Recouvrir par le Wyrd</button>
-          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="props.revealed ? 'w-full' : ''" @click="emit('close')">Annuler</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="props.revealed ? 'w-full' : ''" @click="emit('close')">Fermer</button>
         </div>
         </template>
       </div>

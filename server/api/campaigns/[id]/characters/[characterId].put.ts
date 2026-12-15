@@ -1,4 +1,4 @@
-import prisma from '~/server/utils/prisma'
+import { inCampaign } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation, pickStats } from '~/utils/games'
 import { trackLimit } from '~/utils/rules/day'
@@ -17,7 +17,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // Verifier que le personnage existe et appartient a la campagne
-  const existing = await prisma.character.findFirst({
+  if (body.locationNumber !== undefined && body.locationNumber !== null && (!Number.isInteger(body.locationNumber) || body.locationNumber < 1)) {
+    throw createError({ statusCode: 400, statusMessage: 'Numéro de lieu invalide' })
+  }
+  const character = await inCampaign(campaignId, async (tx) => {
+  const existing = await tx.character.findFirst({
     where: { id: characterId, campaignId },
     include: { campaign: { include: { replacements: true } } }
   })
@@ -52,7 +56,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Mettre a jour uniquement les champs fournis
-  const character = await prisma.character.update({
+  return tx.character.update({
     where: { id: characterId },
     data: {
       playerName: (typeof body.playerName === 'string' && body.playerName.trim()) || existing.playerName,
@@ -61,6 +65,7 @@ export default defineEventHandler(async (event) => {
       // Position
       locationNumber
     }
+  })
   })
 
   broadcast(campaignId, { type: 'character.updated', data: character })

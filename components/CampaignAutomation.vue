@@ -25,6 +25,10 @@ async function send(body: Record<string, boolean>) {
 }
 const toggle = (key: AutomationKey) => send({ [key]: !automationOn(props.campaign, key) })
 // « Tout activer » ne rallume pas une règle coupée par défaut (détail à confirmer) : elle s'active à part
+const { ask } = useConfirm()
+async function cutAll() {
+  if (await ask({ title: 'Couper tous les automatismes ?', text: "L'appli n'appliquera plus aucune règle toute seule, sur tous les appareils de la campagne. Rien n'est effacé.", confirm: 'Tout couper' })) setAll(false)
+}
 const setAll = (value: boolean) => send(Object.fromEntries(list.value.filter(a => !(value && a.off)).map(a => [a.key, value])))
 </script>
 
@@ -36,7 +40,7 @@ const setAll = (value: boolean) => send(Object.fromEntries(list.value.filter(a =
     <div class="mt-2 flex flex-col gap-2">
       <div class="flex gap-2">
         <button type="button" class="flex-1 min-h-[44px] px-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" :disabled="busy" @click="setAll(true)">Tout activer</button>
-        <button type="button" class="flex-1 min-h-[44px] px-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" :disabled="busy" @click="setAll(false)">Tout couper</button>
+        <button type="button" class="flex-1 min-h-[44px] px-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" :disabled="busy" @click="cutAll">Tout couper</button>
       </div>
       <button
           v-for="a in list" :key="a.key" type="button"

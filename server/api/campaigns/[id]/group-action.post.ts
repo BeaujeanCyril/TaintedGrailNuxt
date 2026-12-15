@@ -1,4 +1,4 @@
-import prisma from '~/server/utils/prisma'
+import { inCampaign, requireAutomation } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
 import { resolveLocation } from '~/utils/games'
 import { automationOn } from '~/utils/automation'
@@ -18,8 +18,9 @@ export default defineEventHandler(async (event) => {
   if (isNaN(campaignId) || !ids.length || !ids.every(Number.isInteger) || !['explore', 'travel', 'other'].includes(body.kind)) {
     throw createError({ statusCode: 400, statusMessage: 'Action invalide' })
   }
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { characters: true, replacements: true, boardTiles: true } })
-  if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
+  const result = await inCampaign(campaignId, async (tx) => {
+  const campaign = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: { characters: true, replacements: true, boardTiles: true } })
+  requireAutomation(campaign, 'group')
   const members = ids.map(id => campaign.characters.find(c => c.id === id))
   if (members.some(m => !m)) throw createError({ statusCode: 400, statusMessage: "Un personnage n'est pas de cette campagne" })
   const group = members.map(m => m!)
@@ -68,15 +69,19 @@ export default defineEventHandler(async (event) => {
   if (!plan.ok) throw createError({ statusCode: 400, statusMessage: plan.error })
 
   const cap = automationOn(campaign, 'energyCap')
-  const updated = await prisma.$transaction(plan.after.map((a) => {
+  const updated = []
+  for (const a of plan.after) {
     const before = group.find(m => m.id === a.id)!
     // L'énergie ne dépasse jamais la santé : elle baisse avec elle
-    const energy = cap && before.tracks && a.energy > a.health ? Math.max(a.health, 0) : a.energy
-    return prisma.character.update({
-      where: { id: a.id },
-      data: { energy, health: a.health, food: a.food, wealth: a.wealth, magic: a.magic, terror: a.terror, ...(to !== null ? { locationNumber: to } : {}) }
-    })
-  }))
-  for (const c of updated) broadcast(campaignId, { type: 'character.updated', data: c })
+    const after = { ...a, energy: cap && before.tracks && a.energy > a.health ? Math.max(a.health, 0) : a.energy }
+    // Seuls les compteurs qui changent sont écrits
+    const data: Record<string, number> = {}
+    for (const key of ['energy', 'health', 'food', 'wealth', 'magic', 'terror'] as const) if (after[key] !== before[key]) data[key] = after[key]
+    if (to !== null) data.locationNumber = to
+    updated.push(Object.keys(data).length ? await tx.character.update({ where: { id: a.id }, data }) : before)
+  }
   return { characters: updated, cost, to }
+  })
+  for (const c of result.characters) broadcast(campaignId, { type: 'character.updated', data: c })
+  return result
 })

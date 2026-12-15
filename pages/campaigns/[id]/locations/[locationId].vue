@@ -297,7 +297,7 @@ onUnmounted(() => {
                 {{ labels.menhir }} présent(e)
               </h3>
               <p v-if="location.menhirNote" class="text-stone-300">{{ location.menhirNote }}</p>
-              <p v-else class="text-stone-500 italic">Aucune note sur : {{ labels.menhir }}</p>
+              <p v-else class="text-stone-400 italic">Aucune note sur : {{ labels.menhir }}</p>
             </div>
 
             <!-- Entries -->
@@ -311,7 +311,7 @@ onUnmounted(() => {
                 </h3>
                 <button
                     @click="openCreateEntryModal"
-                    class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2"
+                    class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 min-h-[44px]"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -320,8 +320,8 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <div v-if="location.entries.length === 0" class="text-center py-8 text-stone-500">
-                <svg class="w-12 h-12 mx-auto mb-3 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div v-if="location.entries.length === 0" class="text-center py-8 text-stone-400">
+                <svg class="w-12 h-12 mx-auto mb-3 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
                 <p>Aucune entrée pour ce lieu</p>
@@ -341,13 +341,13 @@ onUnmounted(() => {
                   <!-- Content -->
                   <div class="flex-1 min-w-0">
                     <p v-if="entry.info" class="text-stone-300">{{ entry.info }}</p>
-                    <p v-else class="text-stone-500 italic">Pas d'information</p>
+                    <p v-else class="text-stone-400 italic">Pas d'information</p>
                   </div>
 
                   <!-- Status badge (clickable) -->
                   <button
                       @click="toggleEntryStatus(entry)"
-                      :class="['px-3 py-1 rounded text-sm font-medium transition-colors', getStatusColor(entry.status)]"
+                      :class="['min-h-[44px] px-3 rounded text-sm font-medium transition-colors', getStatusColor(entry.status)]"
                       title="Cliquez pour changer le status"
                   >
                     {{ getStatusLabel(entry.status) }}
@@ -357,7 +357,7 @@ onUnmounted(() => {
                   <div class="flex gap-1">
                     <button
                         @click="openEditEntryModal(entry)"
-                        class="p-2 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded-lg transition-colors"
+                        class="p-2 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                         title="Modifier"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -366,7 +366,7 @@ onUnmounted(() => {
                     </button>
                     <button
                         @click="deleteEntryConfirm = entry"
-                        class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors"
+                        class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                         title="Supprimer"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -390,7 +390,7 @@ onUnmounted(() => {
                 Notes
               </h3>
               <p v-if="location.notes" class="text-stone-300 whitespace-pre-wrap">{{ location.notes }}</p>
-              <p v-else class="text-stone-500 italic">Aucune note</p>
+              <p v-else class="text-stone-400 italic">Aucune note</p>
             </div>
 
             <!-- Summary -->

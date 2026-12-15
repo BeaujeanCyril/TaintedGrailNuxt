@@ -1,4 +1,5 @@
 import prisma from '~/server/utils/prisma'
+import { inCampaign, type Tx } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
 import { getGame, resolveLocation } from '~/utils/games'
 import { litLocations } from '~/utils/rules/wyrd'
@@ -10,9 +11,8 @@ import { automationOn } from '~/utils/automation'
 // Chaque fonction sait aussi répondre « à blanc » (dryRun) : le compte rendu sans rien écrire,
 // pour que la table voie ce qui va changer avant de valider.
 
-async function loadDayCampaign(campaignId: number) {
-  if (isNaN(campaignId)) throw createError({ statusCode: 400, statusMessage: 'ID campagne invalide' })
-  const campaign = await prisma.campaign.findUnique({
+async function loadDayCampaign(campaignId: number, tx: Tx) {
+  const campaign = await tx.campaign.findUnique({
     where: { id: campaignId },
     include: { characters: { orderBy: { id: 'asc' } }, menhirs: true, boardTiles: true, replacements: true, dials: { orderBy: { id: 'asc' } } }
   })
@@ -37,8 +37,15 @@ const change = (from: number, to: number): Change => ({ from, to })
 
 // ----- Crépuscule : repos, énergie, rêves -----
 // eaters : identifiants des personnages qui mangent 1 nourriture
-export async function runDusk(campaignId: number, eaters: number[], dryRun: boolean) {
-  const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
+// Lu et écrit sous le verrou de la campagne : deux validations simultanées ne s'appliquent pas deux fois
+export function runDusk(campaignId: number, eaters: number[], dryRun: boolean) {
+  return inCampaign(campaignId, tx => dusk(tx, campaignId, eaters, dryRun)).then((report) => {
+    if (!dryRun) broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
+    return report
+  })
+}
+async function dusk(tx: Tx, campaignId: number, eaters: number[], dryRun: boolean) {
+  const { campaign, rules, tracks } = await loadDayCampaign(campaignId, tx)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
 
   // Un crépuscule déjà validé ne se rejoue pas : il reste l'aube à faire
@@ -84,21 +91,23 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
   })
 
   if (!dryRun) {
-    await prisma.$transaction([
-      ...characters.map(c => prisma.character.update({
-        where: { id: c.id },
-        data: { energy: c.energy.to, health: c.health.to, terror: c.terror.to, food: c.food.to }
-      })),
-      prisma.campaign.update({ where: { id: campaignId }, data: { dayPhase: 'dusk' } })
-    ])
-    broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
+    for (const c of characters) {
+      await tx.character.update({ where: { id: c.id }, data: { energy: c.energy.to, health: c.health.to, terror: c.terror.to, food: c.food.to } })
+    }
+    await tx.campaign.update({ where: { id: campaignId }, data: { dayPhase: 'dusk' } })
   }
   return { applied: !dryRun, characters, dreams, reminders: DUSK_REMINDERS }
 }
 
 // ----- Aube : menhirs, Wyrd -----
-export async function runDawn(campaignId: number, dryRun: boolean) {
-  const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
+export function runDawn(campaignId: number, dryRun: boolean) {
+  return inCampaign(campaignId, tx => dawn(tx, campaignId, dryRun)).then((report) => {
+    if (!dryRun) broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
+    return report
+  })
+}
+async function dawn(tx: Tx, campaignId: number, dryRun: boolean) {
+  const { campaign, rules, tracks } = await loadDayCampaign(campaignId, tx)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
   const tiles = campaign.boardTiles
   // L'aube suit un crépuscule validé : sans lui, elle a déjà été faite (ou la journée n'est pas finie)
@@ -169,11 +178,11 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
   }
 
   if (!dryRun) {
-    await prisma.$transaction([
+    const writes = [
       ...timeDials.map(d => d.to === null
-        ? prisma.campaignDial.delete({ where: { id: d.id } })
-        : prisma.campaignDial.update({ where: { id: d.id }, data: { value: d.to } })),
-      prisma.campaign.update({
+        ? tx.campaignDial.delete({ where: { id: d.id } })
+        : tx.campaignDial.update({ where: { id: d.id }, data: { value: d.to } })),
+      tx.campaign.update({
         where: { id: campaignId },
         data: {
           dayPhase: 'day',
@@ -181,15 +190,15 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
           ...(guardian && 'face' in guardian ? { guardianLocation: guardian.to } : {})
         }
       }),
-      ...menhirs.map(m => prisma.menhir.update({ where: { id: m.id }, data: { intensity: m.to } })),
-      ...characters.map(c => prisma.character.update({
+      ...menhirs.map(m => tx.menhir.update({ where: { id: m.id }, data: { intensity: m.to } })),
+      ...characters.map(c => tx.character.update({
         where: { id: c.id },
         data: { health: c.health.to, terror: c.terror.to, energy: c.energy.to, ...(c.movedTo !== null ? { locationNumber: c.movedTo } : {}) }
       })),
       // Nouveau jour : ceux qui avaient passé peuvent de nouveau agir
-      prisma.character.updateMany({ where: { campaignId, passed: true }, data: { passed: false } })
-    ])
-    broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
+      tx.character.updateMany({ where: { campaignId, passed: true }, data: { passed: false } })
+    ]
+    for (const write of writes) await write
   }
   // Ne rappeler que ce que l'appli n'a pas fait elle-même
   const reminders = DAWN_REMINDERS.filter((_, i) => !(i === 0 && dialsOn) && !(i === 2 && guardianOn))

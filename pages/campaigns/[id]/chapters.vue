@@ -153,7 +153,7 @@ const segmentsFor = (count: number) => sliceSegments(50, 50, 45, count)
             Chapitre {{ chapters[i].label }}
             <span v-if="campaign?.currentChapter === chapters[i].label" class="text-amber-400">· en cours</span>
             <span v-else-if="done.has(chapters[i].label)" class="text-emerald-400">✓</span>
-            <span v-else-if="discarded.has(chapters[i].label)" class="text-stone-500">· écarté</span>
+            <span v-else-if="discarded.has(chapters[i].label)" class="text-stone-400">· écarté</span>
           </div>
 
           <!-- Fromage SVG -->
@@ -176,7 +176,7 @@ const segmentsFor = (count: number) => sliceSegments(50, 50, 45, count)
             <button
               type="button"
               :disabled="value <= 0 || saving === i + 1"
-              class="w-9 h-9 flex items-center justify-center rounded-lg bg-red-600/30 text-red-300 hover:bg-red-600/50 transition-colors text-lg font-bold disabled:opacity-30 disabled:cursor-not-allowed"
+              class="w-11 h-11 flex items-center justify-center rounded-lg bg-red-600/30 text-red-300 hover:bg-red-600/50 transition-colors text-lg font-bold disabled:opacity-30 disabled:cursor-not-allowed"
               title="Retirer une part"
               @click="decrement(i)"
             >−</button>

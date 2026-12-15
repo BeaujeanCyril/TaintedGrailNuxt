@@ -1,5 +1,5 @@
-import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
+import { inCampaign, requireAutomation } from '~/server/utils/lock'
 import { resolveLocation } from '~/utils/games'
 import { GIFT_KEYS, type GiftKey } from '~/utils/rules/group'
 
@@ -13,22 +13,22 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Don invalide' })
   }
   const key = resource as GiftKey
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { characters: true, replacements: true } })
-  if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
-  const giver = campaign.characters.find(c => c.id === from)
-  const taker = campaign.characters.find(c => c.id === to)
-  if (!giver || !taker) throw createError({ statusCode: 400, statusMessage: "Un personnage n'est pas de cette campagne" })
-  const resolve = (n: number | null) => (n === null ? null : resolveLocation(n, campaign.replacements))
-  if (resolve(giver.locationNumber) !== resolve(taker.locationNumber)) {
-    throw createError({ statusCode: 400, statusMessage: `${giver.characterType} et ${taker.characterType} ne sont pas dans le même lieu` })
-  }
-  if (giver[key] < amount) {
-    throw createError({ statusCode: 400, statusMessage: `${giver.characterType} n'en a que ${giver[key]}` })
-  }
-  const updated = await prisma.$transaction([
-    prisma.character.update({ where: { id: giver.id }, data: { [key]: giver[key] - amount } }),
-    prisma.character.update({ where: { id: taker.id }, data: { [key]: taker[key] + amount } })
-  ])
+  const updated = await inCampaign(campaignId, async (tx) => {
+    const campaign = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: { characters: true, replacements: true } })
+    requireAutomation(campaign, 'group')
+    const giver = campaign.characters.find(c => c.id === from)
+    const taker = campaign.characters.find(c => c.id === to)
+    if (!giver || !taker) throw createError({ statusCode: 400, statusMessage: "Un personnage n'est pas de cette campagne" })
+    const resolve = (n: number | null) => (n === null ? null : resolveLocation(n, campaign.replacements))
+    if (resolve(giver.locationNumber) !== resolve(taker.locationNumber)) {
+      throw createError({ statusCode: 400, statusMessage: `${giver.characterType} et ${taker.characterType} ne sont pas dans le même lieu` })
+    }
+    if (giver[key] < amount) throw createError({ statusCode: 400, statusMessage: `${giver.characterType} n'en a que ${giver[key]}` })
+    return [
+      await tx.character.update({ where: { id: giver.id }, data: { [key]: giver[key] - amount } }),
+      await tx.character.update({ where: { id: taker.id }, data: { [key]: taker[key] + amount } })
+    ]
+  })
   for (const c of updated) broadcast(campaignId, { type: 'character.updated', data: c })
   return { characters: updated }
 })

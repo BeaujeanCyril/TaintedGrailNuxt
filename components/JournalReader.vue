@@ -212,7 +212,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
 
       <figure v-if="verse.image" class="mb-4">
         <img :src="`/content/${verse.image}.jpg`" alt="Carte associée à ce verset" loading="lazy" class="max-w-full w-80 rounded-lg" />
-        <figcaption v-if="verse.imageLang !== 'fr'" class="text-xs text-stone-500 mt-1">Carte disponible en anglais seulement.</figcaption>
+        <figcaption v-if="verse.imageLang !== 'fr'" class="text-xs text-stone-400 mt-1">Carte disponible en anglais seulement.</figcaption>
       </figure>
 
       <div v-for="(group, g) in [conditions, choices]" :key="g" class="space-y-2" :class="g === 0 && conditions.length ? 'mb-4' : ''">

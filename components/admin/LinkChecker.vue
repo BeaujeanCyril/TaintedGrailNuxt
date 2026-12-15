@@ -131,7 +131,7 @@ watch(() => props.number, () => { manual.value = { N: '', E: '', S: '', W: '' };
               {{ shownNumber(key) }}{{ sides[key].status === 'proposed' ? ' ?' : '' }}
             </span>
           </button>
-          <span v-else-if="key" class="absolute inset-0 flex items-center justify-center text-xs text-stone-500">
+          <span v-else-if="key" class="absolute inset-0 flex items-center justify-center text-xs text-stone-400">
             {{ sides[key].status === 'none' ? 'pas de passage' : '?' }}
           </span>
         </div>

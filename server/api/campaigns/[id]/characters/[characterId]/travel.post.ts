@@ -1,4 +1,4 @@
-import prisma from '~/server/utils/prisma'
+import { inCampaign } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
 import { resolveLocation } from '~/utils/games'
 import { assertLinked } from '~/server/utils/travel'
@@ -14,7 +14,9 @@ export default defineEventHandler(async (event) => {
   if (isNaN(campaignId) || isNaN(characterId) || !Number.isInteger(body?.to)) {
     throw createError({ statusCode: 400, statusMessage: 'Voyage invalide' })
   }
-  const character = await prisma.character.findFirst({
+  if (!Number.isInteger(body.to) || body.to < 1) throw createError({ statusCode: 400, statusMessage: 'Numéro de lieu invalide' })
+  const result = await inCampaign(campaignId, async (tx) => {
+  const character = await tx.character.findFirst({
     where: { id: characterId, campaignId },
     include: { campaign: { include: { replacements: true, boardTiles: true } } }
   })
@@ -34,7 +36,9 @@ export default defineEventHandler(async (event) => {
     if (character.energy < 1) throw createError({ statusCode: 400, statusMessage: `${character.characterType} n'a plus d'énergie pour voyager` })
     cost = 1
   }
-  const updated = await prisma.character.update({ where: { id: characterId }, data: { locationNumber: to, energy: character.energy - cost } })
-  broadcast(campaignId, { type: 'character.updated', data: updated })
+  const updated = await tx.character.update({ where: { id: characterId }, data: { locationNumber: to, ...(cost ? { energy: character.energy - cost } : {}) } })
   return { ...updated, cost }
+  })
+  broadcast(campaignId, { type: 'character.updated', data: result })
+  return result
 })

@@ -189,7 +189,7 @@ onMounted(loadCampaigns)
           >Administration</NuxtLink>
           <a
               href="https://cyriongames.fr"
-              class="px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center gap-2"
+              class="px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center gap-2 min-h-[44px]"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -226,11 +226,11 @@ onMounted(loadCampaigns)
 
         <!-- Empty state -->
         <div v-if="campaigns.length === 0" class="text-center py-16">
-          <svg class="w-20 h-20 mx-auto text-stone-600 mb-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-20 h-20 mx-auto text-stone-400 mb-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
           </svg>
           <p class="text-stone-400 text-xl">Aucune campagne</p>
-          <p class="text-stone-500 mt-2">Créez votre première campagne pour commencer</p>
+          <p class="text-stone-400 mt-2">Créez votre première campagne pour commencer</p>
         </div>
 
         <!-- Campaigns grid -->
@@ -245,7 +245,7 @@ onMounted(loadCampaigns)
             <div class="absolute top-4 right-4 flex gap-1">
               <button
                   @click="openEditModal(campaign, $event)"
-                  class="p-2 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded-lg transition-colors"
+                  class="p-2 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                   title="Renommer"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -254,7 +254,7 @@ onMounted(loadCampaigns)
               </button>
               <button
                   @click="confirmDelete(campaign, $event)"
-                  class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors"
+                  class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                   title="Supprimer"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -299,7 +299,7 @@ onMounted(loadCampaigns)
             </div>
 
             <!-- Arrow -->
-            <div class="absolute bottom-6 right-6 text-stone-500 group-hover:text-amber-400 transition-colors">
+            <div class="absolute bottom-6 right-6 text-stone-400 group-hover:text-amber-400 transition-colors">
               <svg class="w-6 h-6 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
@@ -365,7 +365,7 @@ onMounted(loadCampaigns)
                 <label class="block text-sm font-medium text-stone-400 mb-1">
                   Équipe * ({{ team.length }}/{{ MAX_CHARACTERS }})
                 </label>
-                <p class="text-xs text-stone-500 mb-3">
+                <p class="text-xs text-stone-400 mb-3">
                   De {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages. Un même joueur peut en mener plusieurs.
                 </p>
 

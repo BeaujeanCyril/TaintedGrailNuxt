@@ -76,7 +76,7 @@ watch(() => [props.game, props.number], load, { immediate: true })
     <div class="p-4 flex-1 min-w-0">
       <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
       <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>
-      <p v-if="!sections.length" class="text-sm text-stone-500">Ni menhir ni rêve dans ce lieu.</p>
+      <p v-if="!sections.length" class="text-sm text-stone-400">Ni menhir ni rêve dans ce lieu.</p>
       <div v-for="s in sections" :key="s.key" class="mb-2 border rounded-lg" :class="TONES[s.tone]">
         <button
             type="button"

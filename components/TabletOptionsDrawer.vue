@@ -8,11 +8,7 @@ import { useTabletMode } from '~/composables/useTabletMode'
 const { optionsOpen, setTablet } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') optionsOpen.value = false
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
 </script>
 
 <template>

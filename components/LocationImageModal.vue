@@ -5,15 +5,11 @@ const props = defineProps<{ number: number; name: string; image: string }>()
 const emit = defineEmits<{ close: [] }>()
 const closeButton = ref<HTMLButtonElement | null>(null)
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
+useEscape(() => emit('close'))
 
 onMounted(() => {
-  document.addEventListener('keydown', onKey)
   closeButton.value?.focus()
 })
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>

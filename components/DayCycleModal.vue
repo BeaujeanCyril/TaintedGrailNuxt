@@ -82,11 +82,7 @@ onMounted(async () => {
 function delta(c: Change) {
   return c.from === c.to ? String(c.to) : `${c.from} → ${c.to}`
 }
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+useEscape(() => emit('close'))
 </script>
 
 <template>

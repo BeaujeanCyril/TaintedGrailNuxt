@@ -12,6 +12,7 @@ interface Info { number: number; name: string; image: string | null; spot: numbe
 const BOOK = 999
 
 const route = useRoute()
+const { ask } = useConfirm()
 const router = useRouter()
 const game = ref(getGame(typeof route.query.game === 'string' ? route.query.game : null).id)
 const locations = ref<Record<number, Info>>({})
@@ -219,8 +220,8 @@ async function saveBleed(value: number | null) {
 async function confirmAll() {
   const list = proposals.value
   const keys = list.filter(p => !p.noKey).length
-  const text = `Confirmer les ${list.length} voisinages proposés ?\n${keys} deviendront des clés de direction, ${list.length - keys} de simples accroches (pas de passage noté). Chacun reste modifiable ensuite.`
-  if (!list.length || !confirm(text)) return
+  const text = `${keys} deviendront des clés de direction, ${list.length - keys} de simples accroches (pas de passage noté). Chacun reste modifiable ensuite.`
+  if (!list.length || !await ask({ title: `Confirmer les ${list.length} voisinages proposés ?`, text, confirm: 'Tout confirmer' })) return
   busy.value = true
   let failed = 0
   for (const p of list) {

@@ -56,12 +56,9 @@ function activate() {
   save(value)
 }
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
+useEscape(() => emit('close'))
 
 onMounted(async () => {
-  document.addEventListener('keydown', onKey)
   try {
     const l = await $fetch<{ menhirCost: string | null }>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
     cost.value = l.menhirCost
@@ -72,7 +69,6 @@ onMounted(async () => {
     loading.value = false
   }
 })
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>

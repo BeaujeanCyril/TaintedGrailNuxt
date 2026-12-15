@@ -11,12 +11,9 @@ const labels = computed(() => getGame(props.game).labels)
 const texts = ref<{ label: string; text: string }[]>([])
 const loading = ref(true)
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
+useEscape(() => emit('close'))
 
 onMounted(async () => {
-  document.addEventListener('keydown', onKey)
   try {
     const l = await $fetch<{ dream: string | null; nightmare: string | null }>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
     texts.value = [
@@ -29,7 +26,6 @@ onMounted(async () => {
     loading.value = false
   }
 })
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>

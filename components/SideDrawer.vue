@@ -7,11 +7,7 @@ defineProps<{ title: string }>()
 const { tablet } = useTabletMode()
 const emit = defineEmits<{ close: [] }>()
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+useEscape(() => emit('close'))
 </script>
 
 <template>

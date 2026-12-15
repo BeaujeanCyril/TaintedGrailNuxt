@@ -26,16 +26,12 @@ function submit() {
   emit('place', number.value)
 }
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
+useEscape(() => emit('close'))
 
 onMounted(() => {
-  document.addEventListener('keydown', onKey)
   input.value?.focus()
   input.value?.select()
 })
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>

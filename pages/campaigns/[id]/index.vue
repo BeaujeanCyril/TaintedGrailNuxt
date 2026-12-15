@@ -506,6 +506,7 @@ function auto(key: AutomationKey) {
 
 // Actions de la journée : explorer (1 énergie), passer, revenir sur un « passé » donné par erreur
 const actionError = ref('')
+const { ask } = useConfirm()
 async function act(character: Character, action: 'explore' | 'pass' | 'unpass') {
   actionError.value = ''
   try {
@@ -542,7 +543,7 @@ async function updateCharacterStat(character: Character, stat: string, delta: nu
       actionError.value = `${character.characterType} : ce point coûte ${cost} Exp, il n'en a que ${character.experience}`
       return
     }
-    if (!confirm(`Ce point coûte ${cost} Exp à ${character.characterType}. Confirmer ?`)) return
+    if (!await ask({ title: `Ce point coûte ${cost} points d'expérience`, text: `${character.characterType} en a ${character.experience}.`, confirm: `Payer ${cost} et gagner le point` })) return
     body.experience = character.experience - cost
   }
   actionError.value = ''
@@ -715,7 +716,7 @@ async function moveSecret(secret: CampaignSecret, event: Event) {
 }
 
 async function deleteSecret(secret: CampaignSecret) {
-  if (!confirm(`Retirer le secret ${secret.number} ?`)) return
+  if (!await ask({ title: `Retirer le secret ${secret.number} ?`, confirm: 'Retirer le secret' })) return
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/secrets/${secret.id}`, { method: 'DELETE' })
     await loadCampaign()
@@ -764,7 +765,7 @@ async function addCard(character: Character) {
 }
 
 async function deleteCard(character: Character, card: TraitCard) {
-  if (!confirm(`Retirer la carte ${card.number} (${traitShort(card.trait)}) de ${character.characterType} ?`)) return
+  if (!await ask({ title: `Retirer la carte ${card.number} (${traitShort(card.trait)}) de ${character.characterType} ?`, confirm: 'Retirer la carte' })) return
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}/cards/${card.id}`, { method: 'DELETE' })
     await loadCampaign()
@@ -774,6 +775,7 @@ async function deleteCard(character: Character, card: TraitCard) {
 }
 
 async function deleteMenhir(menhir: Menhir) {
+  if (!await ask({ title: 'Retirer ce menhir ?', text: 'Le menhir et son cadran sont retirés de la campagne.', confirm: 'Retirer le menhir' })) return
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/menhirs/${menhir.id}`, { method: 'DELETE' })
     await loadCampaign()
@@ -832,6 +834,7 @@ async function saveReplacement() {
 }
 
 async function deleteReplacement(replacement: Replacement) {
+  if (!await ask({ title: 'Remettre ce lieu en jeu ?', text: "Le lieu retiré redevient le lieu utilisé, à la place de son remplaçant.", confirm: 'Remettre en jeu' })) return
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/replacements/${replacement.id}`, { method: 'DELETE' })
     await loadCampaign()
@@ -956,9 +959,7 @@ async function createSave() {
 }
 
 async function restoreSave(save: Save) {
-  if (!confirm(`Restaurer la sauvegarde "${save.name}" ? Les stats actuelles seront écrasées.`)) {
-    return
-  }
+  if (!await ask({ title: `Restaurer la sauvegarde « ${save.name} » ?`, text: 'Les compteurs et les lieux actuels des personnages seront remplacés par ceux de la sauvegarde.', confirm: 'Restaurer' })) return
 
   try {
     await $fetch(`/api/campaigns/${campaignId.value}/saves/${save.id}/restore`, {
@@ -1052,7 +1053,7 @@ onUnmounted(() => {
               </svg>
               Campagnes
             </NuxtLink>
-            <h1 class="text-3xl font-bold text-amber-400">{{ campaign?.name || 'Chargement...' }}</h1>
+            <h1 class="text-3xl font-bold text-amber-400">{{ campaign?.name || 'Chargement…' }}</h1>
             <p class="text-stone-400 mt-1">
               {{ game.title }}
               <template v-if="game.chapters.length">
@@ -1108,7 +1109,7 @@ onUnmounted(() => {
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
               </svg>
-              Nouveau Lieu
+              Nouveau lieu
             </button>
           </div>
         </div>
@@ -1143,7 +1144,7 @@ onUnmounted(() => {
               <button
                   v-if="campaign.characters.length < MAX_CHARACTERS"
                   @click.stop="openCharacterModal"
-                  class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors flex items-center gap-2 text-sm"
+                  class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold transition-colors flex items-center gap-2 text-sm min-h-[44px]"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -1178,7 +1179,7 @@ onUnmounted(() => {
             <!-- No characters -->
             <div v-if="campaign.characters.length === 0" class="text-center py-8">
               <p class="text-stone-400">Aucun personnage dans cette campagne</p>
-              <p class="text-stone-500 text-sm mt-1">Ajoutez de {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages</p>
+              <p class="text-stone-400 text-sm mt-1">Ajoutez de {{ MIN_CHARACTERS }} à {{ MAX_CHARACTERS }} personnages</p>
             </div>
 
             <!-- Automatismes de la campagne, et refus d'une action (énergie, expérience insuffisante…) -->
@@ -1197,7 +1198,7 @@ onUnmounted(() => {
               <button
                   v-if="canDeleteCharacter"
                   @click="deleteCharacterConfirm = char"
-                  class="absolute top-2 right-2 p-1 text-white/50 hover:text-red-400 hover:bg-black/20 rounded transition-colors"
+                  class="absolute top-2 right-2 p-1 text-white/70 hover:text-red-400 hover:bg-black/20 rounded transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                   title="Supprimer"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1231,7 +1232,7 @@ onUnmounted(() => {
                     title="Modifier le nom du joueur"
                     @click="startEditPlayer(char)"
                 >
-                  {{ char.playerName }} <span class="text-white/40">✎</span>
+                  {{ char.playerName }} <span class="text-white/70">✎</span>
                 </button>
               </div>
 
@@ -1282,19 +1283,19 @@ onUnmounted(() => {
               <div v-if="game.hasTraits" class="mb-2 text-xs">
                 <div class="flex flex-wrap items-center gap-1">
                   <span class="text-white/70 mr-1">Cartes :</span>
-                  <span v-if="!char.traitCards.length" class="text-white/40">aucune</span>
+                  <span v-if="!char.traitCards.length" class="text-white/70">aucune</span>
                   <button
                       v-for="card in char.traitCards"
                       :key="card.id"
                       type="button"
-                      class="min-h-[32px] px-2 bg-black/30 rounded text-white hover:bg-red-900/60"
+                      class="px-2 bg-black/30 rounded text-white hover:bg-red-900/60 min-h-[44px]"
                       :title="`Retirer la carte ${card.number}`"
                       @click="deleteCard(char, card)"
                   >{{ traitShort(card.trait) }} {{ card.number }}</button>
                   <button
                       v-if="cardFormFor !== char.id"
                       type="button"
-                      class="min-h-[32px] px-2 border border-white/30 rounded text-white/80 hover:bg-black/30"
+                      class="px-2 border border-white/30 rounded text-white/80 hover:bg-black/30 min-h-[44px]"
                       @click="openCardForm(char)"
                   >+ Carte</button>
                 </div>
@@ -1399,7 +1400,7 @@ onUnmounted(() => {
                     title="Cadran : de x à 0 tant qu'il est actif, « - » quand il est inactif"
                     @change="updateMenhir(m, 'intensity', $event)"
                 />
-                <span class="text-stone-500">;</span>
+                <span class="text-stone-400">;</span>
                 <span class="text-sm text-stone-400">Lieu</span>
                 <input
                     :value="m.locationNumber ?? ''"
@@ -1427,7 +1428,7 @@ onUnmounted(() => {
 
         <!-- Secrets : du groupe ou d'un personnage -->
         <div class="mb-8 bg-stone-800/40 rounded-xl border border-stone-700 p-4">
-          <h2 class="text-xl font-bold text-amber-400 mb-3">Secrets ({{ campaign.secrets.length }})</h2>
+          <h2 class="text-xl font-bold text-amber-400 mb-3">Cartes Secret ({{ campaign.secrets.length }})</h2>
 
           <form class="flex flex-wrap items-center gap-2 mb-3" @submit.prevent="addSecret">
             <input
@@ -1451,7 +1452,7 @@ onUnmounted(() => {
 
           <div v-for="g in secretGroups" :key="g.key" class="mb-2">
             <h3 class="text-sm font-semibold text-stone-400 mb-1">{{ g.label }}</h3>
-            <p v-if="!g.items.length" class="text-sm text-stone-500">Aucun secret</p>
+            <p v-if="!g.items.length" class="text-sm text-stone-400">Aucun secret</p>
             <ul v-else class="divide-y divide-stone-700/60">
               <li v-for="s in g.items" :key="s.id" class="flex flex-wrap items-center gap-2 py-1">
                 <span class="font-bold text-amber-400 w-12">{{ s.number }}</span>
@@ -1488,7 +1489,7 @@ onUnmounted(() => {
         <!-- Search bar -->
         <div class="mb-6">
           <div class="relative max-w-md">
-            <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
@@ -1509,12 +1510,12 @@ onUnmounted(() => {
 
         <!-- Empty state -->
         <div v-if="campaign.locations.length === 0" class="text-center py-16">
-          <svg class="w-16 h-16 mx-auto text-stone-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-16 h-16 mx-auto text-stone-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <p class="text-stone-400 text-lg">Aucun lieu enregistre</p>
-          <p class="text-stone-500 mt-2">Commencez par ajouter votre premier lieu</p>
+          <p class="text-stone-400 mt-2">Commencez par ajouter votre premier lieu</p>
         </div>
 
         <!-- No results -->
@@ -1541,7 +1542,7 @@ onUnmounted(() => {
                 class="border-t border-stone-700/50 hover:bg-stone-700/30 cursor-pointer group"
                 @click="openViewModal(location)"
               >
-                <td class="py-2 px-3 font-bold" :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-amber-400'">{{ location.number }}</td>
+                <td class="py-2 px-3 font-bold" :class="removedNumbers.has(location.number) ? 'text-stone-400 line-through' : 'text-amber-400'">{{ location.number }}</td>
                 <td class="py-2 px-3">
                   <img
                       v-if="locationImages[location.number]"
@@ -1550,30 +1551,30 @@ onUnmounted(() => {
                       loading="lazy"
                       class="inline-block w-9 h-12 object-cover rounded mr-2 align-middle"
                   />
-                  <span :class="removedNumbers.has(location.number) ? 'text-stone-500 line-through' : 'text-white'">{{ location.name }}</span>
+                  <span :class="removedNumbers.has(location.number) ? 'text-stone-400 line-through' : 'text-white'">{{ location.name }}</span>
                   <span v-if="removedNumbers.has(location.number)" class="ml-2 px-2 py-0.5 bg-red-900/50 text-red-300 rounded text-xs">
                     retiré → {{ effectiveLocation(location.number) }}
                   </span>
                 </td>
                 <td class="py-2 px-3 text-center">
                   <span v-if="location.dream" class="text-blue-400" :title="`Texte de ${labels.dream} renseigné`">✓</span>
-                  <span v-else class="text-stone-600">—</span>
+                  <span v-else class="text-stone-400">—</span>
                 </td>
                 <td class="py-2 px-3 text-center">
                   <span v-if="location.hasMenhir" class="text-emerald-400" :title="labels.menhir">✓</span>
-                  <span v-else class="text-stone-600">—</span>
+                  <span v-else class="text-stone-400">—</span>
                 </td>
                 <td class="py-2 px-3 text-right">
                   <div class="inline-flex gap-1">
                     <button
-                      class="p-1.5 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded transition-colors"
+                      class="p-1.5 text-stone-400 hover:text-amber-400 hover:bg-stone-600 rounded transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                       title="Modifier"
                       @click.stop="openEditModal(location, $event)"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     </button>
                     <button
-                      class="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded transition-colors"
+                      class="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                       title="Supprimer"
                       @click.stop="confirmDelete(location, $event)"
                     >
@@ -1587,7 +1588,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Stats -->
-        <div v-if="campaign.locations.length" class="mt-6 text-sm text-stone-500">
+        <div v-if="campaign.locations.length" class="mt-6 text-sm text-stone-400">
           {{ campaign.locations.length }} lieu(x) enregistré(s)
         </div>
       </template>
@@ -1608,12 +1609,12 @@ onUnmounted(() => {
             <div v-if="modalMode === 'view' && editingLocation" class="flex gap-2">
               <NuxtLink
                 :to="`/campaigns/${campaignId}/locations/${editingLocation.id}`"
-                class="px-3 py-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm transition-colors"
+                class="px-3 py-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm transition-colors min-h-[44px] inline-flex items-center"
                 title="Gérer les entrées de ce lieu"
               >📋 Entrées</NuxtLink>
               <button
                 type="button"
-                class="px-3 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition-colors"
+                class="px-3 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
                 @click="switchToEditMode"
               >✎ Modifier</button>
             </div>
@@ -1706,7 +1707,7 @@ onUnmounted(() => {
                     v-if="!isReadOnly"
                     type="button"
                     @click="addEntry"
-                    class="px-3 py-1 text-sm bg-stone-700 hover:bg-stone-600 rounded-lg transition-colors flex items-center gap-1"
+                    class="px-3 py-1 text-sm bg-stone-700 hover:bg-stone-600 rounded-lg transition-colors flex items-center gap-1 min-h-[44px]"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -1715,29 +1716,29 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <div v-if="form.entries.length === 0" class="text-center py-4 text-stone-500 text-sm bg-stone-700/30 rounded-lg">
+              <div v-if="form.entries.length === 0" class="text-center py-4 text-stone-400 text-sm bg-stone-700/30 rounded-lg">
                 Aucune entrée. Cliquez sur "Ajouter" pour en créer une.
               </div>
 
               <div v-for="(entry, index) in form.entries" :key="index" class="bg-stone-700/50 rounded-lg p-4 space-y-3">
                 <div class="flex items-center gap-3">
                   <div class="w-24">
-                    <label class="block text-xs text-stone-500 mb-1">Numéro</label>
+                    <label class="block text-xs text-stone-400 mb-1">Numéro</label>
                     <input
                         v-model.number="entry.number"
                         type="number"
                         min="1"
                         :disabled="isReadOnly"
-                        class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default"
+                        class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default min-h-[44px]"
                         placeholder="#"
                     />
                   </div>
                   <div class="flex-1">
-                    <label class="block text-xs text-stone-500 mb-1">Statut</label>
+                    <label class="block text-xs text-stone-400 mb-1">Statut</label>
                     <select
                         v-model="entry.status"
                         :disabled="isReadOnly"
-                        class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default"
+                        class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default min-h-[44px]"
                     >
                       <option :value="null">Non défini</option>
                       <option value="explored">Exploré</option>
@@ -1749,7 +1750,7 @@ onUnmounted(() => {
                       v-if="!isReadOnly"
                       type="button"
                       @click="removeEntry(index)"
-                      class="mt-5 p-2 text-red-400 hover:bg-red-900/30 rounded-lg transition-colors"
+                      class="mt-5 p-2 text-red-400 hover:bg-red-900/30 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                       title="Supprimer"
                   >
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1758,12 +1759,12 @@ onUnmounted(() => {
                   </button>
                 </div>
                 <div>
-                  <label class="block text-xs text-stone-500 mb-1">Information</label>
+                  <label class="block text-xs text-stone-400 mb-1">Information</label>
                   <input
                       v-model="entry.info"
                       type="text"
                       :disabled="isReadOnly"
-                      class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default"
+                      class="w-full px-3 py-2 bg-stone-700 border border-stone-600 rounded-lg focus:border-amber-500 focus:outline-none text-sm disabled:opacity-70 disabled:cursor-default min-h-[44px]"
                       placeholder="Description de l'entrée…"
                   />
                 </div>
@@ -1874,7 +1875,7 @@ onUnmounted(() => {
                 </button>
               </div>
               <SupportChoice v-model="characterForm.support" class="mt-3" :game="game" :character-type="characterForm.characterType" :team="campaign?.characters ?? []" />
-              <p v-if="availableCharacterTypes.length === 0" class="text-stone-500 text-sm mt-2">
+              <p v-if="availableCharacterTypes.length === 0" class="text-stone-400 text-sm mt-2">
                 Tous les personnages sont déjà dans la campagne
               </p>
             </div>
@@ -1964,7 +1965,7 @@ onUnmounted(() => {
               </h2>
               <button
                   @click="showStatusModal = false"
-                  class="p-2 text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors"
+                  class="p-2 text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1980,10 +1981,10 @@ onUnmounted(() => {
                   :key="letter"
                   type="button"
                   :disabled="!availableStatusLetters.has(letter)"
-                  class="w-7 h-7 rounded text-xs font-semibold transition-colors"
+                  class="w-11 h-11 rounded text-xs font-semibold transition-colors inline-flex items-center justify-center"
                   :class="availableStatusLetters.has(letter)
                     ? 'bg-stone-700 hover:bg-purple-600 text-white cursor-pointer'
-                    : 'bg-stone-800 text-stone-600 cursor-not-allowed'"
+                    : 'bg-stone-800 text-stone-400 cursor-not-allowed'"
                   @click="scrollToStatusLetter(letter)"
                 >{{ letter }}</button>
               </div>
@@ -1992,7 +1993,7 @@ onUnmounted(() => {
             <!-- Champ de recherche -->
             <div class="px-6 pb-4">
               <div class="relative">
-                <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <input
@@ -2004,7 +2005,7 @@ onUnmounted(() => {
                 <button
                     v-if="statusSearchQuery"
                     @click="statusSearchQuery = ''"
-                    class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-white"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-white min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -2065,10 +2066,10 @@ onUnmounted(() => {
                           v-for="n in status.checkboxCount"
                           :key="n"
                           @click="toggleStatusBox(status, n)"
-                          class="w-8 h-8 rounded border-2 flex items-center justify-center transition-all"
+                          class="w-11 h-11 rounded border-2 flex items-center justify-center transition-all"
                           :class="isBoxChecked(status, n)
                             ? 'bg-purple-600 border-purple-500 text-white'
-                            : 'bg-stone-700 border-stone-600 text-stone-500 hover:border-purple-500'"
+                            : 'bg-stone-700 border-stone-600 text-stone-400 hover:border-purple-500'"
                       >
                         <span v-if="isBoxChecked(status, n)">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2084,7 +2085,7 @@ onUnmounted(() => {
             </table>
 
             <!-- Compteur de resultats -->
-            <div v-if="!statusLoading && statuses.length > 0" class="mt-4 text-sm text-stone-500 text-center">
+            <div v-if="!statusLoading && statuses.length > 0" class="mt-4 text-sm text-stone-400 text-center">
               {{ filteredStatuses.length }} / {{ statuses.length }} statut(s)
             </div>
           </div>
@@ -2152,17 +2153,17 @@ onUnmounted(() => {
                   type="submit"
                   class="w-full min-h-[44px] px-4 py-2 bg-red-700 hover:bg-red-600 rounded-lg font-semibold transition-colors"
               >Retirer ce lieu</button>
-              <p class="text-xs text-stone-500">Retirer un lieu déjà retiré change son remplaçant.</p>
+              <p class="text-xs text-stone-400">Retirer un lieu déjà retiré change son remplaçant.</p>
             </form>
 
-            <div v-if="replacements.length === 0" class="text-center py-4 text-stone-500 text-sm">
+            <div v-if="replacements.length === 0" class="text-center py-4 text-stone-400 text-sm">
               Aucun lieu retiré
             </div>
             <ul v-else class="divide-y divide-stone-700">
               <li v-for="r in replacements" :key="r.id" class="flex items-center justify-between gap-3 py-2">
                 <span>
                   <span class="line-through text-stone-400">{{ r.fromNumber }}</span>
-                  <span class="text-stone-500"> → </span>
+                  <span class="text-stone-400"> → </span>
                   <span class="font-bold text-amber-400">{{ r.toNumber }}</span>
                   <span v-if="effectiveLocation(r.fromNumber) !== r.toNumber" class="text-stone-400">
                     → {{ effectiveLocation(r.fromNumber) }}
@@ -2202,7 +2203,7 @@ onUnmounted(() => {
               </h2>
               <button
                   @click="showSaveModal = false"
-                  class="p-2 text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors"
+                  class="p-2 text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -2248,7 +2249,7 @@ onUnmounted(() => {
 
             <!-- Empty state -->
             <div v-else-if="saves.length === 0" class="text-center py-8 text-stone-400">
-              <svg class="w-12 h-12 mx-auto mb-3 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-12 h-12 mx-auto mb-3 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
               </svg>
               Aucune sauvegarde
@@ -2272,7 +2273,7 @@ onUnmounted(() => {
                   <div class="flex gap-2">
                     <button
                         @click="restoreSave(save)"
-                        class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1"
+                        class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1 min-h-[44px]"
                         title="Restaurer"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2282,7 +2283,7 @@ onUnmounted(() => {
                     </button>
                     <button
                         @click="deleteSaveConfirm = save"
-                        class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors"
+                        class="p-2 text-stone-400 hover:text-red-400 hover:bg-stone-600 rounded-lg transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                         title="Supprimer"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2302,7 +2303,7 @@ onUnmounted(() => {
                     <span class="font-medium">{{ char.characterType }}</span>
                     <span class="text-stone-400 ml-1">({{ char.playerName }})</span>
                     <span class="text-emerald-400 ml-2">E:{{ char.energy }} S:{{ char.health }} T:{{ char.terror }}</span>
-                    <span v-if="char.locationNumber" class="text-amber-400 ml-2">Lieu #{{ char.locationNumber }}</span>
+                    <span v-if="char.locationNumber" class="text-amber-400 ml-2">lieu {{ char.locationNumber }}</span>
                   </div>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import prisma from '~/server/utils/prisma'
+import { inCampaign } from '~/server/utils/lock'
 import { broadcast } from '~/server/utils/wsHub'
 import { AUTOMATIONS } from '~/utils/automation'
 
@@ -9,8 +9,8 @@ export default defineEventHandler(async (event) => {
   const campaignId = parseInt(getRouterParam(event, 'id') || '')
   const body = (await readBody(event)) ?? {}
   if (isNaN(campaignId)) throw createError({ statusCode: 400, statusMessage: 'ID campagne invalide' })
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { options: true } })
-  if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
+  const updated = await inCampaign(campaignId, async (tx) => {
+  const campaign = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { options: true } })
 
   // Anciens noms des deux premiers réglages, encore acceptés
   const given: Record<string, unknown> = { ...body }
@@ -27,7 +27,8 @@ export default defineEventHandler(async (event) => {
     else options[key] = given[key] as boolean
   }
   data.options = options
-  const updated = await prisma.campaign.update({ where: { id: campaignId }, data, select: { id: true, autoWyrd: true, autoDay: true, options: true } })
+  return tx.campaign.update({ where: { id: campaignId }, data, select: { id: true, autoWyrd: true, autoDay: true, options: true } })
+  })
   broadcast(campaignId, { type: 'campaign.updated', data: updated })
   return updated
 })

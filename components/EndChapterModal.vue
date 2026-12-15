@@ -157,7 +157,7 @@ async function submit() {
                   : 'border-stone-600 bg-stone-700/50 text-stone-300 hover:border-stone-500'"
                 @click="nextChapter = ''"
             >Fin de la campagne</button>
-            <p v-if="chapters.some(c => /[A-Z]$/.test(c.label))" class="text-xs text-stone-500">
+            <p v-if="chapters.some(c => /[A-Z]$/.test(c.label))" class="text-xs text-stone-400">
               Les chapitres A et B sont exclusifs : en commencer un écarte l'autre.
             </p>
           </template>

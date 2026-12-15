@@ -113,7 +113,9 @@ function onTouchEnd() {
 /* Un doigt posé sur un pion le déplace : le navigateur ne doit ni faire défiler ni zoomer */
 .pawn-movable { touch-action: none; }
 /* Pastille d'un personnage : un rond, assez grand pour être attrapé au doigt */
-.pawn-disc { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.pawn-disc { position: relative; width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+/* Zone de prise de 44 px autour de la pastille, sans la grossir à l'écran */
+.pawn-disc::before { content: ''; position: absolute; inset: -6px; border-radius: 9999px; }
 .pawn-ghost {
   position: fixed;
   z-index: 60;

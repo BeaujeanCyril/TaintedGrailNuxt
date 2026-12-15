@@ -128,11 +128,7 @@ function give() {
     `${giver.value!.characterType} a donné ${gift.amount} ${COST_LABELS[gift.resource]} à ${taker.characterType}.`)
 }
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') emit('close')
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+useEscape(() => emit('close'))
 </script>
 
 <template>

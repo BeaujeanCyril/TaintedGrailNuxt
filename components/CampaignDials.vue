@@ -26,7 +26,8 @@ function add() {
   })
 }
 const step = (d: Dial, delta: number) => d.value + delta >= 0 && call(() => $fetch(`${base.value}/${d.id}`, { method: 'PUT', body: { value: d.value + delta } }))
-const remove = (d: Dial) => confirm(`Retirer le cadran « ${d.label} » ?`) && call(() => $fetch(`${base.value}/${d.id}`, { method: 'DELETE' }))
+const { ask } = useConfirm()
+const remove = async (d: Dial) => await ask({ title: `Retirer le cadran « ${d.label} » ?`, confirm: 'Retirer le cadran' }) && call(() => $fetch(`${base.value}/${d.id}`, { method: 'DELETE' }))
 </script>
 
 <template>
