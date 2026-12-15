@@ -50,7 +50,9 @@ function isPlainStep(e: { outcomes: { req: string | null }[] }) {
 const hasRealConditions = computed(() => conditions.value.some(e => !isPlainStep(e)))
 // Verset du Livre des Secrets lu depuis un autre lieu
 const inBook = computed(() => !!verse.value && verse.value.locationNumber !== props.location)
-const isEntry = computed(() => !inBook.value && verse.value?.number === verse.value?.entryNumber)
+// Le Livre des Secrets ouvert pour lui-même : il n'a pas de début, on y va lire le verset que le jeu demande
+const isBook = computed(() => props.location === BOOK_OF_SECRETS)
+const isEntry = computed(() => !isBook.value && !inBook.value && verse.value?.number === verse.value?.entryNumber)
 
 function exploreLink(location: number, verseId?: number) {
   return { path: `/campaigns/${props.campaignId}/explore/${location}`, query: verseId ? { v: String(verseId) } : {} }
@@ -62,6 +64,13 @@ async function load() {
   picked.value = null
   jumpError.value = ''
   const v = typeof route.query.v === 'string' && /^\d+$/.test(route.query.v) ? route.query.v : null
+  if (isBook.value && !v) {
+    // Pas de verset demandé : on attend son numéro, au lieu d'afficher le premier du livre
+    verse.value = null
+    loading.value = false
+    publish(null)
+    return
+  }
   try {
     const found = await $fetch<Verse>('/api/game-verses', {
       query: v ? { id: v } : { game: props.game, location: props.location }
@@ -134,7 +143,7 @@ async function goToNumber() {
     jump.value = ''
     await navigateTo(exploreLink(props.location, found.id))
   } catch {
-    jumpError.value = `Pas de verset ${number} dans ce lieu`
+    jumpError.value = isBook.value ? `Pas de verset ${number} dans le Livre des Secrets` : `Pas de verset ${number} dans ce lieu`
   }
 }
 
@@ -157,7 +166,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
   <section ref="top" class="bg-stone-800/60 border border-stone-700 rounded-xl p-4 md:p-6 scroll-mt-4">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <h2 class="text-xl font-bold text-amber-400">
-        Journal d'exploration
+        {{ isBook ? 'Livre des Secrets' : 'Journal d\'exploration' }}
         <span v-if="verse" class="text-sm font-normal text-stone-400">· <template v-if="inBook">{{ verse.locationName || 'Livre des Secrets' }}, </template>verset {{ verse.number }}</span>
       </h2>
       <div class="flex items-center gap-2">
@@ -165,7 +174,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
             v-if="verse && !isEntry"
             :to="exploreLink(location)"
             class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm"
-        >{{ inBook ? 'Revenir au lieu' : 'Début du lieu' }}</NuxtLink>
+        >{{ isBook ? 'Autre verset' : inBook ? 'Revenir au lieu' : 'Début du lieu' }}</NuxtLink>
         <form class="flex items-center gap-1" @submit.prevent="goToNumber">
           <label class="sr-only" for="journal-jump">Aller au verset</label>
           <input
@@ -182,6 +191,7 @@ watch(() => [props.game, props.location, route.query.v], async () => {
 
     <p v-if="loading" class="text-stone-400">Chargement…</p>
     <p v-else-if="missing" class="text-stone-400">Ce lieu n'a pas de journal d'exploration dans le référentiel.</p>
+    <p v-else-if="isBook && !verse" class="text-stone-300">Tapez le numéro du verset que le jeu vous demande de lire, puis « Aller ».</p>
 
     <template v-else-if="verse">
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
