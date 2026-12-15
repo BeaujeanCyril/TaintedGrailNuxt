@@ -64,17 +64,9 @@ async function updateCharacterStat(character: Character, stat: string, delta: nu
   if (delta > 0 && limit !== null && newValue > limit) return
   // L'énergie ne dépasse jamais la santé
   if (stat === 'energy' && delta > 0 && limit !== null && auto('energyCap') && newValue > character.health) return
-  // Un point de caractéristique se paie en expérience, selon le total de la paire opposée
+  // Un point de caractéristique : toujours une fenêtre qui dit ce qui va se passer avant de l'accepter
+  if (delta > 0 && TRAITS.some(t => t.key === stat)) return openPoint(character, stat as TraitKey)
   const body: Record<string, number> = { [stat]: newValue }
-  if (delta > 0 && auto('exp') && TRAITS.some(t => t.key === stat)) {
-    const cost = traitCost(character as any, stat as any)
-    if (character.experience < cost) {
-      emit('error', `${character.characterType} : ce point coûte ${cost} Exp, il n'en a que ${character.experience}`)
-      return
-    }
-    if (!await ask({ title: `Ce point coûte ${cost} points d'expérience`, text: `${character.characterType} en a ${character.experience}.`, confirm: `Payer ${cost} et gagner le point` })) return
-    body.experience = character.experience - cost
-  }
   emit('error', '')
 
   try {
@@ -129,6 +121,60 @@ async function savePlayerName(character: Character) {
     emit('changed')
   } catch (e) {
     console.error('Erreur mise a jour joueur:', e)
+  }
+}
+
+// ===== Achat d'un point de caractéristique (règles de Tainted Grail : utils/rules/progression.ts) =====
+// La fenêtre annonce le passage, le coût en expérience, et demande le numéro de la carte Compétence
+// quand le point mène la caractéristique à 3 ou plus.
+const point = ref<{ trait: TraitKey; label: string; from: number; to: number; cost: number | null } | null>(null)
+const pointCard = ref('')
+const pointError = ref('')
+const pointBusy = ref(false)
+const SKILL_FROM = 3 // valeur à partir de laquelle chaque point donne une carte Compétence
+
+function openPoint(character: Character, trait: TraitKey) {
+  const from = character[trait]
+  point.value = {
+    trait, from, to: from + 1,
+    label: TRAITS.find(t => t.key === trait)?.label ?? trait,
+    cost: auto('exp') ? traitCost(character as any, trait) : null
+  }
+  pointCard.value = ''
+  pointError.value = ''
+}
+const pointNeedsCard = computed(() => !!point.value && point.value.to >= SKILL_FROM)
+const pointShort = computed(() => !!point.value && point.value.cost !== null && char.value.experience < point.value.cost)
+
+async function confirmPoint() {
+  const p = point.value
+  const character = char.value
+  if (!p || pointShort.value || pointBusy.value) return
+  pointError.value = ''
+  let cardNumber: number | null = null
+  if (pointNeedsCard.value) {
+    cardNumber = /^\d+$/.test(pointCard.value.trim()) ? parseInt(pointCard.value.trim()) : NaN
+    if (!Number.isInteger(cardNumber) || cardNumber < 1) { pointError.value = 'Indiquez le numéro de la carte Compétence acquise'; return }
+    if (character.traitCards.some(c => c.number === cardNumber)) { pointError.value = `${character.characterType} a déjà la carte ${cardNumber}`; return }
+  }
+  pointBusy.value = true
+  try {
+    const body: Record<string, number> = { [p.trait]: p.to }
+    if (p.cost !== null) body.experience = character.experience - p.cost
+    await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}`, { method: 'PUT', body })
+    if (cardNumber !== null) {
+      try {
+        await $fetch(`/api/campaigns/${campaignId.value}/characters/${character.id}/cards`, { method: 'POST', body: { trait: p.trait, number: cardNumber } })
+      } catch (e: any) {
+        emit('error', `${character.characterType} : le point est acquis, mais la carte ${cardNumber} n'a pas été notée (${e.data?.statusMessage || 'erreur'}). Ajoutez-la avec « + Carte ».`)
+      }
+    }
+    point.value = null
+    emit('changed')
+  } catch (e: any) {
+    pointError.value = e.data?.statusMessage || "Le point n'a pas été enregistré"
+  } finally {
+    pointBusy.value = false
   }
 }
 
@@ -342,5 +388,32 @@ function getCharacterColor(type: string) {
           @change="updateCharacterLocation(char, $event)"
       />
     </div>
+
+    <!-- Achat d'un point de caractéristique : ce qui se passe, ce que ça coûte, la carte acquise -->
+    <Teleport to="body">
+      <div v-if="point" class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="point-title" @click.self="point = null">
+        <form class="w-full max-w-md p-5 bg-stone-800 border border-stone-600 rounded-2xl text-white" @submit.prevent="confirmPoint">
+          <h2 id="point-title" class="text-xl font-bold text-amber-400">{{ char.characterType }} : +1 en {{ point.label }}</h2>
+          <p class="mt-3 text-lg">{{ point.label }} passe de <strong>{{ point.from }}</strong> à <strong>{{ point.to }}</strong>.</p>
+          <p v-if="point.cost !== null" class="mt-2">
+            Coût : <strong>{{ point.cost }} points d'expérience</strong>.
+            {{ char.characterType }} en a {{ char.experience }}<template v-if="!pointShort"> : il lui en restera {{ char.experience - point.cost }}.</template><template v-else>.</template>
+          </p>
+          <p v-else class="mt-2 text-stone-300">L'expérience n'est pas décomptée par l'appli pour cette campagne : payez le coût à la table.</p>
+          <p v-if="pointShort" class="mt-2 p-2 rounded-lg border border-red-400 bg-red-900/40" role="alert">Expérience insuffisante : ce point ne peut pas être acheté.</p>
+          <div v-if="pointNeedsCard && !pointShort" class="mt-3">
+            <label for="point-card" class="block text-stone-200">Ce point donne une carte Compétence : numéro de la carte acquise</label>
+            <input id="point-card" v-model="pointCard" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="N°" class="mt-1 w-28 min-h-[44px] px-3 text-center text-xl bg-black/30 border border-stone-500 rounded-lg text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <p v-if="pointError" class="mt-2 text-red-300" role="alert">{{ pointError }}</p>
+          <div class="mt-5 flex gap-3">
+            <button type="button" class="flex-1 min-h-[48px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="point = null">Annuler</button>
+            <button v-if="!pointShort" type="submit" class="flex-1 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="pointBusy">
+              {{ point.cost !== null ? `Payer ${point.cost} Exp et gagner le point` : 'Gagner le point' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </Teleport>
   </div>
 </template>
