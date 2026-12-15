@@ -1,3 +1,4 @@
+import { AVALON_DAY, type DayRules } from '~/utils/rules/day'
 // Définition des jeux pris en charge. Partagé entre le serveur et les pages :
 // tout ce qui différencie Kings of Ruin des quatre parties de Tainted Grail
 // passe par ici, jamais par un nom écrit en dur ailleurs.
@@ -89,6 +90,8 @@ export interface GameDef {
   hasGuardians: boolean
   // Le Wyrd recouvre les lieux hors de portée d'un menhir actif (utils/rules/wyrd.ts)
   hasWyrd: boolean
+  // Cours du Jour géré par l'appli (crépuscule, aube) : ses règles, ou null si ce n'est pas activé
+  dayCycle: DayRules | null
   characters: CharacterDef[]
   // Chapitres dans l'ordre. Vide = pas encore renseigné.
   chapters: ChapterDef[]
@@ -186,6 +189,11 @@ const TG_CARD_BLEED: Partial<Record<GameId, number>> = {
 // Jeux où la règle du Wyrd est vérifiée. Les autres boîtes y entreront une fois leur livret relu.
 const WYRD_GAMES: GameId[] = ['tg-chute-avalon']
 
+// Jeux où l'appli gère le Cours du Jour (utils/rules/day.ts). Vide : la mécanique existe mais n'est
+// pas activée. Pour l'activer dans La Chute d'Avalon : compléter AVALON_DAY, puis ajouter
+// 'tg-chute-avalon' ici.
+const DAY_GAMES: GameId[] = []
+
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-chute-avalon': [
     { label: '1', parts: 6 },
@@ -218,6 +226,7 @@ function tainted(id: GameId, subtitle: string): GameDef {
     hasTraits: true,
     hasGuardians: true,
     hasWyrd: WYRD_GAMES.includes(id),
+    dayCycle: DAY_GAMES.includes(id) ? AVALON_DAY : null,
     characters: TG_CHARACTERS,
     chapters: TG_CHAPTERS[id] ?? [],
     hasReplacements: true,
@@ -241,6 +250,7 @@ export const GAMES: GameDef[] = [
     hasTraits: false,
     hasGuardians: false,
     hasWyrd: false,
+    dayCycle: null,
     characters: withColors([
       { name: 'Iunis', energy: 6, health: 9 },
       { name: 'Gerdwyn', energy: 6, health: 8 },

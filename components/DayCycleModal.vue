@@ -1,0 +1,144 @@
+<script setup lang="ts">
+// Fin de journée : le crépuscule (repos, énergie, rêves) puis l'aube (menhirs, Wyrd), dans l'ordre
+// du livret. Chaque étape montre d'abord ce qui va changer ; rien n'est écrit avant « Valider ».
+// Les règles sont dans utils/rules/day.ts, appliquées par le serveur (server/utils/day.ts).
+// Affiché seulement dans les jeux dont dayCycle est renseigné (utils/games.ts).
+interface Change { from: number; to: number }
+interface DuskReport {
+  characters: { id: number; name: string; ate: boolean; exhausted: boolean; energy: Change; health: Change; terror: Change; food: Change }[]
+  dreams: { number: number; name: string; dream: { text: string | null; readers: string[] } | null; nightmare: { text: string | null; readers: string[] } | null }[]
+  reminders: string[]
+}
+interface DawnReport {
+  menhirs: { id: number; location: number | null; from: number; to: number | null; extinguished: boolean }[]
+  characters: { id: number; name: string; health: Change; terror: Change; from: number; movedTo: number | null }[]
+  noMenhirLeft: boolean
+  reminders: string[]
+}
+
+const props = defineProps<{ campaignId: number; characters: { id: number; characterType: string; food?: number }[] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
+
+const step = ref<'dusk' | 'dawn' | 'done'>('dusk')
+const eaters = ref<number[]>(props.characters.filter(c => (c.food ?? 0) > 0).map(c => c.id))
+const dusk = ref<DuskReport | null>(null)
+const dawn = ref<DawnReport | null>(null)
+const busy = ref(false)
+const error = ref('')
+
+async function call<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
+  busy.value = true
+  error.value = ''
+  try {
+    return await $fetch<T>(`/api/campaigns/${props.campaignId}/day/${path}`, { method: 'POST', body })
+  } catch (e: any) {
+    error.value = e?.data?.statusMessage ?? e?.statusMessage ?? "L'opération a échoué"
+    return null
+  } finally {
+    busy.value = false
+  }
+}
+async function previewDusk() {
+  dusk.value = await call<DuskReport>('dusk', { eaters: eaters.value, dryRun: true })
+}
+async function applyDusk() {
+  const done = await call<DuskReport>('dusk', { eaters: eaters.value })
+  if (!done) return
+  dusk.value = done
+  emit('changed')
+  step.value = 'dawn'
+  dawn.value = await call<DawnReport>('dawn', { dryRun: true })
+}
+async function applyDawn() {
+  const done = await call<DawnReport>('dawn', {})
+  if (!done) return
+  dawn.value = done
+  emit('changed')
+  step.value = 'done'
+}
+watch(eaters, previewDusk, { deep: true })
+onMounted(previewDusk)
+
+function delta(c: Change) {
+  return c.from === c.to ? String(c.to) : `${c.from} → ${c.to}`
+}
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') emit('close')
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <Teleport to="body">
+    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="day-title">
+      <div class="w-full max-w-lg max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl text-white">
+        <p class="text-sm uppercase tracking-wide text-stone-400">Fin de journée · étape {{ step === 'dusk' ? '1 sur 2' : '2 sur 2' }}</p>
+        <h2 id="day-title" class="text-lg font-bold text-amber-400 mb-3">{{ step === 'dusk' ? 'Crépuscule' : 'Aube' }}</h2>
+        <p v-if="error" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm">{{ error }}</p>
+
+        <!-- Crépuscule : qui mange, et ce que le repos change -->
+        <template v-if="step === 'dusk'">
+          <ul v-if="dusk" class="space-y-2 mb-3">
+            <li v-for="c in dusk.characters" :key="c.id" class="p-2 rounded-lg bg-stone-900/60 border border-stone-700">
+              <label class="flex items-center gap-3 min-h-[44px]">
+                <input v-model="eaters" type="checkbox" :value="c.id" :disabled="c.food.from < 1" class="w-6 h-6" />
+                <span class="font-semibold">{{ c.name }}</span>
+                <span class="text-sm text-stone-300">{{ c.food.from < 1 ? 'pas de nourriture' : 'mange 1 nourriture' }}</span>
+              </label>
+              <p class="text-sm text-stone-200">
+                Énergie {{ delta(c.energy) }}<template v-if="c.exhausted"> (épuisé)</template> · Santé {{ delta(c.health) }} · Terreur {{ delta(c.terror) }} · Nourriture {{ delta(c.food) }}
+              </p>
+            </li>
+          </ul>
+          <div v-for="d in dusk?.dreams ?? []" :key="d.number" class="mb-3 p-2 rounded-lg border border-stone-600">
+            <p class="font-semibold text-amber-300">Lieu {{ d.number }} · {{ d.name }}</p>
+            <template v-if="d.dream">
+              <p class="text-sm text-stone-300">Rêve, pour {{ d.dream.readers.join(', ') }}</p>
+              <p class="text-sm whitespace-pre-line">{{ d.dream.text || 'Texte absent : lisez-le dans le journal.' }}</p>
+            </template>
+            <template v-if="d.nightmare">
+              <p class="mt-2 text-sm text-stone-300">Cauchemar, pour {{ d.nightmare.readers.join(', ') }}</p>
+              <p class="text-sm whitespace-pre-line">{{ d.nightmare.text || 'Texte absent : lisez-le dans le journal.' }}</p>
+            </template>
+          </div>
+          <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">
+            <li v-for="r in dusk?.reminders ?? []" :key="r">{{ r }}</li>
+          </ul>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="busy || !dusk" @click="applyDusk">Valider le crépuscule</button>
+            <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Annuler</button>
+          </div>
+        </template>
+
+        <!-- Aube : menhirs et Wyrd -->
+        <template v-else>
+          <template v-if="dawn">
+            <p v-if="!dawn.menhirs.length" class="mb-2 text-sm text-stone-300">Aucun menhir actif.</p>
+            <ul class="mb-3 space-y-1 text-sm">
+              <li v-for="m in dawn.menhirs" :key="m.id">
+                Menhir{{ m.location ? ` du lieu ${m.location}` : '' }} :
+                <strong v-if="m.extinguished">il s'éteint, le Wyrd recouvre les lieux qu'il éclairait</strong>
+                <template v-else>cadran {{ m.from }} → {{ m.to }}<template v-if="m.to === 0"> (dernière journée)</template></template>
+              </li>
+            </ul>
+            <ul class="mb-3 space-y-1 text-sm">
+              <li v-for="c in dawn.characters" :key="c.id" class="p-2 rounded-lg border-2 border-stone-300 bg-stone-700">
+                <strong>{{ c.name }} est sous le Wyrd</strong> (lieu {{ c.from }}) : Santé {{ delta(c.health) }}, Terreur {{ delta(c.terror) }}.
+                <template v-if="c.movedTo !== null"> Déplacé vers le lieu {{ c.movedTo }}.</template>
+                <template v-else> Plus aucun menhir actif : il reste sur place.</template>
+              </li>
+            </ul>
+            <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">
+              <li v-for="r in dawn.reminders" :key="r">{{ r }}</li>
+            </ul>
+          </template>
+          <div class="flex flex-wrap gap-2">
+            <button v-if="step === 'dawn'" type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="busy || !dawn" @click="applyDawn">Valider l'aube</button>
+            <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" :class="step === 'done' ? 'flex-1' : ''" @click="emit('close')">{{ step === 'done' ? 'Nouvelle journée' : 'Plus tard' }}</button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </Teleport>
+</template>

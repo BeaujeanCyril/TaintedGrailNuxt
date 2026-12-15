@@ -748,11 +748,12 @@ watch(() => props.links, resetLinkForm)
             <div v-if="isOutOfRange(c.tile)" class="wyrd-veil absolute inset-0 pointer-events-none flex items-center justify-center">
               <span class="px-2 py-1 rounded bg-black/80 border border-stone-300 text-white font-bold uppercase tracking-wide" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">Sous le Wyrd</span>
             </div>
-            <!-- Dos de la carte : seul le numéro est connu. On la touche pour la dévoiler. -->
-            <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-1 text-center">
-              <span class="font-bold text-amber-300/90" :class="cell.w > 160 ? 'text-4xl' : 'text-2xl'">{{ c.tile.number }}</span>
-              <span class="text-xs text-stone-400">face cachée</span>
-            </div>
+            <!-- Dos de la carte : seul le numéro est connu, noté en haut comme sur les autres. On la touche pour la dévoiler. -->
+            <p
+                v-else
+                class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-amber-300 font-bold leading-tight"
+                :class="cell.w > 200 ? 'text-sm' : 'text-xs'"
+            >{{ c.tile.number }}<span class="sr-only"> (face cachée)</span></p>
 
             <div v-if="selected === c.tile.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
 

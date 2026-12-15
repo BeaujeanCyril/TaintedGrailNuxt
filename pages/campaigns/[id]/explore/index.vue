@@ -12,6 +12,8 @@ const game = computed(() => getGame(campaign.value?.game))
 const { tablet } = useTabletMode()
 const openNumber = ref('')
 const openError = ref('')
+// Fin de journée (crépuscule puis aube) : seulement dans les jeux où le Cours du Jour est activé
+const dayOpen = ref(false)
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 async function open() {
@@ -56,6 +58,7 @@ async function open() {
               :to="`/campaigns/${campaignId}/explore/${BOOK_OF_SECRETS}`"
               class="min-h-[44px] px-4 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg"
           >{{ gameLocations[BOOK_OF_SECRETS].name }}</NuxtLink>
+          <button v-if="game.dayCycle" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="dayOpen = true">Fin de journée</button>
           <p v-if="openError" class="w-full text-red-300 text-sm">{{ openError }}</p>
         </form>
 
@@ -63,7 +66,7 @@ async function open() {
         <p v-if="!campaign.boardTiles.length" class="text-stone-400 text-sm mb-2">
           Le plateau est vide. Touchez la case du milieu, tapez le numéro de votre carte Lieu et posez-la.
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
-          et un bouton permet de les dévoiler le moment venu.
+          et il suffit de les toucher pour les dévoiler le moment venu.
         </p>
         <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" wyrd editable :height-class="tablet ? 'h-[calc(100dvh-6rem)] min-h-[360px]' : undefined" @changed="reload">
           <template v-if="tablet" #toolbar>
@@ -78,8 +81,10 @@ async function open() {
               <button type="submit" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Explorer</button>
               <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
             </form>
+            <button v-if="game.dayCycle" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="dayOpen = true">Fin de journée</button>
           </template>
         </BoardGrid>
+        <DayCycleModal v-if="dayOpen && game.dayCycle" :campaign-id="campaignId" :characters="campaign.characters" @changed="reload" @close="dayOpen = false" />
       </template>
     </main>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />
