@@ -55,6 +55,24 @@ async function updateGuardianName(event: Event) {
   }
 }
 
+// Précurseur et gardien n'ont leur ligne que s'ils sont en jeu, ou si l'on vient de demander à en poser un
+const adding = ref({ precursor: false, guardian: false })
+const showPrecursor = computed(() => props.campaign.precursorLocation != null || adding.value.precursor)
+const showGuardian = computed(() => props.campaign.guardianLocation != null || !!props.campaign.guardianName || adding.value.guardian)
+
+async function removeMarker(which: 'precursor' | 'guardian') {
+  const label = which === 'precursor' ? 'le précurseur' : 'le gardien'
+  if (!await ask({ title: `Retirer ${label} ?`, text: `Il quitte le plateau. Vous pourrez en poser un de nouveau.`, confirm: 'Retirer' })) return
+  try {
+    const body = which === 'precursor' ? { precursorLocation: null } : { guardianLocation: null, guardianName: null }
+    await $fetch(`/api/campaigns/${campaignId.value}/markers`, { method: 'PUT', body })
+    adding.value[which] = false
+    emit('changed')
+  } catch (e) {
+    console.error('Erreur retrait ' + which + ':', e)
+  }
+}
+
 // Menhirs posés sur le plateau
 async function addMenhir() {
   try {
@@ -98,7 +116,8 @@ async function deleteMenhir(menhir: Menhir) {
 
 <template>
   <div class="mb-8 bg-stone-800/40 rounded-xl border border-stone-700 p-4 space-y-2">
-        <div class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
+        <p v-if="!showPrecursor && !showGuardian && !campaign.menhirs.length" class="text-sm text-stone-300">Rien n'est posé sur le plateau.</p>
+        <div v-if="showPrecursor" class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
           <span class="font-semibold text-stone-200 w-24">Précurseur :</span>
           <span class="text-sm text-stone-400">Lieu</span>
           <input
@@ -110,9 +129,15 @@ async function deleteMenhir(menhir: Menhir) {
           <span v-if="campaign.precursorLocation && locationName(campaign.precursorLocation)" class="text-sm text-stone-400">
             {{ locationName(campaign.precursorLocation) }}
           </span>
+          <button
+              type="button"
+              class="ml-auto w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+              title="Retirer le précurseur"
+              @click="removeMarker('precursor')"
+          >✕</button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
+        <div v-if="showGuardian" class="flex flex-wrap items-center gap-2 bg-stone-900/50 border border-stone-700 rounded-lg px-3 py-2">
           <span class="font-semibold text-stone-200 w-24">Gardien :</span>
           <input
               :value="campaign.guardianName ?? ''"
@@ -130,6 +155,12 @@ async function deleteMenhir(menhir: Menhir) {
           <span v-if="campaign.guardianLocation && locationName(campaign.guardianLocation)" class="text-sm text-stone-400">
             {{ locationName(campaign.guardianLocation) }}
           </span>
+          <button
+              type="button"
+              class="ml-auto w-11 h-11 flex items-center justify-center text-stone-400 hover:text-red-400 hover:bg-stone-700 rounded-lg"
+              title="Retirer le gardien"
+              @click="removeMarker('guardian')"
+          >✕</button>
         </div>
 
         <div
@@ -164,10 +195,10 @@ async function deleteMenhir(menhir: Menhir) {
           >✕</button>
         </div>
 
-        <button
-            type="button"
-            class="min-h-[44px] px-4 bg-emerald-800/60 hover:bg-emerald-700/60 border border-emerald-700 rounded-lg text-sm font-semibold"
-            @click="addMenhir"
-        >+ Ajouter un menhir</button>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button v-if="!showPrecursor" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="adding.precursor = true">+ Ajouter le précurseur</button>
+          <button v-if="!showGuardian" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="adding.guardian = true">+ Ajouter un gardien</button>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm font-semibold" @click="addMenhir">+ Ajouter un menhir</button>
+        </div>
   </div>
 </template>
