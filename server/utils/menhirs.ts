@@ -1,5 +1,8 @@
 import prisma from '~/server/utils/prisma'
 import { getGame, resolveLocation } from '~/utils/games'
+import { isMenhirActive } from '~/utils/rules/menhirs'
+import { lightAround } from '~/server/utils/board'
+import { broadcast } from '~/server/utils/wsHub'
 
 // Charge la campagne d'un menhir et vérifie que le jeu en a
 export async function loadMenhirCampaign(campaignId: number) {
@@ -40,4 +43,13 @@ export function menhirData(body: any, replacements: { fromNumber: number; toNumb
     }
   }
   return data
+}
+
+// Un menhir actif sur le plateau fait apparaître, face visible, les neuf lieux qu'il éclaire
+// (jeux qui ont la règle du Wyrd). Les autres appareils sont prévenus si le plateau a changé.
+export async function lightMenhir(campaign: { id: number; game: string }, menhir: { intensity: number | null; locationNumber: number | null } | null) {
+  if (!menhir || !menhir.locationNumber || !isMenhirActive(menhir.intensity) || !getGame(campaign.game).hasWyrd) return
+  if (await lightAround(campaign.id, campaign.game, menhir.locationNumber)) {
+    broadcast(campaign.id, { type: 'board.updated', data: {} })
+  }
 }

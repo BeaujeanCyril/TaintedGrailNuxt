@@ -1,6 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { loadMenhirCampaign, menhirData } from '~/server/utils/menhirs'
+import { lightMenhir, loadMenhirCampaign, menhirData } from '~/server/utils/menhirs'
 
 // Change l'intensité ou le lieu d'un menhir
 export default defineEventHandler(async (event) => {
@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Menhir non trouvé' })
   }
   const menhir = await prisma.menhir.findUnique({ where: { id: menhirId } })
+  await lightMenhir(campaign, menhir)
   broadcast(campaignId, { type: 'menhir.updated', data: menhir })
   return menhir
 })

@@ -1,6 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { loadMenhirCampaign, menhirData } from '~/server/utils/menhirs'
+import { lightMenhir, loadMenhirCampaign, menhirData } from '~/server/utils/menhirs'
 
 // Pose un menhir : { intensity?, locationNumber? }
 export default defineEventHandler(async (event) => {
@@ -9,6 +9,7 @@ export default defineEventHandler(async (event) => {
   const data = menhirData(await readBody(event), campaign.replacements)
 
   const menhir = await prisma.menhir.create({ data: { ...data, campaignId } })
+  await lightMenhir(campaign, menhir)
   broadcast(campaignId, { type: 'menhir.updated', data: menhir })
   return menhir
 })
