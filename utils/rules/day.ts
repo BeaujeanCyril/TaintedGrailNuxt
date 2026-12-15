@@ -3,7 +3,7 @@
 // Les autres boîtes ont des variantes (pénalité du Wyrd, sanctuaires, menhirs renforcés) : leur donner
 // leurs propres règles ici, sans toucher à AVALON_DAY. Kings of Ruin n'est pas concerné.
 //
-// PAS ENCORE ACTIVÉ : aucun jeu n'est dans DAY_GAMES (utils/games.ts).
+// Activé pour les jeux listés dans DAY_GAMES (utils/games.ts).
 // Les seuils des pistes (épuisement, folie) sont propres à chaque plateau : voir SupportDef.
 import { isMenhirActive, type MenhirDial } from '~/utils/rules/menhirs'
 

@@ -10,6 +10,11 @@ const SECTIONS = [
     to: '/admin/locations',
     title: 'Cartes Lieu',
     text: "La liste de toutes les cartes : nom, symboles, textes (menhir, rêve, cauchemar) et numéro imprimé sur chaque côté. On peut aussi ajouter une carte qui manque."
+  },
+  {
+    to: '/admin/characters',
+    title: 'Personnages',
+    text: "Les plateaux (énergie, santé, terreur et leurs seuils) et chaque personnage : son plateau, ses caractéristiques et ses ressources de départ."
   }
 ]
 </script>

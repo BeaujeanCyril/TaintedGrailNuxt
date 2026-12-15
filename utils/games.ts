@@ -14,6 +14,7 @@ export type GameId =
 export type LocationFamily = 'tainted-grail' | 'kings-of-ruin'
 
 export type ResourceKey = 'food' | 'wealth' | 'reputation' | 'magic' | 'experience' | 'prosperity'
+export const RESOURCE_KEYS: ResourceKey[] = ['food', 'wealth', 'reputation', 'magic', 'experience', 'prosperity']
 
 export type TraitKey = 'aggression' | 'courage' | 'pragmatism' | 'empathy' | 'caution' | 'spirituality'
 
@@ -132,6 +133,7 @@ function withColors(list: Omit<CharacterDef, 'color'>[]): CharacterDef[] {
 }
 
 // Supports de Tainted Grail : un par couleur, valeurs de base communes à ses personnages.
+// Valeurs d'origine : l'administration peut les remplacer (utils/roster.ts).
 // Lettres confirmées par Cyril (15 déc. 2026) : V = vert, M = marron, B = bleu, G = gris, et Beor est sur le B.
 // Les trois autres rattachements (Ailei V, Larve M, Arev G) sont déduits, à confirmer plateau en main.
 // Pistes relevées par Cyril sur les quatre plateaux le même jour.
@@ -196,9 +198,9 @@ const TG_CARD_BLEED: Partial<Record<GameId, number>> = {
 // Jeux où la règle du Wyrd est vérifiée. Les autres boîtes y entreront une fois leur livret relu.
 const WYRD_GAMES: GameId[] = ['tg-chute-avalon']
 
-// Jeux où l'appli gère le Cours du Jour (utils/rules/day.ts). Vide : la mécanique existe mais n'est
-// pas activée. Pour l'activer dans La Chute d'Avalon : ajouter 'tg-chute-avalon' ici.
-const DAY_GAMES: GameId[] = []
+// Jeux où l'appli gère le Cours du Jour (utils/rules/day.ts) : bouton « Fin de journée » de l'exploration.
+// Les autres boîtes ont leurs variantes : leur écrire leurs règles avant de les ajouter ici.
+const DAY_GAMES: GameId[] = ['tg-chute-avalon']
 
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-chute-avalon': [

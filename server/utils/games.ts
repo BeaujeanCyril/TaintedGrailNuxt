@@ -46,6 +46,7 @@ export function validateCharacters(game: GameDef, inputs: CharacterInput[], exis
       playerName,
       energy: def.energy ?? 0,
       health: def.health ?? 0,
+      terror: findSupport(def.support)?.terror ?? 0,
       // Ressources et caractéristiques de départ propres au personnage
       ...def.start,
       ...Object.fromEntries(TRAITS.map(t => [t.key, def.traits?.[t.key] ?? 0]))

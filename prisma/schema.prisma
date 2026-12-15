@@ -331,3 +331,11 @@ model GameLocationAttach {
 
   @@id([game, number, direction])
 }
+
+// Document de référence unique, rangé par clé. « roster » : plateaux et personnages réglés
+// dans l'administration (voir utils/roster.ts).
+model ReferenceDoc {
+  key       String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}
