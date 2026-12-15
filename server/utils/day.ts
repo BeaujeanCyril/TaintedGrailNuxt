@@ -1,8 +1,8 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { findCharacter, getGame, resolveLocation } from '~/utils/games'
+import { findCharacter, findSupport, getGame, resolveLocation } from '~/utils/games'
 import { litLocations } from '~/utils/rules/wyrd'
-import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dayRulesReady, dreamKind, nearestLit, rest, wyrdPenalty } from '~/utils/rules/day'
+import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dreamKind, nearestLit, rest, wyrdPenalty, type Tracks } from '~/utils/rules/day'
 
 // Cours du Jour : applique à une campagne ce que calculent les règles (utils/rules/day.ts).
 // Chaque fonction sait aussi répondre « à blanc » (dryRun) : le compte rendu sans rien écrire,
@@ -17,10 +17,16 @@ async function loadDayCampaign(campaignId: number) {
   if (!campaign) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
   const game = getGame(campaign.game)
   if (!game.dayCycle) throw createError({ statusCode: 400, statusMessage: "Le Cours du Jour n'est pas géré pour ce jeu" })
-  if (!dayRulesReady(game.dayCycle)) {
-    throw createError({ statusCode: 400, statusMessage: 'Les règles du Cours du Jour de ce jeu sont incomplètes' })
+  // Les pistes viennent du plateau du personnage : sans plateau connu, on ne devine pas ses seuils
+  const tracks = new Map<number, Tracks>()
+  for (const c of campaign.characters) {
+    const support = findSupport(findCharacter(game, c.characterType)?.support)
+    if (!support) {
+      throw createError({ statusCode: 400, statusMessage: `Les pistes de ${c.characterType} ne sont pas connues` })
+    }
+    tracks.set(c.id, support)
   }
-  return { campaign, game, rules: game.dayCycle }
+  return { campaign, game, rules: game.dayCycle, tracks }
 }
 
 interface Change { from: number; to: number }
@@ -29,12 +35,11 @@ const change = (from: number, to: number): Change => ({ from, to })
 // ----- Crépuscule : repos, énergie, rêves -----
 // eaters : identifiants des personnages qui mangent 1 nourriture
 export async function runDusk(campaignId: number, eaters: number[], dryRun: boolean) {
-  const { campaign, game, rules } = await loadDayCampaign(campaignId)
+  const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
 
   const characters = campaign.characters.map((c) => {
-    const def = findCharacter(game, c.characterType)
-    const after = rest(c, eaters.includes(c.id), def?.energy ?? c.energy, def?.health ?? c.health, rules)
+    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules)
     return {
       id: c.id,
       name: c.characterType,
@@ -56,12 +61,13 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
     : []
   const dreams = locations.filter(l => l.symbols.includes('dream')).map((l) => {
     const sleepers = characters.filter(c => c.location === l.number)
-    const kinds = new Set(sleepers.map(c => dreamKind(c.terror.to, rules)))
+    const kindOf = (c: typeof sleepers[number]) => dreamKind(c.terror.to, tracks.get(c.id)!)
+    const kinds = new Set(sleepers.map(kindOf))
     return {
       number: l.number,
       name: l.name,
-      dream: kinds.has('dream') ? { text: l.dream, readers: sleepers.filter(c => dreamKind(c.terror.to, rules) === 'dream').map(c => c.name) } : null,
-      nightmare: kinds.has('nightmare') ? { text: l.nightmare, readers: sleepers.filter(c => dreamKind(c.terror.to, rules) === 'nightmare').map(c => c.name) } : null
+      dream: kinds.has('dream') ? { text: l.dream, readers: sleepers.filter(c => kindOf(c) === 'dream').map(c => c.name) } : null,
+      nightmare: kinds.has('nightmare') ? { text: l.nightmare, readers: sleepers.filter(c => kindOf(c) === 'nightmare').map(c => c.name) } : null
     }
   })
 
@@ -77,7 +83,7 @@ export async function runDusk(campaignId: number, eaters: number[], dryRun: bool
 
 // ----- Aube : menhirs, Wyrd -----
 export async function runDawn(campaignId: number, dryRun: boolean) {
-  const { campaign, rules } = await loadDayCampaign(campaignId)
+  const { campaign, rules, tracks } = await loadDayCampaign(campaignId)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
   const tiles = campaign.boardTiles
 
@@ -92,7 +98,7 @@ export async function runDawn(campaignId: number, dryRun: boolean) {
     const tile = here === null ? null : tiles.find(t => t.number === here) ?? null
     // Un personnage qui n'est pas posé sur le plateau n'est pas concerné
     if (!tile || lit.has(tile.number)) return null
-    const after = wyrdPenalty(c, rules)
+    const after = wyrdPenalty(c, tracks.get(c.id)!, rules)
     // Le dernier menhir éteint : personne ne bouge, la pénalité revient à chaque aube
     const movedTo = nearestLit(tile, tiles, lit)
     return { id: c.id, name: c.characterType, health: change(c.health, after.health), terror: change(c.terror, after.terror), from: tile.number, movedTo }

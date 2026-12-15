@@ -3,8 +3,8 @@
 // Les autres boîtes ont des variantes (pénalité du Wyrd, sanctuaires, menhirs renforcés) : leur donner
 // leurs propres règles ici, sans toucher à AVALON_DAY. Kings of Ruin n'est pas concerné.
 //
-// PAS ENCORE ACTIVÉ : aucun jeu n'est dans DAY_GAMES (utils/games.ts), et deux valeurs manquent
-// (voir exhaustedBelow et madFrom). Tant qu'elles manquent, dayRulesReady() répond faux.
+// PAS ENCORE ACTIVÉ : aucun jeu n'est dans DAY_GAMES (utils/games.ts).
+// Les seuils des pistes (épuisement, folie) sont propres à chaque plateau : voir SupportDef.
 import { isMenhirActive, type MenhirDial } from '~/utils/rules/menhirs'
 
 export interface DayRules {
@@ -12,14 +12,8 @@ export interface DayRules {
   // (règle corrigée par l'éditeur ; le livret imprimé dit autre chose, ne pas le suivre).
   restHealth: number
   restTerror: number // ce que la Terreur perd
-  // Énergie : sous ce seuil le personnage est épuisé et ne récupère que exhaustedRecovery ;
-  // au seuil ou au-dessus il revient à son énergie de départ (sans les cases bonus).
-  // null = valeur pas encore donnée par Cyril.
-  exhaustedBelow: number | null
+  // Énergie : un personnage épuisé ne récupère que ceci ; les autres reviennent à leur énergie de base
   exhaustedRecovery: number
-  // Rêve : à partir de cette Terreur (zone rouge, « Vous Devenez Fou ») on lit le cauchemar.
-  // null = valeur pas encore donnée.
-  madFrom: number | null
   // Aube : un personnage hors de portée de tout menhir actif
   wyrdHealth: number // Santé perdue
   wyrdTerror: number // Terreur gagnée
@@ -28,15 +22,18 @@ export interface DayRules {
 export const AVALON_DAY: DayRules = {
   restHealth: 1,
   restTerror: 1,
-  exhaustedBelow: null,
   exhaustedRecovery: 4,
-  madFrom: null,
   wyrdHealth: 2,
   wyrdTerror: 2
 }
 
-export function dayRulesReady(rules: DayRules | null): rules is DayRules & { exhaustedBelow: number; madFrom: number } {
-  return !!rules && rules.exhaustedBelow !== null && rules.madFrom !== null
+// Pistes du plateau d'un personnage (SupportDef dans utils/games.ts)
+export interface Tracks {
+  energy: number         // énergie de base, cases bonus non comprises
+  exhaustedBelow: number // épuisé sous cette énergie
+  health: number         // santé de base ; le repos ne la dépasse pas
+  madFrom: number        // folie à partir de cette Terreur : on lit le cauchemar
+  terrorMax: number      // dernière case de la piste de Terreur
 }
 
 export interface Vitals { energy: number; health: number; terror: number; food: number }
@@ -44,23 +41,21 @@ export interface Vitals { energy: number; health: number; terror: number; food: 
 // ----- Crépuscule -----
 
 // Étapes 1 et 2 pour un personnage. eat : il mange 1 nourriture (ignoré s'il n'en a pas).
-// startEnergy : énergie de départ du personnage, cases bonus non comprises.
-// maxHealth : santé de départ ; le repos ne la dépasse pas.
-export function rest(v: Vitals, eat: boolean, startEnergy: number, maxHealth: number, rules: DayRules): Vitals & { ate: boolean; exhausted: boolean } {
+export function rest(v: Vitals, eat: boolean, tracks: Tracks, rules: DayRules): Vitals & { ate: boolean; exhausted: boolean } {
   const ate = eat && v.food > 0
-  const health = ate ? Math.min(v.health + rules.restHealth, Math.max(maxHealth, v.health)) : v.health
+  const health = ate ? Math.min(v.health + rules.restHealth, Math.max(tracks.health, v.health)) : v.health
   const terror = ate ? Math.max(v.terror - rules.restTerror, 0) : v.terror
-  const exhausted = rules.exhaustedBelow !== null && v.energy < rules.exhaustedBelow
+  const exhausted = v.energy < tracks.exhaustedBelow
   // Le repos ne fait jamais baisser l'énergie (un personnage peut être dans ses cases bonus)
-  const recovered = exhausted ? v.energy + rules.exhaustedRecovery : Math.max(v.energy, startEnergy)
+  const recovered = exhausted ? v.energy + rules.exhaustedRecovery : Math.max(v.energy, tracks.energy)
   // L'énergie ne dépasse jamais la santé
   const energy = Math.max(Math.min(recovered, health), 0)
   return { energy, health, terror, food: ate ? v.food - 1 : v.food, ate, exhausted }
 }
 
 // Étape 5 : ce qu'on lit dans un lieu à symbole Rêve
-export function dreamKind(terror: number, rules: DayRules): 'dream' | 'nightmare' {
-  return rules.madFrom !== null && terror >= rules.madFrom ? 'nightmare' : 'dream'
+export function dreamKind(terror: number, tracks: Tracks): 'dream' | 'nightmare' {
+  return terror >= tracks.madFrom ? 'nightmare' : 'dream'
 }
 
 // ----- Aube -----
@@ -74,8 +69,8 @@ export function dawnDial(dial: MenhirDial): { dial: MenhirDial; extinguished: bo
 }
 
 // Étape 2 : pénalité d'un personnage hors de portée de tout menhir actif
-export function wyrdPenalty(v: { health: number; terror: number }, rules: DayRules) {
-  return { health: Math.max(v.health - rules.wyrdHealth, 0), terror: v.terror + rules.wyrdTerror }
+export function wyrdPenalty(v: { health: number; terror: number }, tracks: Tracks, rules: DayRules) {
+  return { health: Math.max(v.health - rules.wyrdHealth, 0), terror: Math.min(v.terror + rules.wyrdTerror, Math.max(tracks.terrorMax, v.terror)) }
 }
 
 interface Tile { number: number; x: number; y: number }

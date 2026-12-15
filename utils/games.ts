@@ -62,9 +62,13 @@ export interface SupportDef {
   id: string
   label: string
   letter: string // lettre imprimée sur le support : elle le désigne sans dépendre de la couleur
-  energy: number
+  energy: number        // énergie de base : là où le repos ramène le marqueur
+  energyBonus: number   // cases bonus au-dessus de la base (+1, +2…), jamais rendues par le repos
+  exhaustedBelow: number // épuisé sous cette énergie (cases rouges du bas)
   health: number
   terror: number
+  madFrom: number       // folie à partir de cette Terreur (cases rouges du haut)
+  terrorMax: number     // dernière case de la piste de Terreur
   color: string
 }
 
@@ -130,11 +134,12 @@ function withColors(list: Omit<CharacterDef, 'color'>[]): CharacterDef[] {
 // Supports de Tainted Grail : un par couleur, valeurs de base communes à ses personnages.
 // Lettres confirmées par Cyril (15 déc. 2026) : V = vert, M = marron, B = bleu, G = gris, et Beor est sur le B.
 // Les trois autres rattachements (Ailei V, Larve M, Arev G) sont déduits, à confirmer plateau en main.
+// Pistes relevées par Cyril sur les quatre plateaux le même jour.
 export const TG_SUPPORTS: SupportDef[] = [
-  { id: 'support-1', label: 'Support vert', letter: 'V', energy: 7, health: 7, terror: 0, color: 'from-green-600 to-green-800' },
-  { id: 'support-2', label: 'Support bleu', letter: 'B', energy: 6, health: 9, terror: 0, color: 'from-blue-600 to-blue-800' },
-  { id: 'support-3', label: 'Support marron', letter: 'M', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
-  { id: 'support-4', label: 'Support gris', letter: 'G', energy: 6, health: 8, terror: 0, color: 'from-slate-500 to-slate-700' }
+  { id: 'support-1', label: 'Support vert', letter: 'V', energy: 7, energyBonus: 1, exhaustedBelow: 2, health: 7, terror: 0, madFrom: 5, terrorMax: 6, color: 'from-green-600 to-green-800' },
+  { id: 'support-2', label: 'Support bleu', letter: 'B', energy: 6, energyBonus: 3, exhaustedBelow: 2, health: 9, terror: 0, madFrom: 5, terrorMax: 6, color: 'from-blue-600 to-blue-800' },
+  { id: 'support-3', label: 'Support marron', letter: 'M', energy: 6, energyBonus: 2, exhaustedBelow: 2, health: 8, terror: 0, madFrom: 5, terrorMax: 6, color: 'from-yellow-800 to-stone-800' },
+  { id: 'support-4', label: 'Support gris', letter: 'G', energy: 6, energyBonus: 2, exhaustedBelow: 2, health: 8, terror: 0, madFrom: 6, terrorMax: 7, color: 'from-slate-500 to-slate-700' }
 ]
 
 // Personnage joué sur un support : il en prend l'énergie, la santé et la couleur
@@ -192,8 +197,7 @@ const TG_CARD_BLEED: Partial<Record<GameId, number>> = {
 const WYRD_GAMES: GameId[] = ['tg-chute-avalon']
 
 // Jeux où l'appli gère le Cours du Jour (utils/rules/day.ts). Vide : la mécanique existe mais n'est
-// pas activée. Pour l'activer dans La Chute d'Avalon : compléter AVALON_DAY, puis ajouter
-// 'tg-chute-avalon' ici.
+// pas activée. Pour l'activer dans La Chute d'Avalon : ajouter 'tg-chute-avalon' ici.
 const DAY_GAMES: GameId[] = []
 
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
