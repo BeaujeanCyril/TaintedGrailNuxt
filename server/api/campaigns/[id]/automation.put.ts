@@ -14,9 +14,10 @@ export default defineEventHandler(async (event) => {
     if (typeof body[key] !== 'boolean') throw createError({ statusCode: 400, statusMessage: 'Réglage invalide' })
     data[key] = body[key]
   }
-  const { count } = await prisma.campaign.updateMany({ where: { id: campaignId }, data })
-  if (!count) throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
-  const updated = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, autoWyrd: true, autoDay: true } })
+  if (!await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true } })) {
+    throw createError({ statusCode: 404, statusMessage: 'Campagne non trouvée' })
+  }
+  const updated = await prisma.campaign.update({ where: { id: campaignId }, data, select: { id: true, autoWyrd: true, autoDay: true } })
   broadcast(campaignId, { type: 'campaign.updated', data: updated })
   return updated
 })
