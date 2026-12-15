@@ -8,13 +8,25 @@ import { characterStates } from '~/utils/rules/states'
 interface Gauged { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown }
 const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean }>()
 
+// Une alerte par jauge, visible de toute la table : un fond franc, un filet épais et le mot en toutes lettres.
+// Les trois fonds diffèrent d'abord par leur clarté (clair, moyen, sombre), pas seulement par leur teinte,
+// et chacun a son filet (plein, double, tirets) : on les distingue sans percevoir les couleurs.
+const ALERTS = {
+  exhausted: { word: 'ÉPUISÉ', cls: 'bg-yellow-300 text-black border-4 border-solid border-black' },
+  dying: { word: 'MOURANT', cls: 'bg-red-700 text-white border-4 border-double border-white' },
+  mad: { word: 'FOU', cls: 'bg-purple-950 text-white border-4 border-dashed border-white' },
+  panic: { word: 'PANIQUE', cls: 'bg-purple-950 text-white border-4 border-dotted border-white' }
+} as const
 function gauges(c: Gauged) {
   const base = readTracks(c.tracks)?.energy ?? null
+  const on = new Set(props.states ? characterStates(c).map(s => s.key) : [])
+  const alert = (...keys: (keyof typeof ALERTS)[]) => keys.filter(k => on.has(k)).map(k => ALERTS[k])
   return [
     // Énergie : sur sa base ; au-dessus, c'est du bonus, dit à part
-    { label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '' },
-    { label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '' },
-    { label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '' }
+    { label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '', alerts: alert('exhausted') },
+    { label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '', alerts: alert('dying') },
+    // Fou l'emporte sur Panique pour le fond ; les deux mots restent écrits
+    { label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '', alerts: alert('mad', 'panic') }
   ]
 }
 const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?? 'from-stone-600 to-stone-800'
@@ -30,14 +42,12 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
     >
       <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}</h3>
       <p v-if="c.playerName" class="text-xs text-white/80 truncate">{{ c.playerName }}</p>
-      <p v-if="states && characterStates(c).length" class="flex flex-wrap gap-1">
-        <span v-for="s in characterStates(c)" :key="s.key" class="px-1 rounded border border-white bg-black/50 text-xs font-bold uppercase" :title="s.hint">{{ s.label }}</span>
-      </p>
       <dl class="mt-1 space-y-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="px-2 py-1 rounded bg-black/30">
-          <dt class="text-xs text-white/80">{{ g.label }}</dt>
-          <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal text-white/70">/{{ g.max }}</span></dd>
-          <dd v-if="g.extra" class="text-xs text-white/80">{{ g.extra }}</dd>
+        <div v-for="g in gauges(c)" :key="g.label" class="px-2 py-1 rounded" :class="g.alerts.length ? g.alerts[0].cls : 'bg-black/30 border-4 border-transparent'">
+          <dt class="text-xs" :class="g.alerts.length ? 'font-bold' : 'text-white/80'">{{ g.label }}</dt>
+          <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
+          <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
+          <dd v-for="x in g.alerts" :key="x.word" class="text-sm font-extrabold tracking-wide" role="status">{{ x.word }}</dd>
         </div>
       </dl>
     </article>
