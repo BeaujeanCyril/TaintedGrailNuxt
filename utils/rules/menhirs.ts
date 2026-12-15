@@ -50,3 +50,24 @@ export function menhirDialFromText(text: string | null | undefined, characters: 
   }
   return null
 }
+
+// Coût d'activation lu dans le texte du lieu : « Payez 2 @Energy@, 1 <cb>Rich</cb> et 2 <cb>Mag</cb> (par joueur) : … »
+// Renvoie le coût par joueur, ou null si le texte n'a pas cette forme ou contient un élément non reconnu
+// (mieux vaut ne rien proposer qu'un coût incomplet).
+const COST_WORDS: Record<string, 'energy' | 'health' | 'food' | 'wealth' | 'magic'> = {
+  '@energy@': 'energy', '@health@': 'health', nour: 'food', rich: 'wealth', mag: 'magic'
+}
+export function menhirCostFromText(text: string | null | undefined): Partial<Record<'energy' | 'health' | 'food' | 'wealth' | 'magic', number>> | null {
+  if (!text) return null
+  const plain = text.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+  const list = /Payez (.*?)\(par (?:joueur|personnage)\) ?:/i.exec(plain)?.[1]
+  if (!list) return null
+  const cost: Record<string, number> = {}
+  for (const part of list.split(/,| et | and /i).map(p => p.trim()).filter(Boolean)) {
+    const m = /^(\d+) (\S+)$/.exec(part)
+    const key = m && COST_WORDS[m[2].toLowerCase()]
+    if (!m || !key) return null
+    cost[key] = (cost[key] ?? 0) + parseInt(m[1])
+  }
+  return Object.keys(cost).length ? cost : null
+}

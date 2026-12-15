@@ -517,6 +517,7 @@ function auto(key: AutomationKey) {
 // Actions de la journée : explorer (1 énergie), passer, revenir sur un « passé » donné par erreur
 const actionError = ref('')
 const groupOpen = ref(false)
+const rewardOpen = ref(false)
 async function act(character: Character, action: 'explore' | 'pass' | 'unpass') {
   actionError.value = ''
   try {
@@ -1195,6 +1196,9 @@ onUnmounted(() => {
             <!-- Automatismes de la campagne, et refus d'une action (énergie, expérience insuffisante…) -->
             <CampaignAutomation v-if="campaign.characters.length" class="mb-3" :campaign="(campaign as any)" @changed="loadCampaign" />
             <button v-if="campaign.characters.length && auto('group')" type="button" class="mb-3 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="groupOpen = true">Actions et dons</button>
+            <button v-if="campaign.characters.length && auto('reward')" type="button" class="mb-3 ml-2 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="rewardOpen = true">Récompense</button>
+            <span v-if="campaign.characters.length" class="mb-3 ml-2 inline-flex flex-wrap gap-2 text-white"><TableRolls :campaign-id="campaign.id" /></span>
+            <RewardPanel v-if="rewardOpen" :campaign-id="campaign.id" :characters="(campaign.characters as any)" :energy-cap="auto('energyCap')" :replacements="(campaign as any).replacements ?? []" @changed="loadCampaign" @close="rewardOpen = false" />
             <GroupActionPanel v-if="groupOpen" :campaign-id="campaign.id" :characters="(campaign.characters as any)" :tiles="(campaign as any).boardTiles ?? []" :replacements="(campaign as any).replacements ?? []" @changed="loadCampaign" @close="groupOpen = false" />
             <p v-if="actionError" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm text-white" role="alert">{{ actionError }}</p>
 

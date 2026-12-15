@@ -3,7 +3,7 @@
 // Un automatisme n'existe que dans les jeux dont les règles ont été relues (voir `needs`).
 import { getGame, type GameDef } from '~/utils/games'
 
-export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' | 'actions' | 'exp' | 'dials' | 'guardianDie' | 'encounter' | 'group'
+export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' | 'actions' | 'exp' | 'dials' | 'guardianDie' | 'group' | 'reward'
 
 // Les règles de table d'un jeu (livret relu) : pour l'instant celles de La Chute d'Avalon
 const hasTableRules = (g: GameDef) => !!g.dayCycle
@@ -20,7 +20,7 @@ export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; nee
   { key: 'exp', label: "Coût en expérience", hint: "Augmenter une caractéristique débite l'expérience selon le barème du livret.", needs: hasTableRules },
   { key: 'dials', label: 'Cadrans Temps et Quête', hint: "Cadrans libres ; ceux de Temps baissent seuls à l'aube, et les actions de lieu utilisées sont libérées.", needs: hasTableRules },
   { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé. Faces supposées : 4 directions, Rien, Défausse (à vérifier sur le dé).", needs: hasTableRules, off: true },
-  { key: 'encounter', label: 'Panneau de rencontre', hint: 'Aide au combat et à la diplomatie : potentiel, affinité, taille de main, traits, pile ou face.', needs: hasTableRules }
+  { key: 'reward', label: 'Report des récompenses', hint: 'Fenêtre « Récompense » : reporter gains et pertes lus sur les cartes, pour un personnage, un lieu ou tout le monde.', needs: hasTableRules }
 ]
 
 export interface AutomationState { game: string; autoWyrd?: boolean; autoDay?: boolean; options?: unknown }

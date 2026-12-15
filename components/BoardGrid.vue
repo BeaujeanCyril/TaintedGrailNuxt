@@ -412,6 +412,14 @@ async function setRevealed(tile: BoardTile, revealed: boolean) {
   }), 'Impossible de retourner la carte')
 }
 
+// Coût d'un menhir à payer : la fenêtre « Actions et dons » s'ouvre avec ce coût et ceux qui sont dans le lieu
+const menhirPay = ref<{ members: number[]; cost: Record<string, number> } | null>(null)
+function payMenhir(cost: Record<string, number>) {
+  const here = menhirAt.value
+  const resolved = (n: number | null) => (n === null ? null : resolveLocation(n, props.campaign.replacements))
+  menhirPay.value = { members: props.campaign.characters.filter(c => resolved(c.locationNumber) === here).map(c => c.id), cost }
+}
+
 // Action « une fois par jour » d'un lieu : prise ou libre (elle se libère toute seule à l'aube)
 async function toggleAction(number: number) {
   const used = !(props.campaign.usedActions ?? []).includes(number)
@@ -601,8 +609,16 @@ watch(() => props.links, resetLinkForm)
         :label="game.labels.menhir"
         :menhir="menhirsAt(menhirAt)[0] ?? null"
         :characters="campaign.characters.length"
+        :can-pay="automationOn(campaign, 'group')"
         @changed="emit('changed')"
         @close="menhirAt = null"
+        @pay="payMenhir"
+    />
+    <GroupActionPanel
+        v-if="menhirPay"
+        :campaign-id="campaign.id" :characters="(campaign.characters as any)" :tiles="campaign.boardTiles"
+        :replacements="campaign.replacements" :location-names="gameLocations" :initial="menhirPay"
+        @changed="emit('changed')" @close="menhirPay = null"
     />
 
     <!-- Carte touchée, hors gestion : on demande seulement à l'explorer -->

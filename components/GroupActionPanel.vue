@@ -16,6 +16,7 @@ const props = defineProps<{
   tiles?: { number: number; x: number; y: number }[]           // plateau : destinations de voyage
   replacements?: { fromNumber: number; toNumber: number }[]
   locationNames?: Record<number, { name: string }>
+  initial?: { members: number[]; cost: Partial<Record<CostKey, number>> } | null // action préparée ailleurs (coût d'un menhir)
 }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 
@@ -34,6 +35,11 @@ const cost = reactive<Record<CostKey, number>>({ energy: 0, health: 0, food: 0, 
 const payers = reactive<Record<number, number>>({})
 const group = computed(() => props.characters.filter(c => members.value.includes(c.id)))
 // On ne peut joindre que des personnages du même lieu que le premier choisi
+if (props.initial) {
+  members.value = [...props.initial.members]
+  kind.value = 'other'
+  Object.assign(cost, props.initial.cost)
+}
 const groupPlace = computed(() => (group.value.length ? place(group.value[0]) : undefined))
 const canJoin = (c: Char) => groupPlace.value === undefined || place(c) === groupPlace.value
 function toggle(c: Char) {

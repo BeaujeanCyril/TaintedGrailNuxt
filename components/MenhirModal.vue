@@ -3,7 +3,7 @@
 // d'activation, puis on indique qu'on le paie. Le menhir s'active alors pour la durée prévue
 // (voir utils/rules/menhirs.ts). Kings of Ruin aura sa propre fenêtre.
 import { renderGameText } from '~/utils/gameText'
-import { isMenhirActive, menhirDialFromText, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
+import { isMenhirActive, menhirCostFromText, menhirDialFromText, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
 
 const props = defineProps<{
   campaignId: number
@@ -13,8 +13,9 @@ const props = defineProps<{
   label: string                                     // nom du menhir dans ce jeu
   menhir: { id: number; intensity: MenhirDial } | null  // menhir déjà posé sur ce lieu
   characters: number
+  canPay?: boolean // la fenêtre « Actions et dons » est en service
 }>()
-const emit = defineEmits<{ changed: []; close: [] }>()
+const emit = defineEmits<{ changed: []; close: []; pay: [cost: Record<string, number>] }>()
 
 const cost = ref<string | null>(null)
 const loading = ref(true)
@@ -24,6 +25,8 @@ const active = computed(() => isMenhirActive(props.menhir?.intensity))
 // Toujours la durée prévue : réactiver un menhir actif le ramène à cette valeur, sans cumul
 const dial = ref(String(menhirStartDial(props.characters)))
 // Valeur écrite dans le texte du lieu, quand il en donne une : elle remplace la valeur générale
+// Coût par joueur lu dans le même texte : il préremplit la fenêtre « Actions et dons »
+const parsedCost = computed(() => menhirCostFromText(cost.value))
 const fromText = computed(() => menhirDialFromText(cost.value, props.characters))
 
 async function save(intensity: MenhirDial) {
@@ -92,6 +95,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <p v-if="loading" class="text-stone-400 text-sm">Chargement…</p>
         <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" v-html="renderGameText(cost)" />
         <p v-else class="text-stone-400 text-sm">Pas de coût connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
+
+        <button v-if="canPay && parsedCost" type="button" class="mt-2 w-full min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="emit('pay', parsedCost)">Payer ce coût dans « Actions et dons »</button>
+        <p v-if="canPay && parsedCost" class="mt-1 text-xs text-stone-400">Le coût est par joueur : si tous ne sont pas dans ce lieu, ceux qui y sont paient aussi la part des absents. Revenez ensuite activer le menhir.</p>
 
         <label for="menhir-dial" class="block mt-4 text-sm text-stone-300">Durée : valeur du cadran</label>
         <input
