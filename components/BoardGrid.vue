@@ -158,12 +158,40 @@ function guardianAt(number: number): string | null {
 // Le volet de gestion montre tout : on doit pouvoir corriger une carte que le Wyrd recouvre.
 const wyrdOn = computed(() => !!props.wyrd && game.value.hasWyrd && !managing.value)
 const lit = computed(() => litLocations(tiles.value, props.campaign.menhirs, effective))
-// Un lieu où se trouve un personnage reste en jeu, même hors de portée
+// Livret, « Menhirs et Wyrd » : on ne peut révéler un lieu que s'il est à portée d'un menhir actif,
+// et à l'aube les lieux hors de portée sont défaussés. Exception : si le dernier menhir s'éteint,
+// les derniers lieux restent en jeu et on peut continuer à s'en servir (au prix d'une perte à
+// chaque aube). Sans aucun menhir actif, on montre donc les lieux, marqués « Sous le Wyrd ».
+const noMenhir = computed(() => lit.value.size === 0)
+// Des effets de jeu font sortir de la portée des menhirs (Menhir Rudimentaire, entrée du journal
+// qui ajoute un lieu, règles « Lieux hors de portée » des autres boîtes) : on peut donc ressortir
+// un lieu de la brume à la main. Il reste marqué « Sous le Wyrd ». Choix gardé sur l'appareil.
+const uncovered = ref<Set<number>>(new Set())
+const uncoveredKey = computed(() => `tg-wyrd-shown-${props.campaign.id}`)
+onMounted(() => {
+  try { uncovered.value = new Set(JSON.parse(localStorage.getItem(uncoveredKey.value) ?? '[]')) } catch { /* stockage indisponible */ }
+})
+function setUncovered(number: number, shown: boolean) {
+  const next = new Set(uncovered.value)
+  if (shown) next.add(number)
+  else next.delete(number)
+  uncovered.value = next
+  try { localStorage.setItem(uncoveredKey.value, JSON.stringify([...next])) } catch { /* stockage indisponible */ }
+}
+// Un lieu où se trouve un personnage reste visible, même hors de portée
 function isFogged(tile: BoardTile) {
-  return wyrdOn.value && !lit.value.has(tile.number) && !charactersAt(tile.number).length
+  return wyrdOn.value && !noMenhir.value && !lit.value.has(tile.number)
+    && !uncovered.value.has(tile.number) && !charactersAt(tile.number).length
 }
 function isOutOfRange(tile: BoardTile) {
-  return wyrdOn.value && !lit.value.has(tile.number) && charactersAt(tile.number).length > 0
+  return wyrdOn.value && !lit.value.has(tile.number)
+    && (noMenhir.value || uncovered.value.has(tile.number) || charactersAt(tile.number).length > 0)
+}
+// Pour la fenêtre du lieu : 'fog' = sous la brume, 'shown' = ressorti à la main, 'out' = visible mais hors de portée
+function wyrdState(tile: BoardTile): 'fog' | 'shown' | 'out' | null {
+  if (isFogged(tile)) return 'fog'
+  if (!isOutOfRange(tile)) return null
+  return uncovered.value.has(tile.number) && !noMenhir.value && !charactersAt(tile.number).length ? 'shown' : 'out'
 }
 
 // Lieux connus de la campagne qui ne sont pas encore sur le plateau
@@ -451,7 +479,6 @@ function onCell(c: Cell) {
   const p = pending.value
   if (c.tile) {
     if (p?.kind === 'char') return moveCharacter(p.id, c.tile.number)
-    if (isFogged(c.tile)) return // sous le Wyrd : on peut y amener un personnage, rien d'autre
     pending.value = null
     target.value = null
     selected.value = selected.value === c.tile.number ? null : c.tile.number
@@ -564,6 +591,9 @@ watch(() => props.links, resetLinkForm)
         :name="locationName(exploreTile.number)"
         :revealed="exploreTile.revealed"
         :image="gameLocations[exploreTile.number]?.image ?? null"
+        :wyrd="wyrdState(exploreTile)"
+        @uncover="setUncovered(exploreTile.number, true); closeExplore()"
+        @cover="setUncovered(exploreTile.number, false); closeExplore()"
         @reveal="setRevealed(exploreTile, true); closeExplore()"
         @hide="setRevealed(exploreTile, false); closeExplore()"
         @close="closeExplore()"
@@ -699,10 +729,13 @@ watch(() => props.links, resetLinkForm)
                       :menhir-clickable="game.hasGuardians"
                       @open="action => openTile(action, c.tile!.number)"
                   />
-                  <span v-if="isOutOfRange(c.tile)" class="px-1.5 rounded bg-stone-600/95 text-stone-100 text-xs font-semibold" title="Hors de portée d'un menhir actif">Sous le Wyrd</span>
                 </p>
               </div>
             </template>
+            <!-- Hors de portée d'un menhir actif : voile hachuré et bandeau, lisibles sans la couleur -->
+            <div v-if="isOutOfRange(c.tile)" class="wyrd-veil absolute inset-0 pointer-events-none flex items-center justify-center">
+              <span class="px-2 py-1 rounded bg-black/80 border border-stone-300 text-white font-bold uppercase tracking-wide" :class="cell.w > 200 ? 'text-sm' : 'text-xs'">Sous le Wyrd</span>
+            </div>
             <!-- Dos de la carte : seul le numéro est connu -->
             <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-1 text-center">
               <span class="font-bold text-amber-300/90" :class="cell.w > 160 ? 'text-4xl' : 'text-2xl'">{{ c.tile.number }}</span>
@@ -728,8 +761,8 @@ watch(() => props.links, resetLinkForm)
                 @drop-character="dropCharacter"
             />
           </template>
-          <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin -->
-          <span v-else-if="c.tile" class="sr-only">Lieu sous le Wyrd</span>
+          <!-- Lieu connu mais recouvert par le Wyrd : ni numéro ni dessin, on le touche pour le ressortir -->
+          <span v-else-if="c.tile" class="absolute inset-0 flex items-center justify-center text-xs font-semibold uppercase tracking-wide text-stone-300/80">Wyrd</span>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
           <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-600 text-2xl">+</span>
         </div>
@@ -758,6 +791,12 @@ watch(() => props.links, resetLinkForm)
     radial-gradient(ellipse at 30% 25%, rgb(150 154 160 / 0.45), transparent 55%),
     radial-gradient(ellipse at 75% 70%, rgb(110 114 122 / 0.4), transparent 60%),
     radial-gradient(ellipse at 50% 50%, rgb(40 42 46 / 0.6), transparent 80%);
+}
+/* Lieu visible mais hors de portée : la brume par-dessus le dessin, en hachures */
+.wyrd-veil {
+  background-color: rgb(58 60 64 / 0.45);
+  background-image: repeating-linear-gradient(135deg, rgb(200 204 210 / 0.28) 0 3px, transparent 3px 16px);
+  box-shadow: inset 0 0 0 3px rgb(214 211 209 / 0.7);
 }
 /* Dos d'une carte Lieu : un tissage sombre, pour qu'on la distingue d'une case vide */
 .card-back {
