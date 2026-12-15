@@ -1,0 +1,214 @@
+<script setup lang="ts">
+// Action d'un personnage ou d'un groupe, et dons entre personnages (livret p. 8 à 11).
+// Tout ce qui touche aux ressources passe par ici quand les joueurs ne tiennent plus de fiche papier :
+// explorer, voyager, payer une action de lieu ou de personnage, payer pour un autre, donner.
+import { COST_KEYS, COST_LABELS, GIFT_KEYS, PAYABLE_BY_OTHER, planGroupAction, type CostKey, type GiftKey } from '~/utils/rules/group'
+import { DIRECTIONS } from '~/utils/directions'
+import { resolveLocation } from '~/utils/games'
+
+interface Char {
+  id: number; characterType: string; locationNumber: number | null; passed?: boolean
+  energy: number; health: number; food: number; wealth: number; magic: number; terror: number
+}
+const props = defineProps<{
+  campaignId: number
+  characters: Char[]
+  tiles?: { number: number; x: number; y: number }[]           // plateau : destinations de voyage
+  replacements?: { fromNumber: number; toNumber: number }[]
+  locationNames?: Record<number, { name: string }>
+}>()
+const emit = defineEmits<{ changed: []; close: [] }>()
+
+const tab = ref<'action' | 'gift'>('action')
+const error = ref('')
+const done = ref('')
+const busy = ref(false)
+const place = (c: Char) => (c.locationNumber === null ? null : resolveLocation(c.locationNumber, props.replacements ?? []))
+const placeName = (n: number | null) => (n === null ? 'hors du plateau' : `lieu ${n}${props.locationNames?.[n] ? ` · ${props.locationNames[n].name}` : ''}`)
+
+// ----- Action -----
+const members = ref<number[]>([])
+const kind = ref<'explore' | 'travel' | 'other'>('explore')
+const to = ref<number | null>(null)
+const cost = reactive<Record<CostKey, number>>({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
+const payers = reactive<Record<number, number>>({})
+const group = computed(() => props.characters.filter(c => members.value.includes(c.id)))
+// On ne peut joindre que des personnages du même lieu que le premier choisi
+const groupPlace = computed(() => (group.value.length ? place(group.value[0]) : undefined))
+const canJoin = (c: Char) => groupPlace.value === undefined || place(c) === groupPlace.value
+function toggle(c: Char) {
+  members.value = members.value.includes(c.id) ? members.value.filter(id => id !== c.id) : [...members.value, c.id]
+  for (const id of Object.keys(payers)) if (!members.value.includes(Number(id)) || !members.value.includes(payers[Number(id)])) delete payers[Number(id)]
+  to.value = null
+}
+// Lieux voisins (sans diagonale) du lieu du groupe ; le serveur vérifie la clé de direction
+const destinations = computed(() => {
+  const here = props.tiles?.find(t => t.number === groupPlace.value)
+  if (!here) return []
+  return DIRECTIONS.flatMap((d) => {
+    const t = props.tiles!.find(n => n.x === here.x + d.dx && n.y === here.y + d.dy)
+    return t ? [{ number: t.number, side: d.label }] : []
+  })
+})
+const actualCost = computed(() => (kind.value === 'other' ? { ...cost } : { energy: 1 }))
+const plan = computed(() => planGroupAction(
+  group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })),
+  actualCost.value, payers
+))
+const summary = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => `${actualCost.value[k]} ${COST_LABELS[k]}`).join(', ') || 'rien')
+const ready = computed(() => plan.value.ok && (kind.value !== 'travel' || to.value !== null))
+
+async function send(run: () => Promise<unknown>, message: string) {
+  error.value = ''
+  done.value = ''
+  busy.value = true
+  try {
+    await run()
+    done.value = message
+    emit('changed')
+  } catch (e: any) {
+    error.value = e?.data?.statusMessage ?? "L'opération a échoué"
+  } finally {
+    busy.value = false
+  }
+}
+function act() {
+  const names = group.value.map(c => c.characterType).join(', ')
+  return send(() => $fetch(`/api/campaigns/${props.campaignId}/group-action`, {
+    method: 'POST',
+    body: { members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers } }
+  }), `Action payée par ${names} : ${summary.value} chacun.`)
+}
+
+// ----- Don -----
+const gift = reactive<{ from: number | null; to: number | null; resource: GiftKey; amount: number }>({ from: null, to: null, resource: 'food', amount: 1 })
+const giver = computed(() => props.characters.find(c => c.id === gift.from))
+const takers = computed(() => (giver.value ? props.characters.filter(c => c.id !== giver.value!.id && place(c) === place(giver.value!)) : []))
+const giftReady = computed(() => !!giver.value && takers.value.some(c => c.id === gift.to) && gift.amount >= 1 && giver.value[gift.resource] >= gift.amount)
+function give() {
+  const taker = takers.value.find(c => c.id === gift.to)!
+  return send(() => $fetch(`/api/campaigns/${props.campaignId}/give`, { method: 'POST', body: { ...gift } }),
+    `${giver.value!.characterType} a donné ${gift.amount} ${COST_LABELS[gift.resource]} à ${taker.characterType}.`)
+}
+
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') emit('close')
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <Teleport to="body">
+    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="group-title" @click.self="emit('close')">
+      <div class="w-full max-w-xl max-h-full overflow-y-auto p-4 bg-stone-800 border border-stone-600 rounded-xl shadow-xl text-white">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 id="group-title" class="text-lg font-bold text-amber-400">Actions et dons</h2>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Fermer</button>
+        </div>
+        <div class="flex gap-2 mb-3" role="tablist">
+          <button type="button" role="tab" class="flex-1 min-h-[44px] rounded-lg border-2" :class="tab === 'action' ? 'bg-amber-600 border-white underline' : 'bg-stone-700 border-transparent'" :aria-selected="tab === 'action'" @click="tab = 'action'; error = ''; done = ''">Action</button>
+          <button type="button" role="tab" class="flex-1 min-h-[44px] rounded-lg border-2" :class="tab === 'gift' ? 'bg-amber-600 border-white underline' : 'bg-stone-700 border-transparent'" :aria-selected="tab === 'gift'" @click="tab = 'gift'; error = ''; done = ''">Don</button>
+        </div>
+
+        <!-- ===== Action, seul ou en groupe ===== -->
+        <form v-if="tab === 'action'" @submit.prevent="act">
+          <p class="text-sm text-stone-300 mb-1">Qui agit ? Un groupe, c'est un même lieu.</p>
+          <div class="flex flex-col gap-2 mb-3">
+            <button
+                v-for="c in characters" :key="c.id" type="button"
+                class="min-h-[44px] px-3 py-1 rounded-lg border-2 text-left text-sm disabled:opacity-40"
+                :class="members.includes(c.id) ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'"
+                :aria-pressed="members.includes(c.id)" :disabled="!canJoin(c) || c.passed"
+                @click="toggle(c)"
+            >
+              <strong>{{ members.includes(c.id) ? '☑' : '☐' }} {{ c.characterType }}</strong>
+              <span class="text-stone-300"> · {{ placeName(place(c)) }}</span>
+              <span v-if="c.passed"> · a passé</span>
+              <span class="block text-xs text-stone-300">Énergie {{ c.energy }} · Santé {{ c.health }} · Nourriture {{ c.food }} · Richesse {{ c.wealth }} · Magie {{ c.magic }}</span>
+            </button>
+          </div>
+
+          <label for="group-kind" class="block text-sm text-stone-300 mb-1">Action</label>
+          <select id="group-kind" v-model="kind" class="w-full min-h-[44px] px-2 mb-3 bg-stone-700 border border-stone-600 rounded-lg">
+            <option value="explore">Explorer : 1 énergie par membre</option>
+            <option value="travel">Voyager : 1 énergie par membre</option>
+            <option value="other">Action de lieu, de personnage, menhir… : coût à saisir</option>
+          </select>
+
+          <div v-if="kind === 'travel'" class="mb-3">
+            <p class="text-sm text-stone-300 mb-1">Destination</p>
+            <p v-if="!destinations.length" class="text-sm text-stone-400">Aucun lieu voisin sur le plateau pour ce groupe.</p>
+            <div class="flex flex-wrap gap-2">
+              <button
+                  v-for="d in destinations" :key="d.number" type="button"
+                  class="min-h-[44px] px-3 rounded-lg border-2 text-sm"
+                  :class="to === d.number ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'"
+                  :aria-pressed="to === d.number" @click="to = d.number"
+              >{{ d.side }} : {{ placeName(d.number) }}</button>
+            </div>
+          </div>
+
+          <div v-if="kind === 'other'" class="mb-3">
+            <p class="text-sm text-stone-300 mb-1">Coût par membre</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <label v-for="k in COST_KEYS" :key="k" class="flex flex-col text-sm">
+                {{ COST_LABELS[k] }}
+                <input v-model.number="cost[k]" type="number" min="0" max="20" inputmode="numeric" class="min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" />
+              </label>
+            </div>
+            <p class="mt-1 text-xs text-stone-400">Action du plateau Personnage : celui qui l'utilise doit payer lui-même au moins 1 énergie.</p>
+          </div>
+
+          <!-- Payer pour un autre : énergie, magie, nourriture et richesse seulement -->
+          <div v-if="group.length > 1" class="mb-3">
+            <p class="text-sm text-stone-300 mb-1">Qui paie ? (la santé et la terreur restent à chacun)</p>
+            <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
+              <span class="w-28 shrink-0">{{ c.characterType }}</span>
+              <select :value="payers[c.id] ?? c.id" class="flex-1 min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg" :aria-label="`Qui paie pour ${c.characterType}`" @change="payers[c.id] = Number(($event.target as HTMLSelectElement).value)">
+                <option v-for="p in group" :key="p.id" :value="p.id">{{ p.id === c.id ? 'paie lui-même' : `payé par ${p.characterType}` }}</option>
+              </select>
+            </label>
+          </div>
+
+          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> par membre.</p>
+          <p v-if="group.length && !plan.ok" class="mb-2 text-sm text-red-300" role="alert">{{ plan.error }}</p>
+          <ul v-else-if="group.length && plan.ok" class="mb-2 text-sm text-stone-300">
+            <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>
+          </ul>
+          <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Payer et faire l'action</button>
+        </form>
+
+        <!-- ===== Don ===== -->
+        <form v-else @submit.prevent="give">
+          <p class="text-sm text-stone-300 mb-2">Entre personnages d'un même lieu, hors rencontre : Nourriture et Richesse. Les cartes Objet et Secret s'échangent aussi, à la main.</p>
+          <label for="gift-from" class="block text-sm text-stone-300">Qui donne</label>
+          <select id="gift-from" v-model="gift.from" class="w-full min-h-[44px] px-2 mb-2 bg-stone-700 border border-stone-600 rounded-lg" @change="gift.to = null">
+            <option :value="null" disabled>Choisir</option>
+            <option v-for="c in characters" :key="c.id" :value="c.id">{{ c.characterType }} ({{ placeName(place(c)) }}) : {{ c.food }} nourriture, {{ c.wealth }} richesse</option>
+          </select>
+          <label for="gift-to" class="block text-sm text-stone-300">À qui</label>
+          <select id="gift-to" v-model="gift.to" class="w-full min-h-[44px] px-2 mb-2 bg-stone-700 border border-stone-600 rounded-lg" :disabled="!giver">
+            <option :value="null" disabled>{{ giver && !takers.length ? 'Personne dans le même lieu' : 'Choisir' }}</option>
+            <option v-for="c in takers" :key="c.id" :value="c.id">{{ c.characterType }}</option>
+          </select>
+          <div class="flex gap-2 mb-3">
+            <label class="flex-1 flex flex-col text-sm text-stone-300">Quoi
+              <select v-model="gift.resource" class="min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg text-white">
+                <option v-for="k in GIFT_KEYS" :key="k" :value="k">{{ COST_LABELS[k] }}</option>
+              </select>
+            </label>
+            <label class="w-24 flex flex-col text-sm text-stone-300">Combien
+              <input v-model.number="gift.amount" type="number" min="1" :max="giver ? giver[gift.resource] : 20" inputmode="numeric" class="min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" />
+            </label>
+          </div>
+          <p v-if="giver && giver[gift.resource] < gift.amount" class="mb-2 text-sm text-red-300" role="alert">{{ giver.characterType }} n'en a que {{ giver[gift.resource] }}.</p>
+          <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!giftReady || busy">Donner</button>
+        </form>
+
+        <p v-if="error" class="mt-2 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm" role="alert">Refusé : {{ error }}</p>
+        <p v-if="done" class="mt-2 p-2 rounded-lg border border-stone-400 bg-stone-700 text-sm" role="status">Fait : {{ done }}</p>
+      </div>
+    </div>
+  </Teleport>
+</template>

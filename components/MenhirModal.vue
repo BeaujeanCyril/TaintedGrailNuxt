@@ -3,7 +3,7 @@
 // d'activation, puis on indique qu'on le paie. Le menhir s'active alors pour la durée prévue
 // (voir utils/rules/menhirs.ts). Kings of Ruin aura sa propre fenêtre.
 import { renderGameText } from '~/utils/gameText'
-import { isMenhirActive, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
+import { isMenhirActive, menhirDialFromText, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
 
 const props = defineProps<{
   campaignId: number
@@ -23,6 +23,8 @@ const error = ref('')
 const active = computed(() => isMenhirActive(props.menhir?.intensity))
 // Toujours la durée prévue : réactiver un menhir actif le ramène à cette valeur, sans cumul
 const dial = ref(String(menhirStartDial(props.characters)))
+// Valeur écrite dans le texte du lieu, quand il en donne une : elle remplace la valeur générale
+const fromText = computed(() => menhirDialFromText(cost.value, props.characters))
 
 async function save(intensity: MenhirDial) {
   saving.value = true
@@ -60,6 +62,7 @@ onMounted(async () => {
   try {
     const l = await $fetch<{ menhirCost: string | null }>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
     cost.value = l.menhirCost
+    if (fromText.value) dial.value = String(fromText.value.value)
   } catch {
     cost.value = null
   } finally {
@@ -98,7 +101,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
             class="w-24 min-h-[44px] px-3 text-center text-xl bg-black/30 border border-stone-600 rounded-lg text-amber-300 focus:outline-none focus:border-amber-500"
         />
         <p class="mt-1 text-xs text-stone-400">
-          Prévu pour {{ characters }} personnage(s) : {{ menhirStartDial(characters) }}. Le cadran descend jusqu'à 0, sa dernière journée d'effet.
+          <template v-if="fromText">Lu dans le texte de ce lieu pour {{ characters }} personnage(s) : <strong>{{ fromText.value }}</strong><template v-if="fromText.base !== null"> ({{ fromText.base }} moins {{ Math.min(characters, 4) }})</template>.</template>
+          <template v-else>Le texte de ce lieu ne donne pas de valeur. Valeur générale pour {{ characters }} personnage(s) : {{ menhirStartDial(characters) }}.</template>
+          Le cadran descend jusqu'à 0, sa dernière journée d'effet.
           <template v-if="active">Réactiver ce menhir le ramène à cette valeur : les durées ne se cumulent pas.</template>
         </p>
 

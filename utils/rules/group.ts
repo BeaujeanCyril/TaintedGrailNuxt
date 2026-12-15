@@ -1,0 +1,73 @@
+// Groupes de Tainted Grail (livret p. 11) : des personnages dans un même lieu agissent de concert.
+// Chaque membre paie le coût de l'action ; un membre peut payer à la place d'un autre.
+// Le livret ne laisse partager que l'Énergie et la Magie, et la Nourriture et la Richesse s'échangent
+// librement dans un groupe : ces quatre-là passent donc au payeur. La Santé et la Terreur restent
+// à chacun. Kings of Ruin a ses propres règles : ne pas les ajouter ici.
+
+export const COST_KEYS = ['energy', 'health', 'food', 'wealth', 'magic', 'terror'] as const
+export type CostKey = typeof COST_KEYS[number]
+export type GroupCost = Partial<Record<CostKey, number>>
+
+// Ce qu'un autre membre peut payer à votre place
+export const PAYABLE_BY_OTHER: CostKey[] = ['energy', 'food', 'wealth', 'magic']
+// Ce qui se donne entre personnages d'un même lieu, hors rencontre
+export const GIFT_KEYS = ['food', 'wealth'] as const
+export type GiftKey = typeof GIFT_KEYS[number]
+
+export const COST_LABELS: Record<CostKey, string> = {
+  energy: 'Énergie', health: 'Santé', food: 'Nourriture', wealth: 'Richesse', magic: 'Magie', terror: 'Terreur gagnée'
+}
+
+export interface GroupMember {
+  id: number
+  name: string
+  energy: number; health: number; food: number; wealth: number; magic: number; terror: number
+}
+
+// Nettoie un coût reçu : entiers de 0 à 20, clés connues seulement
+export function cleanCost(input: unknown): GroupCost {
+  const cost: GroupCost = {}
+  if (!input || typeof input !== 'object') return cost
+  for (const key of COST_KEYS) {
+    const v = (input as Record<string, unknown>)[key]
+    if (v === undefined || v === null || v === 0) continue
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 20) throw new Error(`Coût invalide : ${COST_LABELS[key]}`)
+    cost[key] = v as number
+  }
+  return cost
+}
+
+// Répartit le coût (par membre) : payers[id du membre] = id de celui qui paie pour lui (lui-même par défaut).
+// Renvoie les nouvelles valeurs de chaque personnage touché, ou la raison du refus.
+// La terreur est un gain : elle monte, sans dépasser `terrorMax(id)` quand la piste est connue.
+export function planGroupAction(
+  members: GroupMember[], cost: GroupCost, payers: Record<number, number> = {},
+  terrorMax: (id: number) => number | null = () => null
+): { ok: true; after: GroupMember[] } | { ok: false; error: string } {
+  if (!members.length) return { ok: false, error: 'Choisissez au moins un personnage' }
+  const after = new Map(members.map(m => [m.id, { ...m }]))
+  for (const m of members) {
+    const payer = after.get(payers[m.id] ?? m.id)
+    if (!payer) return { ok: false, error: `Celui qui paie pour ${m.name} n'est pas dans le groupe` }
+    const self = after.get(m.id)!
+    for (const key of COST_KEYS) {
+      const amount = cost[key] ?? 0
+      if (!amount) continue
+      if (key === 'terror') {
+        const max = terrorMax(m.id)
+        self.terror = max === null ? self.terror + amount : Math.min(self.terror + amount, Math.max(max, self.terror))
+        continue
+      }
+      const who = PAYABLE_BY_OTHER.includes(key) ? payer : self
+      who[key] -= amount
+    }
+  }
+  for (const m of after.values()) {
+    for (const key of COST_KEYS) {
+      if (key !== 'terror' && m[key] < 0) {
+        return { ok: false, error: `${m.name} ne peut pas payer : il manque ${-m[key]} en ${COST_LABELS[key]}` }
+      }
+    }
+  }
+  return { ok: true, after: [...after.values()] }
+}

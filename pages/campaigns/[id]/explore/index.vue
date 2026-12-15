@@ -16,6 +16,7 @@ const openError = ref('')
 // Fin de journée (crépuscule puis aube) : seulement dans les jeux où le Cours du Jour est activé
 const dayOpen = ref(false)
 const encounterOpen = ref(false)
+const groupOpen = ref(false)
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 async function open() {
@@ -61,6 +62,7 @@ async function open() {
               class="min-h-[44px] px-4 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg"
           >{{ gameLocations[BOOK_OF_SECRETS].name }}</NuxtLink>
           <button v-if="automationOn(campaign, 'day')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="dayOpen = true">Fin de journée</button>
+          <button v-if="automationOn(campaign, 'group')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="groupOpen = true">Actions et dons</button>
           <button v-if="automationOn(campaign, 'encounter')" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="encounterOpen = true">Rencontre</button>
           <CampaignDials v-if="automationOn(campaign, 'dials')" :campaign-id="campaignId" :dials="campaign.dials ?? []" @changed="reload" />
           <CampaignAutomation :campaign="campaign" @changed="reload" />
@@ -87,11 +89,13 @@ async function open() {
               <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
             </form>
             <button v-if="automationOn(campaign, 'day')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="dayOpen = true">Fin de journée</button>
+            <button v-if="automationOn(campaign, 'group')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="groupOpen = true">Actions et dons</button>
             <button v-if="automationOn(campaign, 'encounter')" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm" @click="encounterOpen = true">Rencontre</button>
             <CampaignDials v-if="automationOn(campaign, 'dials')" :campaign-id="campaignId" :dials="campaign.dials ?? []" @changed="reload" />
             <CampaignAutomation :campaign="campaign" @changed="reload" />
           </template>
         </BoardGrid>
+        <GroupActionPanel v-if="groupOpen" :campaign-id="campaignId" :characters="(campaign.characters as any)" :tiles="campaign.boardTiles" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" @close="groupOpen = false" />
         <EncounterPanel v-if="encounterOpen" :characters="(campaign.characters as any)" @close="encounterOpen = false" />
         <DayCycleModal v-if="dayOpen && automationOn(campaign, 'day')" :campaign-id="campaignId" :characters="campaign.characters" @changed="reload" @close="dayOpen = false" />
       </template>

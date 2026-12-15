@@ -28,3 +28,25 @@ export function parseMenhirDial(raw: string): MenhirDial | undefined {
 export function menhirStartDial(characters: number): number {
   return 9 - Math.min(Math.max(characters, 1), 4)
 }
+
+// Cadran de départ lu dans le texte d'activation du lieu (La Chute d'Avalon). Deux tournures :
+//   « réglez son cadran sur 8 (-1 par joueur) »                      → 8 moins le nombre de joueurs
+//   « sur 6 (1 ou 2 joueurs), 5 (3 joueurs) ou 4 (4 joueurs) »       → la valeur du nombre de joueurs
+// Renvoie null quand le texte ne donne pas de valeur (autre boîte, ou lieu qui renvoie au journal).
+export function menhirDialFromText(text: string | null | undefined, characters: number): { value: number; base: number | null } | null {
+  if (!text) return null
+  const players = Math.min(Math.max(characters, 1), 4)
+  const plain = text.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+  const after = /cadran[^.]*? sur (.*)/i.exec(plain)?.[1]
+  if (!after) return null
+  const perPlayer = /^(\d+) ?\(-1 par joueur\)/i.exec(after)
+  if (perPlayer) {
+    const base = parseInt(perPlayer[1])
+    return { value: Math.max(base - players, 0), base }
+  }
+  // Liste par nombre de joueurs : « 6 (1 ou 2 joueurs), 5 (3 joueurs) ou 4 (4 joueurs) »
+  for (const m of after.matchAll(/(\d+) ?\(([^)]*?) joueurs?\)/gi)) {
+    if ((m[2].match(/\d+/g) ?? []).map(Number).includes(players)) return { value: parseInt(m[1]), base: null }
+  }
+  return null
+}
