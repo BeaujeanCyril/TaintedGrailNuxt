@@ -35,6 +35,12 @@ const views = computed(() => {
 const view = computed<ViewKey>(() => views.value.find(v => v.key === route.query.vue)?.key ?? 'held')
 const go = (key: ViewKey) => navigateTo({ query: key === 'held' ? {} : { vue: key } }, { replace: true })
 
+// Glisser vers la gauche ouvre la vue suivante, vers la droite la précédente
+const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
+  const i = views.value.findIndex(v => v.key === view.value) + (direction === 'next' ? 1 : -1)
+  if (views.value[i]) go(views.value[i].key)
+})
+
 const sync = useCampaignSync(campaignId.value)
 onMounted(async () => {
   await load()
@@ -65,23 +71,23 @@ onUnmounted(() => sync.disconnect())
       </div>
     </header>
 
-    <nav v-if="campaign" class="sticky top-0 z-30 bg-stone-900 border-b border-stone-700" aria-label="Secrets et statuts">
-      <div class="container mx-auto px-4 flex gap-1 overflow-x-auto">
-        <button
-            v-for="v in views" :key="v.key" type="button"
-            class="shrink-0 min-h-[48px] px-4 font-semibold border-b-4 whitespace-nowrap"
-            :class="view === v.key ? 'border-white text-white underline bg-stone-800' : 'border-transparent text-stone-300 hover:bg-stone-800'"
-            :aria-current="view === v.key ? 'page' : undefined"
-            @click="go(v.key)"
-        >{{ v.label }}<span v-if="v.count !== undefined" class="ml-2 px-2 py-0.5 rounded bg-black/40 text-sm font-normal">{{ v.count }}</span></button>
-      </div>
-    </nav>
-
-    <main v-if="campaign" class="container mx-auto px-4 max-w-4xl" :class="tablet ? 'py-4' : 'py-6'">
-      <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
-      <JournalReader v-else-if="view === 'book'" :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" />
-      <CampaignStatusesModal v-else inline open :campaign-id="campaignId" />
-    </main>
+    <!-- Colonne d'onglets à gauche ; au doigt, on glisse d'une vue à l'autre -->
+    <div v-if="campaign" class="flex items-stretch" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+      <SideTabs class="side sticky top-0 self-start" :class="tablet ? 'side-tablet' : ''" :items="views" :active="view" label="Secrets et statuts" @select="go($event as ViewKey)" />
+      <main class="flex-1 min-w-0 px-4" :class="tablet ? 'py-4' : 'py-6'">
+        <div class="mx-auto max-w-4xl">
+          <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
+          <JournalReader v-else-if="view === 'book'" :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" />
+          <CampaignStatusesModal v-else inline open :campaign-id="campaignId" />
+        </div>
+      </main>
+    </div>
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="secrets" />
   </div>
 </template>
+
+<style scoped>
+/* La colonne tient toute la hauteur visible ; en mode tablette, moins la barre du bas */
+.side { height: 100dvh; }
+.side-tablet { height: calc(100dvh - 3.5rem - 2px - env(safe-area-inset-bottom)); }
+</style>
