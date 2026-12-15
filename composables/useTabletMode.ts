@@ -6,6 +6,8 @@ const KEY = 'tg-tablet-mode'
 
 export function useTabletMode() {
   const tablet = useState('tablet-mode', () => false)
+  // Volet « Options » de la barre du bas : ouvert ou non, commun à la barre et au volet
+  const optionsOpen = useState('tablet-options-open', () => false)
 
   // Lu au montage seulement : localStorage n'existe pas au rendu serveur
   onMounted(() => {
@@ -17,5 +19,5 @@ export function useTabletMode() {
     try { localStorage.setItem(KEY, on ? '1' : '0') } catch {}
   }
 
-  return { tablet, setTablet }
+  return { tablet, optionsOpen, setTablet }
 }

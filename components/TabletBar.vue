@@ -1,12 +1,14 @@
 <script setup lang="ts">
-// Barre du bas du mode tablette : les trois usages de la tablette à table, le plein écran,
-// et le retour à la vue classique. Fond opaque et filet marqué : on doit voir où finit la page.
-import { useFullscreen } from '~/composables/useFullscreen'
+// Barre du bas du mode tablette : les trois usages de la tablette à table, et le volet
+// « Options » (réglages de l'écran, plein écran, retour à la vue classique).
+// Fond opaque et filet marqué : on doit voir où finit la page.
 import { useTabletMode } from '~/composables/useTabletMode'
 
-const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table' }>()
-const { setTablet } = useTabletMode()
-const { fullscreen, supported, toggleFullscreen } = useFullscreen()
+// ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
+const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'table'; ownDrawer?: boolean }>()
+const { optionsOpen } = useTabletMode()
+// Le volet ne suit pas d'un écran à l'autre
+onMounted(() => { optionsOpen.value = false })
 
 const tabs = computed(() => [
   { key: 'table', label: 'Plateau', to: `/campaigns/${props.campaignId}/table`, icon: 'M9 20l-5.4-2.7A1 1 0 013 16.4V5.6a1 1 0 011.4-.9L9 7m0 13l6-3m-6 3V7m6 10l4.6 2.3a1 1 0 001.4-.9V7.6a1 1 0 00-.6-.9L15 4m0 13V4m0 0L9 7' },
@@ -18,8 +20,9 @@ const tabs = computed(() => [
 <template>
   <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous -->
   <div class="tablet-bar-space" aria-hidden="true" />
+  <TabletOptionsDrawer v-if="!ownDrawer" />
   <nav class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
-    <ul class="grid" :class="supported ? 'grid-cols-5' : 'grid-cols-4'">
+    <ul class="grid grid-cols-4">
       <li v-for="t in tabs" :key="t.key">
         <NuxtLink
             :to="t.to"
@@ -31,18 +34,16 @@ const tabs = computed(() => [
           {{ t.label }}
         </NuxtLink>
       </li>
-      <li v-if="supported">
-        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-stone-300" :aria-pressed="fullscreen" @click="toggleFullscreen">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-            <path :d="fullscreen ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'" />
-          </svg>
-          {{ fullscreen ? 'Réduire' : 'Plein écran' }}
-        </button>
-      </li>
       <li>
-        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-stone-300" @click="setTablet(false)">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          Vue classique
+        <button
+            type="button"
+            class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold"
+            :class="optionsOpen ? 'text-amber-400 bg-amber-900/30' : 'text-stone-300'"
+            :aria-expanded="optionsOpen"
+            @click="optionsOpen = !optionsOpen"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h2m4 0h10M4 18h10m4 0h2M14 4v4M6 10v4M14 16v4" /></svg>
+          Options
         </button>
       </li>
     </ul>

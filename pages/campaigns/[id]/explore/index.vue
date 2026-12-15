@@ -62,9 +62,9 @@ async function open() {
           Touchez-la ensuite pour noter les numéros de ses quatre côtés : les cartes voisines arrivent face cachée,
           et un bouton permet de les dévoiler le moment venu.
         </p>
-        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable :height-class="tablet ? 'h-[calc(100dvh-13rem)] min-h-[360px]' : undefined" @changed="reload" />
+        <BoardGrid :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" editable :height-class="tablet ? 'h-[calc(100dvh-10rem)] min-h-[360px]' : undefined" @changed="reload" />
       </template>
     </main>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" />
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" />
   </div>
 </template>

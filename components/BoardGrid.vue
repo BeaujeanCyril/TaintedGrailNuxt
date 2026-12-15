@@ -11,6 +11,8 @@ import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils
 import { locationSymbolsFor } from '~/utils/locationSymbols'
 import type { TileAction } from '~/components/BoardTileSymbols.vue'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
+import { useTabletMode } from '~/composables/useTabletMode'
+import TabletOptionsDrawer from '~/components/TabletOptionsDrawer.vue'
 
 type Pending =
   | { kind: 'place'; number: number }
@@ -40,6 +42,7 @@ const IMAGE_H = 1488
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
 const game = computed(() => getGame(props.campaign.game))
+const { tablet } = useTabletMode()
 const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
 const imageBox = computed(() => ({
@@ -441,14 +444,24 @@ function startDrag(p: Pending, event: DragEvent) {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
+// Pion lâché au doigt : il va sur la carte qui se trouve sous le doigt, si c'en est une autre
+function dropCharacter(id: number, x: number, y: number) {
+  const cellEl = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tile]')
+  const number = Number(cellEl?.dataset.tile)
+  const from = props.campaign.characters.find(c => c.id === id)?.locationNumber
+  if (!props.editable || !viewport.value?.contains(cellEl ?? null) || !number) return
+  if (from && effective(from) === number) return
+  moveCharacter(id, number)
+}
+
 // Les numéros des côtés viennent d'être rechargés : le formulaire ouvert les reprend
 watch(() => props.links, resetLinkForm)
 </script>
 
 <template>
   <div :class="fill ? 'h-full flex flex-col' : ''">
-    <!-- Barre : zoom, et ce qu'on est en train de faire -->
-    <div class="flex flex-wrap items-center gap-2 mb-2">
+    <!-- Barre : zoom, et ce qu'on est en train de faire. En mode tablette, elle est dans le volet Options. -->
+    <component :is="tablet ? TabletOptionsDrawer : 'div'" :class="tablet ? '' : 'flex flex-wrap items-center gap-2 mb-2'">
       <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
       <slot name="toolbar" />
       <button type="button" class="tool" :class="visible === 3 ? 'tool-on' : ''" @click="setVisible(3)">9 cartes</button>
@@ -459,11 +472,16 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
       <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
       <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null">Gestion</button>
-      <p v-if="pending" class="flex items-center gap-2 text-amber-300 text-sm">
+      <p v-if="pending && !tablet" class="flex items-center gap-2 text-amber-300 text-sm">
         {{ pendingLabel }}
         <button type="button" class="tool" @click="pending = null">Annuler</button>
       </p>
-    </div>
+    </component>
+    <!-- Ce qu'on est en train de faire reste sur la page, même quand la barre est dans le volet -->
+    <p v-if="pending && tablet" class="mb-2 flex items-center gap-2 text-amber-300 text-sm">
+      {{ pendingLabel }}
+      <button type="button" class="tool" @click="pending = null">Annuler</button>
+    </p>
     <p v-if="error" class="mb-2 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">{{ error }}</p>
 
     <!-- Lieux connus pas encore posés -->
@@ -517,6 +535,7 @@ watch(() => props.links, resetLinkForm)
         :name="locationName(exploreTile.number)"
         :revealed="exploreTile.revealed"
         @reveal="setRevealed(exploreTile, true); closeExplore()"
+        @hide="setRevealed(exploreTile, false); closeExplore()"
         @close="closeExplore()"
     />
 
@@ -604,6 +623,7 @@ watch(() => props.links, resetLinkForm)
             v-for="c in cells"
             :key="`${c.x},${c.y}`"
             :ref="el => c.tile && setTileRef(c.tile.number, el)"
+            :data-tile="c.tile?.number"
             class="relative overflow-hidden select-none"
             :class="[
               c.tile || c.closed ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
@@ -668,6 +688,7 @@ watch(() => props.links, resetLinkForm)
                 :editable="editable"
                 :large="cell.w > 220"
                 @drag-character="(id, event) => startDrag({ kind: 'char', id }, event)"
+                @drop-character="dropCharacter"
             />
           </template>
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>

@@ -90,8 +90,12 @@ onMounted(() => {
     </header>
 
     <!-- Sans plateau à l'écran, les boutons de vue ont leur propre ligne ; sinon ils sont dans sa barre -->
-    <div v-if="!boardShown" class="px-4 py-2 flex flex-wrap items-center gap-2">
-      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" :hide-fullscreen="tablet" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+    <!-- En mode tablette, ils sont dans le volet Options -->
+    <TabletOptionsDrawer v-if="tablet && !boardShown">
+      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" hide-fullscreen @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+    </TabletOptionsDrawer>
+    <div v-else-if="!boardShown" class="px-4 py-2 flex flex-wrap items-center gap-2">
+      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
     </div>
 
     <p v-if="loading" class="px-4 text-stone-400">Chargement…</p>
@@ -147,6 +151,6 @@ onMounted(() => {
         </template>
       </section>
     </main>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="table" />
+    <TabletBar v-if="tablet" :campaign-id="campaignId" active="table" own-drawer />
   </div>
 </template>

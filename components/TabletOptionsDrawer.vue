@@ -1,0 +1,54 @@
+<script setup lang="ts">
+// Volet « Options » du mode tablette : s'ouvre à droite depuis la barre du bas, sans masquer
+// la page, pour qu'on voie la carte changer pendant qu'on règle. Chaque écran y glisse ses
+// propres réglages ; le plein écran et le retour à la vue classique y sont toujours.
+import { useFullscreen } from '~/composables/useFullscreen'
+import { useTabletMode } from '~/composables/useTabletMode'
+
+const { optionsOpen, setTablet } = useTabletMode()
+const { fullscreen, supported, toggleFullscreen } = useFullscreen()
+
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') optionsOpen.value = false
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <aside
+      v-show="optionsOpen"
+      class="tablet-options fixed top-0 right-0 z-30 w-72 max-w-full flex flex-col bg-stone-900 border-l border-stone-600 shadow-2xl text-white"
+      aria-label="Options"
+  >
+    <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-stone-700">
+      <h2 class="text-lg font-bold text-amber-400">Options</h2>
+      <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="optionsOpen = false">Fermer</button>
+    </header>
+    <div class="flex-1 overflow-y-auto p-4">
+      <div class="options-list">
+        <slot />
+        <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
+          {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
+        </button>
+        <button type="button" class="option" @click="optionsOpen = false; setTablet(false)">Revenir à la vue classique</button>
+      </div>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+/* S'arrête au-dessus de la barre du bas (3.5rem, son filet, l'encoche basse) */
+.tablet-options { bottom: calc(3.5rem + 2px + env(safe-area-inset-bottom)); }
+.options-list { display: flex; flex-direction: column; gap: 0.5rem; }
+/* Dans le volet, tous les boutons (ceux de l'écran comme les nôtres) prennent la largeur */
+.options-list :deep(button) { width: 100%; text-align: left; }
+.option {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(68 64 60);
+  font-size: 0.875rem;
+}
+.option:hover { background: rgb(87 83 78); }
+</style>

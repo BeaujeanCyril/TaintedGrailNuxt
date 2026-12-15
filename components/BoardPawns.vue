@@ -2,16 +2,45 @@
 // Ce qui se trouve sur une carte du plateau : personnages (et leur joueur), gardien, précurseur.
 // Les menhirs sont montrés avec les symboles de la carte (BoardTileSymbols). Chaque sorte a sa forme et sa couleur,
 // en plus de son texte, pour se reconnaître d'un coup d'œil même de loin.
+// Un personnage se déplace à la souris (glisser-déposer) ou au doigt : sur un écran tactile le
+// glisser-déposer du navigateur n'existe pas, on suit donc le doigt nous-mêmes avec une pastille.
 export interface PawnCharacter { id: number; characterType: string; playerName?: string; color: string }
 
-defineProps<{
+const props = defineProps<{
   characters: PawnCharacter[]
   guardian: string | null   // nom du gardien présent, '' s'il n'a pas de nom, null s'il n'est pas là
   precursor: boolean
   editable?: boolean
   large?: boolean           // carte assez grande pour écrire le nom du joueur
 }>()
-const emit = defineEmits<{ dragCharacter: [id: number, event: DragEvent] }>()
+const emit = defineEmits<{
+  dragCharacter: [id: number, event: DragEvent]
+  dropCharacter: [id: number, x: number, y: number] // lâché au doigt, à cet endroit de l'écran
+}>()
+
+// Pion suivi au doigt : moved passe à vrai dès que le doigt s'écarte, pour ne pas prendre un simple appui pour un déplacement
+const drag = ref<{ pawn: PawnCharacter; startX: number; startY: number; x: number; y: number; moved: boolean } | null>(null)
+
+function onTouchStart(p: PawnCharacter, e: TouchEvent) {
+  if (!props.editable || e.touches.length !== 1) { drag.value = null; return }
+  const t = e.touches[0]
+  drag.value = { pawn: p, startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY, moved: false }
+}
+function onTouchMove(e: TouchEvent) {
+  const d = drag.value
+  if (!d) return
+  if (e.touches.length !== 1) { drag.value = null; return }
+  e.preventDefault() // le doigt porte le pion : la carte ne doit pas défiler
+  const t = e.touches[0]
+  d.x = t.clientX
+  d.y = t.clientY
+  if (Math.hypot(d.x - d.startX, d.y - d.startY) > 10) d.moved = true
+}
+function onTouchEnd() {
+  const d = drag.value
+  drag.value = null
+  if (d?.moved) emit('dropCharacter', d.pawn.id, d.x, d.y)
+}
 </script>
 
 <template>
@@ -21,10 +50,14 @@ const emit = defineEmits<{ dragCharacter: [id: number, event: DragEvent] }>()
         v-for="p in characters"
         :key="`c${p.id}`"
         class="pawn rounded-full bg-gradient-to-br pointer-events-auto"
-        :class="p.color"
+        :class="[p.color, editable ? 'pawn-movable' : '', drag?.moved && drag.pawn.id === p.id ? 'opacity-40' : '']"
         :draggable="editable"
         :title="p.playerName ? `${p.characterType}, joué par ${p.playerName}` : p.characterType"
         @dragstart.stop="emit('dragCharacter', p.id, $event)"
+        @touchstart.stop="onTouchStart(p, $event)"
+        @touchmove.stop="onTouchMove"
+        @touchend.stop="onTouchEnd"
+        @touchcancel.stop="drag = null"
     >
       <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <circle cx="10" cy="6" r="3.5" /><path d="M3 18a7 7 0 0114 0z" />
@@ -47,6 +80,17 @@ const emit = defineEmits<{ dragCharacter: [id: number, event: DragEvent] }>()
       </svg>
       <span>Précurseur</span>
     </span>
+
+    <!-- Pion porté au doigt : il suit le doigt, un peu au-dessus pour rester visible -->
+    <Teleport to="body">
+      <span
+          v-if="drag?.moved"
+          class="pawn pawn-ghost rounded-full bg-gradient-to-br"
+          :class="drag.pawn.color"
+          :style="{ left: `${drag.x}px`, top: `${drag.y}px` }"
+          aria-hidden="true"
+      >{{ drag.pawn.characterType }}</span>
+    </Teleport>
   </div>
 </template>
 
@@ -64,5 +108,13 @@ const emit = defineEmits<{ dragCharacter: [id: number, event: DragEvent] }>()
   font-weight: 700;
   line-height: 1.1;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+/* Un doigt posé sur un pion le déplace : le navigateur ne doit ni faire défiler ni zoomer */
+.pawn-movable { touch-action: none; min-height: 36px; }
+.pawn-ghost {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -160%) scale(1.25);
+  pointer-events: none; /* sinon il cacherait la carte visée sous le doigt */
 }
 </style>
