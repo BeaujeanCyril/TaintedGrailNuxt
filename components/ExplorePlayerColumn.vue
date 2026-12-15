@@ -40,16 +40,16 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
   <div class="shrink-0 w-28 flex flex-col gap-2">
     <article
         v-for="c in characters" :key="c.id"
-        class="flex-1 min-h-0 flex flex-col justify-center gap-1 p-2 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-hidden"
+        class="flex-1 min-h-0 flex flex-col gap-1 p-2 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-hidden"
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
       <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}</h3>
       <p v-if="c.playerName" class="text-xs text-white/80 truncate">{{ c.playerName }}</p>
-      <dl class="mt-1 space-y-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="px-2 py-1 rounded" :class="g.alerts.length ? g.alerts[0].cls : 'bg-black/30 border-4 border-transparent'">
+      <dl class="flex-1 min-h-0 mt-1 flex flex-col gap-1">
+        <div v-for="g in gauges(c)" :key="g.label" class="flex-1 min-h-0 flex flex-col justify-center px-2 py-1 rounded" :class="g.alerts.length ? g.alerts[0].cls : 'bg-black/30 border-4 border-transparent'">
           <dt class="text-xs" :class="g.alerts.length ? 'font-bold' : 'text-white/80'">{{ g.label }}</dt>
-          <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
+          <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
           <dd v-for="x in g.alerts" :key="x.word" class="text-sm font-extrabold tracking-wide" role="status">{{ x.word }}</dd>
         </div>
