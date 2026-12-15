@@ -1,8 +1,8 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { characterSupport, getGame, resolveLocation } from '~/utils/games'
+import { getGame, resolveLocation } from '~/utils/games'
 import { litLocations } from '~/utils/rules/wyrd'
-import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dreamKind, nearestLit, rest, wyrdPenalty, type Tracks } from '~/utils/rules/day'
+import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dreamKind, nearestLit, readTracks, rest, wyrdPenalty, type Tracks } from '~/utils/rules/day'
 
 // Cours du Jour : applique à une campagne ce que calculent les règles (utils/rules/day.ts).
 // Chaque fonction sait aussi répondre « à blanc » (dryRun) : le compte rendu sans rien écrire,
@@ -18,14 +18,14 @@ async function loadDayCampaign(campaignId: number) {
   const game = getGame(campaign.game)
   if (!game.dayCycle) throw createError({ statusCode: 400, statusMessage: "Le Cours du Jour n'est pas géré pour ce jeu" })
   if (!campaign.autoDay) throw createError({ statusCode: 400, statusMessage: 'La Fin de journée est coupée pour cette campagne' })
-  // Les pistes viennent du plateau du personnage : sans plateau connu, on ne devine pas ses seuils
+  // Les pistes sont celles figées sur le personnage à sa création : sans elles, on ne devine pas ses seuils
   const tracks = new Map<number, Tracks>()
   for (const c of campaign.characters) {
-    const support = characterSupport(game, c)
-    if (!support) {
+    const own = readTracks(c.tracks)
+    if (!own) {
       throw createError({ statusCode: 400, statusMessage: `Les pistes de ${c.characterType} ne sont pas connues` })
     }
-    tracks.set(c.id, support)
+    tracks.set(c.id, own)
   }
   return { campaign, game, rules: game.dayCycle, tracks }
 }

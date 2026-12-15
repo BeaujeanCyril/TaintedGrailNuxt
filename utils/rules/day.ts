@@ -38,6 +38,18 @@ export interface Tracks {
 
 export interface Vitals { energy: number; health: number; terror: number; food: number }
 
+// Les pistes d'un plateau, telles qu'on les fige sur un personnage à sa création
+export function tracksOf(support: Tracks): Tracks {
+  const { energy, exhaustedBelow, health, madFrom, terrorMax } = support
+  return { energy, exhaustedBelow, health, madFrom, terrorMax }
+}
+// Relit des pistes rangées en base ; null si elles sont absentes ou incomplètes
+export function readTracks(stored: unknown): Tracks | null {
+  const t = stored as Partial<Tracks> | null
+  const keys = ['energy', 'exhaustedBelow', 'health', 'madFrom', 'terrorMax'] as const
+  return t && keys.every(k => Number.isInteger(t[k])) ? tracksOf(t as Tracks) : null
+}
+
 // ----- Crépuscule -----
 
 // Étapes 1 et 2 pour un personnage. eat : il mange 1 nourriture (ignoré s'il n'en a pas).

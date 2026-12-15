@@ -112,9 +112,6 @@ async function send(body: Partial<Roster>, done: string) {
   }
 }
 const save = () => send(payload(), 'Enregistré.')
-function reset() {
-  if (confirm("Revenir aux valeurs d'origine pour tous les plateaux et tous les personnages ?")) send({}, "Valeurs d'origine rétablies.")
-}
 </script>
 
 <template>
@@ -123,7 +120,7 @@ function reset() {
       <div class="container mx-auto px-4">
         <NuxtLink to="/admin" class="text-stone-400 hover:text-amber-400 text-sm">← Administration</NuxtLink>
         <h1 class="text-2xl font-bold text-amber-400 mt-1">Personnages</h1>
-        <p class="text-stone-400 text-xs">Servent à créer un personnage et à la « Fin de journée ». Un personnage déjà en campagne garde ses compteurs.</p>
+        <p class="text-stone-400 text-xs">Ces valeurs ne servent qu'aux personnages créés par la suite : un personnage déjà en campagne garde les siennes.</p>
       </div>
     </header>
 
@@ -212,7 +209,6 @@ function reset() {
     <footer v-if="!loading" class="fixed bottom-0 inset-x-0 z-20 bg-stone-900/95 border-t border-stone-600">
       <div class="container mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
         <button type="button" class="min-h-[44px] px-6 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="saving" @click="save">Enregistrer</button>
-        <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg disabled:opacity-50" :disabled="saving" @click="reset">Valeurs d'origine</button>
         <p v-if="message" class="font-semibold" role="status">✓ {{ message }}</p>
         <p v-if="error" class="px-2 py-1 rounded border border-red-400 bg-red-900/40" role="alert">Erreur : {{ error }}</p>
       </div>

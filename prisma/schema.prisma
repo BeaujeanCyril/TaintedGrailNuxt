@@ -261,9 +261,11 @@ model Character {
   health        Int       // Sante (valeur initiale selon personnage)
   terror        Int       @default(0)  // Terreur
 
-  // Plateau choisi pour cette campagne, quand le personnage n'en a pas à lui (voir anySupport
-  // dans utils/games.ts). Vide : le plateau du personnage.
+  // Plateau du personnage dans cette campagne et ses pistes (utils/rules/day.ts), figés à la création :
+  // changer les valeurs dans l'administration ne touche pas un personnage déjà créé.
+  // Vides : personnage sans plateau (Kings of Ruin).
   support       String?
+  tracks        Json?
 
   // Position actuelle
   locationNumber Int?     // Numero du lieu ou se trouve le personnage

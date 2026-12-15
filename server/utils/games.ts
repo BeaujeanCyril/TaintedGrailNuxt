@@ -1,4 +1,5 @@
 import { characterSupport, findCharacter, findSupport, MIN_CHARACTERS, MAX_CHARACTERS, TRAITS, type GameDef, type TeamSlot } from '~/utils/games'
+import { tracksOf } from '~/utils/rules/day'
 
 export interface CharacterInput {
   characterType: string
@@ -53,7 +54,9 @@ export function validateCharacters(game: GameDef, inputs: CharacterInput[], exis
     return {
       characterType: def.name,
       playerName,
-      support: def.anySupport ? support!.id : null,
+      // Plateau et pistes figés ici : l'administration ne changera plus ce personnage
+      support: support?.id ?? null,
+      tracks: support ? tracksOf(support) : undefined,
       energy: (def.anySupport ? support!.energy : def.energy) ?? 0,
       health: (def.anySupport ? support!.health : def.health) ?? 0,
       terror: support?.terror ?? 0,
