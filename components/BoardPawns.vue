@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Ce qui se trouve sur une carte du plateau : personnages, gardien, précurseur.
-// Un personnage est une pastille à la couleur de son support, marquée de la lettre du support
-// (M, V, G, B) : on le reconnaît sans dépendre de la couleur, et la carte reste lisible.
+// Un personnage est une pastille à la couleur de son support, marquée de l'initiale de son nom
+// (deux lettres si deux personnages partagent la même) : on le reconnaît sans dépendre de la couleur.
 // Son nom se lit en le survolant, ou pendant qu'on le déplace.
 // Les menhirs sont montrés avec les symboles de la carte (BoardTileSymbols). Chaque sorte a sa forme et sa couleur,
 // en plus de son texte, pour se reconnaître d'un coup d'œil même de loin.
@@ -64,7 +64,7 @@ function onTouchEnd() {
         @touchend.stop="onTouchEnd"
         @touchcancel.stop="drag = null"
     >
-      <span class="text-base leading-none" aria-hidden="true">{{ p.letter }}</span>
+      <span class="leading-none" :class="p.letter.length > 1 ? 'text-sm' : 'text-base'" aria-hidden="true">{{ p.letter }}</span>
     </span>
 
     <!-- Gardien : bouclier rouge -->

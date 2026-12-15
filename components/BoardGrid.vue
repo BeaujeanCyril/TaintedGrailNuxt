@@ -134,6 +134,12 @@ const cells = computed(() => {
 })
 
 // ----- pions -----
+// La pastille porte l'initiale du personnage ; deux lettres si deux personnages de la campagne ont la même
+function pawnLetter(name: string) {
+  const initial = name.charAt(0).toUpperCase()
+  const shared = props.campaign.characters.filter(c => c.characterType.charAt(0).toUpperCase() === initial).length > 1
+  return shared ? initial + name.charAt(1).toLowerCase() : initial
+}
 function charactersAt(number: number) {
   return props.campaign.characters
     .filter(c => c.locationNumber && effective(c.locationNumber) === number)
@@ -142,8 +148,7 @@ function charactersAt(number: number) {
       return {
         ...c,
         color: def?.color ?? 'from-stone-500 to-stone-700',
-        // La lettre du support (M, V, G, B) ; sans support, l'initiale du personnage
-        letter: characterSupport(game.value, c)?.letter ?? c.characterType.charAt(0).toUpperCase()
+        letter: pawnLetter(c.characterType)
       }
     })
 }
