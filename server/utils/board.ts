@@ -33,8 +33,8 @@ export async function placeKnownNeighbors(campaignId: number, game: string, numb
 
 // Un menhir actif éclaire son lieu et les huit qui l'entourent (utils/rules/wyrd.ts) : ces neuf
 // cartes sont donc en jeu, face visible, même si on ne les avait pas encore posées ou dévoilées.
-// Les voisines directes viennent des côtés du lieu du menhir ; celles des coins, des côtés de ces
-// voisines. Un côté inconnu laisse sa case vide : on ne devine pas une carte.
+// Chaque case vide du carré reçoit la carte qu'une carte voisine déjà posée désigne de ce côté.
+// Une case que personne ne désigne reste vide : on ne devine pas une carte.
 // Renvoie vrai si le plateau a changé.
 export async function lightAround(campaignId: number, game: string, number: number) {
   const [tiles, replacements, rows] = await Promise.all([
@@ -70,16 +70,25 @@ export async function lightAround(campaignId: number, game: string, number: numb
     changed = true
   }
 
-  await light(origin.x, origin.y, null)
-  for (const d of DIRECTIONS) await light(origin.x + d.dx, origin.y + d.dy, side(number, d.dx, d.dy))
-  for (const dx of [-1, 1]) {
-    for (const dy of [-1, 1]) {
-      // Le coin se lit depuis la voisine de gauche ou de droite, sinon depuis celle du haut ou du bas
-      const beside = at(origin.x + dx, origin.y)
-      const above = at(origin.x, origin.y + dy)
-      const expected = (beside && side(beside.number, 0, dy)) || (above && side(above.number, dx, 0)) || null
-      await light(origin.x + dx, origin.y + dy, expected)
+  // Une case vide du carré reçoit la carte qu'une voisine déjà posée désigne de ce côté, d'où
+  // qu'elle soit : le lieu du menhir, une autre carte du carré, ou une carte juste en dehors.
+  // On repasse tant qu'une carte vient d'être posée, car elle peut en désigner une autre.
+  const expectedAt = (x: number, y: number) => {
+    for (const d of DIRECTIONS) {
+      const from = at(x - d.dx, y - d.dy)
+      const neighbor = from && side(from.number, d.dx, d.dy)
+      if (neighbor) return neighbor
     }
+    return null
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    const before = tiles.length
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        await light(origin.x + dx, origin.y + dy, expectedAt(origin.x + dx, origin.y + dy))
+      }
+    }
+    if (tiles.length === before) break
   }
   return changed
 }
