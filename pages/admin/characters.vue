@@ -58,16 +58,20 @@ onMounted(async () => {
   loading.value = false
 })
 
-// Un onglet par plateau, plus un pour les personnages qui n'en ont pas ; puis un onglet par personnage
+// D'abord le jeu : les plateaux n'existent que dans Tainted Grail. Puis, pour Tainted Grail, un onglet
+// par plateau (plus un pour qui n'en a pas), et enfin un onglet par personnage.
 const NONE = ''
+const family = ref<'tainted' | 'kor'>('tainted')
 const tab = ref<string>(TG_SUPPORTS[0].id)
 const person = ref<string>('')
 const tabs = computed(() => [
   ...supports.value.map(s => ({ id: s.id, label: `${s.letter} · ${s.label.replace('Support ', '')}` })),
   { id: NONE, label: 'Sans plateau' }
 ])
-const board = computed(() => supports.value.find(s => s.id === tab.value) ?? null)
-const people = computed(() => characters.value.filter(c => c.support === tab.value))
+const board = computed(() => (family.value === 'tainted' ? supports.value.find(s => s.id === tab.value) ?? null : null))
+const people = computed(() => (family.value === 'tainted'
+  ? characters.value.filter(c => c.tainted && c.support === tab.value)
+  : characters.value.filter(c => !c.tainted)))
 const current = computed(() => people.value.find(c => c.name === person.value) ?? people.value[0] ?? null)
 // Changer le plateau d'un personnage l'emmène dans l'autre onglet : on le suit
 function moved(c: CharacterRow) {
@@ -126,8 +130,14 @@ function reset() {
     <main class="container mx-auto px-4 py-4 pb-24">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else>
-        <!-- Onglets : un plateau, ou les personnages sans plateau -->
-        <div class="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Plateaux">
+        <!-- Onglets : le jeu -->
+        <div class="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Jeu">
+          <button type="button" role="tab" class="tab" :class="family === 'tainted' ? 'tab-on' : ''" :aria-selected="family === 'tainted'" @click="family = 'tainted'; person = ''">Tainted Grail</button>
+          <button type="button" role="tab" class="tab" :class="family === 'kor' ? 'tab-on' : ''" :aria-selected="family === 'kor'" @click="family = 'kor'; person = ''">Kings of Ruin</button>
+        </div>
+
+        <!-- Onglets : un plateau, ou les personnages sans plateau (Tainted Grail seulement) -->
+        <div v-if="family === 'tainted'" class="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Plateaux">
           <button
               v-for="t in tabs" :key="t.id" type="button" role="tab" class="tab"
               :class="tab === t.id ? 'tab-on' : ''" :aria-selected="tab === t.id"
