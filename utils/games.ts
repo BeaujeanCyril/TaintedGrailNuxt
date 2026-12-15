@@ -128,10 +128,12 @@ function withColors(list: Omit<CharacterDef, 'color'>[]): CharacterDef[] {
 }
 
 // Supports de Tainted Grail : un par couleur, valeurs de base communes à ses personnages.
+// Lettres confirmées par Cyril (15 déc. 2026) : V = violet, M = marron, B = bleu, G = gris, et Beor est sur le B.
+// Les trois autres rattachements (Ailei V, Larve M, Arev G) sont déduits, à confirmer plateau en main.
 export const TG_SUPPORTS: SupportDef[] = [
-  { id: 'support-1', label: 'Support vert', letter: 'V', energy: 7, health: 7, terror: 0, color: 'from-green-600 to-green-800' },
-  { id: 'support-2', label: 'Support mauve', letter: 'M', energy: 6, health: 9, terror: 0, color: 'from-purple-600 to-purple-800' },
-  { id: 'support-3', label: 'Support brun', letter: 'B', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
+  { id: 'support-1', label: 'Support violet', letter: 'V', energy: 7, health: 7, terror: 0, color: 'from-purple-600 to-purple-800' },
+  { id: 'support-2', label: 'Support bleu', letter: 'B', energy: 6, health: 9, terror: 0, color: 'from-blue-600 to-blue-800' },
+  { id: 'support-3', label: 'Support marron', letter: 'M', energy: 6, health: 8, terror: 0, color: 'from-yellow-800 to-stone-800' },
   { id: 'support-4', label: 'Support gris', letter: 'G', energy: 6, health: 8, terror: 0, color: 'from-slate-500 to-slate-700' }
 ]
 
