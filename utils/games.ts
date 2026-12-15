@@ -1,4 +1,5 @@
 import { AVALON_DAY, type DayRules } from '~/utils/rules/day'
+import { TG_HELP_CARDS, TG_GAME_HELP_CARDS, type HelpCard } from '~/utils/helpCards'
 // Définition des jeux pris en charge. Partagé entre le serveur et les pages :
 // tout ce qui différencie Kings of Ruin des quatre parties de Tainted Grail
 // passe par ici, jamais par un nom écrit en dur ailleurs.
@@ -109,6 +110,8 @@ export interface GameDef {
   // Marge d'impression des illustrations de lieu, en part de la largeur, rognée sur chaque bord
   // pour que les cartes se raccordent sur le plateau. À régler par jeu.
   cardBleed: number
+  // Cartes Référence consultables dans l'appli (utils/helpCards.ts). Vide = aucune.
+  helpCards: HelpCard[]
 }
 
 export const MIN_CHARACTERS = 2
@@ -242,7 +245,8 @@ function tainted(id: GameId, subtitle: string): GameDef {
     characters: TG_CHARACTERS,
     chapters: TG_CHAPTERS[id] ?? [],
     hasReplacements: true,
-    cardBleed: TG_CARD_BLEED[id] ?? DEFAULT_CARD_BLEED
+    cardBleed: TG_CARD_BLEED[id] ?? DEFAULT_CARD_BLEED,
+    helpCards: [...TG_HELP_CARDS, ...(TG_GAME_HELP_CARDS[id] ?? [])]
   }
 }
 
@@ -271,7 +275,8 @@ export const GAMES: GameDef[] = [
     ]),
     chapters: numbered(6, 6, 6, 6, 6, 6, 6, 6, 6, 6),
     hasReplacements: false,
-    cardBleed: DEFAULT_CARD_BLEED
+    cardBleed: DEFAULT_CARD_BLEED,
+    helpCards: []
   },
   tainted('tg-chute-avalon', "La chute d'Avalon"),
   tainted('tg-age-legendes', "L'âge des légendes"),

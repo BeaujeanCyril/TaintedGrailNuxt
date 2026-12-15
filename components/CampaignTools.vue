@@ -3,6 +3,7 @@
 // et dons, gains et pertes, jeton et dé, cadrans, automatismes. Chaque outil suit son levier
 // (utils/automation.ts). Le composant porte aussi les fenêtres qu'il ouvre.
 import { automationOn, type AutomationState } from '~/utils/automation'
+import { getGame } from '~/utils/games'
 
 const props = defineProps<{
   campaign: AutomationState & {
@@ -17,7 +18,8 @@ const props = defineProps<{
   compact?: boolean // volet étroit (mode tablette) : boutons en colonne
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const open = ref<'day' | 'group' | 'reward' | null>(null)
+const open = ref<'day' | 'group' | 'reward' | 'help' | null>(null)
+const helpCards = computed(() => getGame(props.campaign.game).helpCards)
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
 const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}`)
 </script>
@@ -30,6 +32,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     <button v-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
     <button v-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
     <TableRolls :campaign-id="campaign.id" :compact="compact" />
+    <button v-if="helpCards.length" type="button" :class="tool" @click="open = 'help'">Aides de jeu</button>
     <CampaignDials v-if="on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
     <CampaignAutomation :campaign="campaign" @changed="emit('changed')" />
 
@@ -46,6 +49,7 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
         :replacements="campaign.replacements ?? []" :location-names="locationNames"
         @changed="emit('changed')" @close="open = null"
     />
+    <HelpCards v-if="open === 'help'" :cards="helpCards" @close="open = null" />
     <DayCycleModal v-if="open === 'day' && on('day')" :campaign-id="campaign.id" :phase="campaign.dayPhase" @changed="emit('changed')" @close="open = null" />
   </div>
 </template>

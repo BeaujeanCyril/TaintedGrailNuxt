@@ -4,8 +4,9 @@ import { join } from 'node:path'
 
 // Illustrations du jeu, servies depuis CONTENT_DIR/images (hors dépôt).
 // Protégé comme l'API par server/middleware/access.ts.
-// Seules formes acceptées : /content/<jeu>/<numéro>.jpg, <numéro>.thumb.jpg et v<verset>.jpg
-const SHAPE = /^([a-z0-9-]+)\/(\d+(\.thumb)?|v\d+)\.jpg$/
+// Seules formes acceptées : /content/<jeu>/<numéro>.jpg, <numéro>.thumb.jpg et v<verset>.jpg,
+// et /content/aides/<nom>.jpg pour les cartes Référence (utils/helpCards.ts)
+const SHAPE = /^(([a-z0-9-]+)\/(\d+(\.thumb)?|v\d+)|aides\/[a-z]+(-[a-z]+)*)\.jpg$/
 
 export default defineEventHandler(async (event) => {
   const dir = process.env.CONTENT_DIR
