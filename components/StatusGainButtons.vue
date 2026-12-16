@@ -11,6 +11,11 @@ const failed = ref<number | null>(null)
 // Le temps que la synchro rapporte l'état de la campagne : ce qu'on vient d'écrire
 const written = ref<Record<number, number[]>>({})
 watch(holdings, () => { written.value = {} })
+// Un gain que le prérequis de l'issue ne propose plus une fois la case cochée (« si vous n'avez pas la 1re partie… ») reste affiché
+// tant qu'on est là : on y lit « Coché » et on peut décocher.
+const kept = ref<StatusGain[]>([])
+const keyOf = (g: StatusGain) => `${g.statusId}-${g.boxes.join()}`
+const shown = computed(() => [...props.gains, ...kept.value.filter(k => !props.gains.some(g => keyOf(g) === keyOf(k)))])
 
 const checkedOf = (g: StatusGain): number[] =>
   written.value[g.statusId] ?? holdings.value?.statuses.find(s => s.id === g.statusId)?.checked ?? []
@@ -25,13 +30,14 @@ async function apply(g: StatusGain, index: number, check: boolean) {
   try {
     await $fetch(`/api/campaigns/${props.campaignId}/statuses/${g.statusId}`, { method: 'PUT', body: { checkedBoxes: next.join(',') } })
     written.value = { ...written.value, [g.statusId]: next }
+    if (check) { if (!kept.value.some(k => keyOf(k) === keyOf(g))) kept.value = [...kept.value, g] } else kept.value = kept.value.filter(k => keyOf(k) !== keyOf(g))
   } catch { failed.value = index } finally { busy.value = null }
 }
 </script>
 
 <template>
-  <div v-if="gains.length" class="mt-2 mb-4 space-y-2" data-status-gains>
-    <div v-for="(g, i) in gains" :key="`${g.statusId}-${g.boxes.join()}`" class="flex flex-wrap items-center gap-2">
+  <div v-if="shown.length" class="mt-2 mb-4 space-y-2" data-status-gains>
+    <div v-for="(g, i) in shown" :key="keyOf(g)" class="flex flex-wrap items-center gap-2">
       <button
           v-if="state(g) === 'todo'"
           type="button"
