@@ -3,6 +3,7 @@ import { broadcast } from '~/server/utils/wsHub'
 import { inCampaign } from '~/server/utils/lock'
 import type { HistoryChange } from '~/utils/history'
 import { getGame, parseChapterSlices } from '~/utils/games'
+import { parseBoxes } from '~/server/utils/history'
 
 // Annule une action de l'historique : chaque compteur reprend l'écart inverse (5 → 4 rend +1), sans
 // toucher à ce qui a changé depuis ; un lieu n'est rétabli que si le personnage n'a pas bougé depuis.
@@ -51,10 +52,41 @@ export default defineEventHandler(async (event) => {
       arr[index] = Math.max(0, Math.min(chapters[index].parts, arr[index] - (ch.to - ch.from)))
       await tx.campaign.update({ where: { id: campaignId }, data: { chapterSlices: arr.join(',') } })
     }
+    // Statuts : la case reprend son état d'avant, sauf si elle a déjà été changée depuis
+    for (const ch of changes.filter(x => x.stat === 'status' && x.statusId && x.box)) {
+      const row = await tx.campaignStatus.findUnique({ where: { campaignId_statusId: { campaignId, statusId: ch.statusId! } } })
+      const boxes = parseBoxes(row?.checkedBoxes)
+      const has = boxes.includes(ch.box!)
+      if ((ch.to === 1) !== has) { skipped.push(`${ch.name} : la case ${ch.box} a changé depuis`); continue }
+      const next = (has ? boxes.filter(n => n !== ch.box) : [...boxes, ch.box!]).sort((a, b) => a - b).join(',')
+      await tx.campaignStatus.upsert({
+        where: { campaignId_statusId: { campaignId, statusId: ch.statusId! } },
+        update: { checkedBoxes: next },
+        create: { campaignId, statusId: ch.statusId!, checkedBoxes: next }
+      })
+    }
+    // Cartes Secret : rendue, reprise ou repassée à son détenteur d'avant, si rien n'a bougé depuis
+    const owner = (id: number | null | undefined) => (id != null && characters.some(c => c.id === id) ? id : null)
+    for (const ch of changes.filter(x => x.stat === 'secret' && x.secret)) {
+      const row = await tx.campaignSecret.findUnique({ where: { campaignId_number: { campaignId, number: ch.secret! } } })
+      if (ch.from === 0) {
+        if (!row) { skipped.push(`${ch.name} n'est déjà plus détenue`); continue }
+        await tx.campaignSecret.delete({ where: { id: row.id } })
+      } else if (ch.to === 0) {
+        if (row) { skipped.push(`${ch.name} est de nouveau détenue`); continue }
+        const at = ch.at ? new Date(ch.at) : null
+        await tx.campaignSecret.create({ data: { campaignId, number: ch.secret!, characterId: owner(ch.fromOwnerId), ...(at && !isNaN(at.getTime()) ? { createdAt: at } : {}) } })
+      } else {
+        if (!row || row.characterId !== (ch.toOwnerId ?? null)) { skipped.push(`${ch.name} a changé de main depuis`); continue }
+        await tx.campaignSecret.update({ where: { id: row.id }, data: { characterId: owner(ch.fromOwnerId) } })
+      }
+    }
     await tx.campaignEvent.update({ where: { id: eventId }, data: { undoneAt: new Date() } })
     return skipped
   })
   broadcast(campaignId, { type: 'character.updated', data: {} })
   broadcast(campaignId, { type: 'chapter.updated', data: {} })
+  broadcast(campaignId, { type: 'status.updated', data: {} })
+  broadcast(campaignId, { type: 'secret.updated', data: {} })
   return { success: true, skipped }
 })

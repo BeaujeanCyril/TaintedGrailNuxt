@@ -54,6 +54,7 @@ export interface CampaignSecret {
   id: number
   number: number
   characterId: number | null
+  createdAt?: string // date d'entrée de la carte dans la campagne
 }
 
 export interface SaveCharacter {

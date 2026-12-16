@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Statuts de la campagne : recherche, lettres de l'alphabet et cases à cocher
 import type { StatusItem } from '~/types/campaign'
+import { useCampaignSync } from '~/composables/useCampaignSync'
 
 // inline : posé dans une page (pas de voile ni de bouton Fermer), au lieu d'une fenêtre
 const props = defineProps<{ open: boolean; campaignId: number; inline?: boolean }>()
@@ -53,6 +54,35 @@ function scrollToStatusLetter(letter: string) {
     }
   })
 }
+
+// Date où chaque case a été cochée, quand l'historique la connaît (rien pour les cases cochées avant)
+const boxDates = ref<Record<number, Record<number, string>>>({})
+async function loadDates() {
+  try {
+    boxDates.value = await $fetch<Record<number, Record<number, string>>>(`/api/campaigns/${props.campaignId}/history/dates`)
+  } catch (e) {
+    console.error('Erreur chargement dates des statuts:', e)
+  }
+}
+const when = (iso: string) => new Date(iso).toLocaleString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const boxDate = (status: StatusItem, n: number) => (isBoxChecked(status, n) ? boxDates.value[status.id]?.[n] ?? null : null)
+// Les cases cochées dont la date est connue, pour la ligne écrite sous le statut
+function datedBoxes(status: StatusItem) {
+  const out: { n: number; date: string }[] = []
+  for (let n = 1; n <= status.checkboxCount; n++) {
+    const d = boxDate(status, n)
+    if (d) out.push({ n, date: when(d) })
+  }
+  return out
+}
+// L'historique s'écrit juste après la réponse du serveur : on relit les dates quand il prévient
+const sync = useCampaignSync(props.campaignId)
+onMounted(() => {
+  sync.on('history.updated', loadDates)
+  sync.on('reconnected', loadDates)
+  sync.connect()
+})
+onBeforeUnmount(() => sync.disconnect())
 
 async function loadStatuses() {
   statusLoading.value = true
@@ -112,6 +142,7 @@ watch(() => props.open, (open) => {
   if (!open) return
   statusSearchQuery.value = ''
   loadStatuses()
+  loadDates()
 }, { immediate: true })
 </script>
 
@@ -229,6 +260,10 @@ watch(() => props.open, (open) => {
                   >
                     <span v-if="isNoteActive(status)">⚠ </span>{{ status.note }}
                   </p>
+                  <!-- Date d'obtention : écrite, pour la tablette où il n'y a pas de survol -->
+                  <p v-if="datedBoxes(status).length" class="mt-1 text-xs text-stone-300">
+                    <template v-for="(d, i) in datedBoxes(status)" :key="d.n"><template v-if="i"> · </template>{{ status.checkboxCount === 1 ? 'Obtenu' : `Case ${d.n}` }} le {{ d.date }}</template>
+                  </p>
                 </td>
                 <td class="py-4 px-4">
                   <div class="flex items-center gap-2 flex-wrap">
@@ -236,6 +271,7 @@ watch(() => props.open, (open) => {
                         v-for="n in status.checkboxCount"
                         :key="n"
                         @click="toggleStatusBox(status, n)"
+                        :title="boxDate(status, n) ? `Case ${n} cochée le ${when(boxDate(status, n)!)}` : undefined"
                         class="w-11 h-11 rounded border-2 flex items-center justify-center transition-all"
                         :class="isBoxChecked(status, n)
                           ? 'bg-purple-600 border-purple-500 text-white'

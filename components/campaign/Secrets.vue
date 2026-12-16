@@ -5,6 +5,8 @@ const props = defineProps<{ campaign: Campaign; secretNames: Record<string, stri
 const emit = defineEmits<{ changed: [] }>()
 const { ask } = useConfirm()
 const campaignId = computed(() => props.campaign.id)
+// Date d'obtention : écrite sous le nom, pour être lisible au toucher comme au survol
+const obtained = (iso?: string) => (iso ? new Date(iso).toLocaleString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
 
 // ===== Secrets : du groupe, ou d'un personnage =====
 const secretForm = ref({ number: '', owner: '' }) // owner '' = le groupe
@@ -93,7 +95,10 @@ async function deleteSecret(secret: CampaignSecret) {
       <ul v-else class="divide-y divide-stone-700/60">
         <li v-for="s in g.items" :key="s.id" class="flex flex-wrap items-center gap-2 py-1">
           <span class="font-bold text-amber-400 w-12">{{ s.number }}</span>
-          <span class="flex-1 min-w-[6rem] text-stone-300">{{ secretNames[s.number] ?? '' }}</span>
+          <span class="flex-1 min-w-[6rem] text-stone-300" :title="s.createdAt ? `Obtenue le ${obtained(s.createdAt)}` : undefined">
+            {{ secretNames[s.number] ?? '' }}
+            <span v-if="s.createdAt" class="block text-xs text-stone-300">Obtenue le {{ obtained(s.createdAt) }}</span>
+          </span>
           <select
               :value="s.characterId === null ? '' : String(s.characterId)"
               class="min-h-[44px] px-2 bg-black/30 border border-stone-600 rounded text-white text-sm"
