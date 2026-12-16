@@ -46,8 +46,12 @@ export function useSpeech(lang = 'fr-FR') {
     const score = (v: SpeechSynthesisVoice) =>
       (/natural|neural|naturel/i.test(v.name) ? 100 : 0) + (/online|en ligne/i.test(v.name) ? 20 : 0) + (/google/i.test(v.name) ? 10 : 0)
       + (/fr-fr/i.test(v.lang.replace('_', '-')) ? 5 : 0)
-    available = window.speechSynthesis.getVoices()
+    const french = window.speechSynthesis.getVoices()
       .filter(v => v.lang.toLowerCase().replace('_', '-').startsWith('fr'))
+    // Les voix du Canada sont écartées (accent hors de propos pour ce jeu), sauf si l'appareil n'a qu'elles :
+    // mieux vaut une voix canadienne que pas de lecture du tout.
+    const notCanadian = french.filter(v => !v.lang.toLowerCase().replace('_', '-').startsWith('fr-ca'))
+    available = (notCanadian.length ? notCanadian : french)
       .sort((a, b) => score(b) - score(a))
     voices.value = available.map(v => ({ name: v.name, label: voiceLabel(v) }))
     // la voix gardée sur cet appareil si elle existe encore, sinon la meilleure
