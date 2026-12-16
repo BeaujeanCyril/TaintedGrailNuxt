@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Secrets : les cartes Secret détenues et les pages du Livre des Secrets (les statuts ont leur onglet).
-// Deux vues, une seule à l'écran ; la vue ouverte est gardée dans l'adresse.
+// Secrets : les pages du Livre des Secrets (les cartes détenues sont sur la page Joueurs, les statuts ont leur onglet).
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { getGame } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -14,9 +13,9 @@ const game = computed(() => getGame(campaign.value?.game))
 provideNameHighlights(() => campaign.value)
 // Un statut ou une carte Secret cités disent s'ils sont détenus
 provideHoldings(() => campaignId.value)
-const secretNames = ref<Record<string, string>>({})
-// Le jeu a-t-il un Livre des Secrets importé ? Son nom vient du référentiel.
-const bookName = ref('')
+
+// Le jeu a-t-il un Livre des Secrets importé ? Sinon, un mot le dit à la place d'une page vide.
+const hasBook = ref<boolean | null>(null)
 
 async function load() {
   try {
@@ -27,34 +26,13 @@ async function load() {
   }
 }
 
-type ViewKey = 'held' | 'book'
-const views = computed(() => {
-  const list: { key: ViewKey; label: string; count?: number }[] = [{ key: 'held', label: 'Secrets détenus', count: campaign.value?.secrets.length ?? 0 }]
-  if (bookName.value) list.push({ key: 'book', label: bookName.value })
-  return list
-})
-const view = computed<ViewKey>(() => views.value.find(v => v.key === route.query.vue)?.key ?? 'held')
-const go = (key: ViewKey) => navigateTo({ query: key === 'held' ? {} : { vue: key } }, { replace: true })
-
-// Glisser vers la gauche ouvre la vue suivante, vers la droite la précédente
-const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
-  const i = views.value.findIndex(v => v.key === view.value) + (direction === 'next' ? 1 : -1)
-  // Au bout des vues, le geste passe à la barre du bas : onglet principal voisin
-  if (!views.value[i]) return false
-  go(views.value[i].key)
-})
-
 const sync = useCampaignSync(campaignId.value)
 onMounted(async () => {
   await load()
-  const query = { game: campaign.value?.game }
-  $fetch<Record<string, string>>('/api/references', { query: { kind: 'secret', ...query } })
-    .then(names => { secretNames.value = names })
-    .catch(e => console.error('Erreur chargement noms de secrets:', e))
-  $fetch<{ number: number; name: string }[]>('/api/game-locations', { query })
-    .then(rows => { bookName.value = rows.find(r => r.number === BOOK_OF_SECRETS)?.name ?? '' })
-    .catch(e => console.error('Erreur chargement lieux du jeu:', e))
-  ;['reconnected', 'campaign.updated', 'secret.updated', 'secret.deleted', 'character.created', 'character.deleted'].forEach(t => sync.on(t, () => load()))
+  $fetch<{ number: number }[]>('/api/game-locations', { query: { game: campaign.value?.game } })
+    .then(rows => { hasBook.value = rows.some(r => r.number === BOOK_OF_SECRETS) })
+    .catch(e => { hasBook.value = true; console.error('Erreur chargement lieux du jeu:', e) })
+  ;['reconnected', 'campaign.updated', 'character.created', 'character.deleted'].forEach(t => sync.on(t, () => load()))
   sync.connect()
 })
 onUnmounted(() => sync.disconnect())
@@ -63,25 +41,16 @@ onUnmounted(() => sync.disconnect())
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <TableRolls :campaign-id="campaignId" display />
-    <!-- Colonne d'onglets à gauche ; au doigt, on glisse d'une vue à l'autre -->
-    <div v-if="campaign" class="flex items-stretch" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
-      <SideTabs class="side sticky top-0 self-start" :items="views" :active="view" label="Secrets" @select="go($event as ViewKey)" />
-      <main class="flex-1 min-w-0 px-4 py-4">
-        <div class="mx-auto max-w-4xl">
-          <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
-          <template v-else>
-            <!-- Chapitre et partie en cours : le livre y renvoie souvent (« Si vous jouez le chapitre 6, 3e partie ») -->
-            <ChapterMoveHost :campaign-id="campaignId" bar />
-            <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
-          </template>
-        </div>
-      </main>
-    </div>
+    <main v-if="campaign" class="px-4 py-4">
+      <div class="mx-auto max-w-4xl">
+        <!-- Chapitre et partie en cours : le livre y renvoie souvent (« Si vous jouez le chapitre 6, 3e partie ») -->
+        <p v-if="hasBook === false" class="py-8 text-center text-stone-300">Ce jeu n'a pas de Livre des Secrets dans l'application. Les cartes Secret détenues sont sur la page Joueurs.</p>
+        <template v-else>
+          <ChapterMoveHost :campaign-id="campaignId" bar />
+          <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
+        </template>
+      </div>
+    </main>
     <TabletBar :campaign-id="campaignId" active="secrets" />
   </div>
 </template>
-
-<style scoped>
-/* La colonne tient toute la hauteur visible  */
-.side { height: calc(100dvh - 3.5rem - 2px - env(safe-area-inset-bottom)); }
-</style>

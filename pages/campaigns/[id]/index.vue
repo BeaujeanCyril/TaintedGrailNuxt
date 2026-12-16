@@ -18,6 +18,8 @@ const canDeleteCharacter = computed(() => (campaign.value?.characters.length ?? 
 
 
 const locationNotice = ref('')
+// Noms des cartes Secret détenues, sous les fiches
+const secretNames = ref<Record<string, string>>({})
 // Charger la campagne et ses lieux
 async function loadCampaign() {
   // L'écran de chargement seulement la première fois : recharger ne doit ni démonter la fiche ni perdre une saisie
@@ -76,6 +78,9 @@ const wsEvents = [
 
 onMounted(async () => {
   await loadCampaign()
+  $fetch<Record<string, string>>('/api/references', { query: { kind: 'secret', game: campaign.value?.game } })
+    .then(names => { secretNames.value = names })
+    .catch(e => console.error('Erreur chargement noms de secrets:', e))
   wsEvents.forEach(t => sync.on(t, () => loadCampaign()))
   sync.connect()
 })
@@ -149,6 +154,11 @@ onUnmounted(() => {
                 @notice="locationNotice = $event"
             />
           </div>
+        </section>
+
+        <!-- Cartes Secret détenues : sous les fiches, sans onglet -->
+        <section v-if="campaign.characters.length" aria-label="Secrets détenus" class="mt-6">
+          <CampaignSecrets :campaign="campaign" :secret-names="secretNames" @changed="loadCampaign" />
         </section>
 
       </template>
