@@ -105,21 +105,31 @@ const detached = computed(() => {
 // Ressources du personnage : pictogrammes sans libellé écrit (le nom reste en infobulle et pour les lecteurs d'écran)
 const RESOURCE_NAMES: Record<ResourceKey, string> = { food: 'Nourriture', wealth: 'Richesse', reputation: 'Réputation', experience: 'Expérience', magic: 'Magie', prosperity: 'Prospérité' }
 const resources = computed(() => props.game.resources.map(r => ({ key: r.key, label: RESOURCE_NAMES[r.key] ?? r.label })))
-// Ressources en rangées ÉQUILIBRÉES (5 → 3+2, 4 → 2+2, 6 → 3+3), jamais 4+1 : le nombre de colonnes dépend du nombre de ressources
-// et de la largeur des valeurs (trois colonnes ne tiennent qu'avec des valeurs à deux chiffres au plus, sinon deux).
+// Ressources en rangées ÉQUILIBRÉES (5 → 3+2, 4 → 2+2, 6 → 3+3), jamais 4+1 : le nombre de colonnes dépend du nombre de ressources.
+// Trois colonnes sont gardées tant que chaque rangée tient en largeur avec ses valeurs réelles ; sinon deux colonnes.
+// `equal` : cellules de largeur égale (colonnes alignées) quand toutes les valeurs ont au plus deux chiffres, sinon largeur du contenu.
 function resourceLayout(c: Gauged) {
   const list = resources.value
   const n = list.length
-  const digits = Math.max(1, ...list.map(r => String(c[r.key] ?? 0).length))
-  const cols = n <= 1 ? 1 : n === 4 ? 2 : Math.min(n, digits <= 2 ? 3 : 2)
-  const rowCount = Math.ceil(n / cols)
-  const rows: typeof list[] = []
-  let i = 0
-  for (let r = 0; r < rowCount; r++) {
-    const size = Math.floor(n / rowCount) + (r < n % rowCount ? 1 : 0)
-    rows.push(list.slice(i, i + size)); i += size
+  const avail = big.value ? 134 : 118
+  const icon = big.value ? 24 : 20
+  const width = (r: { key: ResourceKey }) => icon + 9.6 * String(c[r.key] ?? 0).length
+  const split = (cols: number) => {
+    const rowCount = Math.ceil(n / cols)
+    const rows: typeof list[] = []
+    let i = 0
+    for (let k = 0; k < rowCount; k++) {
+      const size = Math.floor(n / rowCount) + (k < n % rowCount ? 1 : 0)
+      rows.push(list.slice(i, i + size)); i += size
+    }
+    return rows
   }
-  return { cols, rows }
+  const base = n <= 1 ? 1 : n === 4 ? 2 : Math.min(n, 3)
+  let cols = base
+  let rows = split(cols)
+  if (rows.some(row => row.reduce((t, r) => t + width(r), 0) > avail) && cols > 2) { cols = 2; rows = split(cols) }
+  const equal = list.every(r => String(c[r.key] ?? 0).length <= 2)
+  return { cols, rows, equal }
 }
 const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?? 'from-stone-600 to-stone-800'
 </script>
@@ -197,8 +207,8 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
            Rangées équilibrées (resourceLayout) : cellules de largeur égale, la dernière rangée plus courte est centrée ;
            trois chiffres font passer de trois à deux colonnes, sans jamais déborder ni se chevaucher. -->
       <ul v-if="resources.length" class="flex flex-col px-0 py-0.5 rounded bg-black/30" :class="big ? 'grow max-h-[124px] justify-evenly' : 'gap-y-0.5'" aria-label="Ressources">
-        <li v-for="(row, ri) in resourceLayout(c).rows" :key="ri" class="flex justify-center">
-          <div v-for="r in row" :key="r.key" class="flex items-center justify-center min-w-0" :style="{ width: `${100 / resourceLayout(c).cols}%` }" :class="[big ? 'min-h-[28px]' : 'min-h-[20px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
+        <li v-for="(row, ri) in resourceLayout(c).rows" :key="ri" class="flex" :class="resourceLayout(c).equal ? 'justify-center' : 'justify-evenly'">
+          <div v-for="r in row" :key="r.key" class="flex items-center justify-center min-w-0" :style="resourceLayout(c).equal ? { width: `${100 / resourceLayout(c).cols}%` } : undefined" :class="[big ? 'min-h-[28px]' : 'min-h-[20px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
             <ResourceIcon :name="r.key" class="flex-shrink-0" :class="big ? 'w-[24px] h-[24px]' : 'w-[20px] h-[20px]'" />
             <span class="font-bold text-base leading-none tabular-nums break-all">{{ c[r.key] ?? 0 }}</span>
             <span class="sr-only">{{ r.label }}</span>
