@@ -10,6 +10,7 @@ export interface HistoryChange {
   from: number | null // status et secret : 0 = pas détenu, 1 = détenu
   to: number | null
   chapter?: string    // pour chapterPart et chapterSlices : le chapitre concerné
+  part?: number       // chapterSlices : la partie marquée jouée (0 → 1) ou non jouée (1 → 0)
   statusId?: number   // status : le statut, sa case, et son nombre de cases
   box?: number
   boxes?: number
@@ -54,6 +55,7 @@ export function describeChange(c: HistoryChange): string {
     if (c.to === 0) return `perdue (était détenue par ${who(c.fromOwner)})`
     return `passe de ${who(c.fromOwner)} à ${who(c.toOwner)}`
   }
+  if (c.stat === 'chapterSlices' && c.part) return `partie ${c.part} ${c.to === 1 ? '✓ jouée' : '○ non jouée'}`
   const show = (v: number | null) => (v === null ? '—' : String(v))
   const delta = c.stat !== 'locationNumber' && c.stat !== 'chapterPart' && c.stat !== 'chapterSlices' && c.from !== null && c.to !== null ? c.to - c.from : null
   return `${statLabel(c.stat)} ${show(c.from)} → ${show(c.to)}${delta === null ? '' : ` (${delta > 0 ? '+' : '−'}${Math.abs(delta)})`}`

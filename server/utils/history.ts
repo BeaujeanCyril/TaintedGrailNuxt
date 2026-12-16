@@ -1,11 +1,11 @@
 import prisma from '~/server/utils/prisma'
 import { CAMPAIGN_CHANGE_ID, HISTORY_STATS, type HistoryChange } from '~/utils/history'
-import { getGame, parseChapterSlices } from '~/utils/games'
+import { getGame, parseChapterPlayed } from '~/utils/games'
 
 // Photo des compteurs suivis de tous les personnages d'une campagne, et de la partie de chapitre en cours
 export type Snapshot = Map<number, { name: string; values: Record<string, number | null> }> & {
-  // slices : nombre de parties terminées (parts allumées) du chapitre en cours
-  chapter?: { label: string | null; part: number | null; slices: number | null }
+  // played : numéros des parties jouées (parts allumées) du chapitre en cours
+  chapter?: { label: string | null; part: number | null; played: number[] | null }
   // Statuts : les cases cochées de chacun. Secrets : qui détient chaque carte (null = le groupe).
   statuses?: Map<number, { name: string; count: number; boxes: number[] }>
   secrets?: Map<number, { ownerId: number | null; owner: string | null; at: string }>
@@ -21,7 +21,7 @@ export async function snapshotCampaign(campaignId: number): Promise<Snapshot> {
     out.chapter = {
       label: campaign.currentChapter,
       part: campaign.chapterPart,
-      slices: index < 0 ? null : parseChapterSlices(campaign.chapterSlices, chapters)[index]
+      played: index < 0 ? null : parseChapterPlayed(campaign.chapterSlices, chapters)[index]
     }
   }
   const [statuses, secrets] = await Promise.all([
@@ -54,9 +54,11 @@ export function diffSnapshots(before: Snapshot, after: Snapshot, holdings = true
   const b = before.chapter
   const a = after.chapter
   if (b && a && a.label && a.label === b.label) {
-    // La part allumée d'abord : « parties terminées 1 → 2 », puis « partie en cours 2 → 4 »
-    if (a.slices !== b.slices && a.slices !== null && b.slices !== null) {
-      changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterSlices', from: b.slices, to: a.slices, chapter: a.label })
+    // La part allumée d'abord (« partie 2 jouée »), puis « partie en cours 2 → 4 ». Une ligne par partie.
+    if (a.played && b.played) {
+      const base = { id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterSlices' as const, chapter: a.label }
+      for (const part of a.played.filter(n => !b.played!.includes(n))) changes.push({ ...base, from: 0, to: 1, part })
+      for (const part of b.played.filter(n => !a.played!.includes(n))) changes.push({ ...base, from: 1, to: 0, part })
     }
     if (a.part !== b.part) {
       changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterPart', from: b.part, to: a.part, chapter: a.label })

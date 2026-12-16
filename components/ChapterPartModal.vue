@@ -5,7 +5,7 @@
 // liste se saisit dans « Autre partie ». Changer de chapitre passe par la fin de chapitre (sa sauvegarde).
 // Campagne sans partie en cours : la fenêtre sert seulement à dire où l'on en est, rien ne s'allume.
 // Rien n'est enregistré avant la confirmation ; l'action entre dans l'historique et s'annule de là.
-import { getGame, chapterParts, chapterPlace, ordinalPart, parseChapterSlices, MAX_CHAPTER_PART } from '~/utils/games'
+import { getGame, chapterParts, chapterPlace, ordinalPart, parseChapterPlayed, MAX_CHAPTER_PART } from '~/utils/games'
 import type { ChapterTarget } from '~/composables/useChapterMove'
 
 const props = defineProps<{
@@ -25,12 +25,15 @@ const cited = computed(() => props.target && !otherChapter.value ? props.target.
 const parts = computed(() => chapterParts(game.value.chapters, current.value, Math.max(cited.value ?? 0, part.value ?? 0)))
 const chapterIndex = computed(() => game.value.chapters.findIndex(c => c.label === current.value))
 const known = computed(() => chapterIndex.value < 0 ? 0 : game.value.chapters[chapterIndex.value].parts)
-// Parties déjà terminées de ce chapitre (parts allumées), et ce qu'il y en aura après cette fin de partie
-const lit = computed(() => chapterIndex.value < 0 ? 0 : parseChapterSlices(props.campaign.chapterSlices, game.value.chapters)[chapterIndex.value])
-const litAfter = computed(() => part.value === null ? lit.value : Math.min(known.value, lit.value + 1))
+// Parties déjà jouées de ce chapitre (parts allumées, par numéro), et ce qu'il en sera après cette fin de partie
+const played = computed<number[]>(() => chapterIndex.value < 0 ? [] : parseChapterPlayed(props.campaign.chapterSlices, game.value.chapters)[chapterIndex.value])
+const playedAfter = computed<number[]>(() => part.value === null || played.value.includes(part.value) ? played.value : [...played.value, part.value].sort((a, b) => a - b))
+const list = (l: number[]) => (l.length ? l.join(', ') : 'aucune')
 const next = computed(() => part.value && part.value < parts.value.length ? part.value + 1 : null)
-// Dernière partie connue, ou toutes les parts allumées après celle-ci : le chapitre est sans doute fini
-const chapterOver = computed(() => part.value !== null && known.value > 0 && (!next.value || litAfter.value >= known.value))
+// Toutes les parties connues du chapitre auront été jouées après celle-ci
+const allPlayed = computed(() => known.value > 0 && Array.from({ length: known.value }, (_, i) => i + 1).every(n => playedAfter.value.includes(n)))
+// Dernière partie connue, ou toutes les parties jouées après celle-ci : le chapitre est sans doute fini
+const chapterOver = computed(() => part.value !== null && known.value > 0 && (!next.value || allPlayed.value))
 
 const chosen = ref<number | null>(cited.value && cited.value !== part.value ? cited.value : chapterOver.value ? null : next.value)
 // « Autre partie » : une partie que la liste ne propose pas
@@ -50,6 +53,7 @@ function note(p: number): string {
   if (p === part.value) notes.push('vous la terminez')
   if (p === next.value) notes.push('partie suivante')
   if (p === cited.value) notes.push('annoncée par le texte')
+  if (played.value.includes(p)) notes.push('✓ déjà jouée')
   if (p > known.value) notes.push('absente du suivi de l\'appli')
   return notes.join(' · ')
 }
@@ -84,7 +88,7 @@ async function submit() {
           <p class="text-stone-200">
             Vous jouez : <strong class="text-white text-lg">{{ chapterPlace(current, part) }}</strong>
             <span v-if="current && part === null" class="block text-sm text-stone-300">La partie en cours n'est pas encore précisée : indiquez-la. Rien ne s'allumera sur le suivi des chapitres.</span>
-            <span v-else-if="current && known" class="block text-sm text-stone-300">Parties déjà terminées dans ce chapitre : {{ lit }} sur {{ known }}.</span>
+            <span v-else-if="current" class="block text-sm text-stone-300">Parties déjà jouées dans ce chapitre : {{ list(played) }}<template v-if="known"> ({{ played.filter(n => n <= known).length }} sur {{ known }})</template>.</span>
           </p>
 
           <p v-if="otherChapter && target" class="p-3 border-2 border-dashed border-stone-300 rounded-lg text-sm" role="note">
@@ -97,7 +101,7 @@ async function submit() {
             <div v-if="chapterOver" class="p-3 border-2 border-white rounded-lg" role="note">
               <p class="font-semibold"><span aria-hidden="true">⚑ </span>Fin du chapitre ?</p>
               <p class="mt-1 text-sm text-stone-200">
-                {{ !next ? `La ${ordinalPart(part!)} partie est la dernière de ce chapitre.` : 'Avec cette partie, toutes les parties de ce chapitre seront terminées.' }}
+                {{ allPlayed ? 'Avec cette partie, toutes les parties de ce chapitre auront été jouées.' : `La ${ordinalPart(part!)} partie est la dernière de ce chapitre.` }}
                 Si le livre vous envoie à un autre chapitre, passez par le bouton ci-dessous. Sinon, choisissez plus bas la partie que vous débutez.
               </p>
               <button type="button" class="mt-2 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-bold" @click="emit('chapter')">⇢ Changer de chapitre…</button>
@@ -149,8 +153,9 @@ async function submit() {
               <p class="text-sm font-semibold text-stone-300">Ce qui va changer</p>
               <template v-if="chosen !== null">
                 <p v-if="part !== null" class="mt-1 text-white">
-                  <span aria-hidden="true">✓ </span>La <strong>{{ ordinalPart(part) }} partie</strong> est terminée.
-                  <template v-if="known">Parties terminées du chapitre {{ current }} : {{ lit }} <span aria-hidden="true">→</span><span class="sr-only">devient</span> <strong>{{ litAfter }}</strong> sur {{ known }}.</template>
+                  <span aria-hidden="true">✓ </span>La <strong>{{ ordinalPart(part) }} partie</strong> est terminée : sa part s'allume sur le suivi.
+                  Parties jouées du chapitre {{ current }} : {{ list(played) }} <span aria-hidden="true">→</span><span class="sr-only">devient</span> <strong>{{ list(playedAfter) }}</strong>.
+                  <template v-if="part > known">La {{ ordinalPart(part) }} partie n'a pas de part sur le fromage : elle est notée à côté.</template>
                 </p>
                 <p class="mt-1 text-white">
                   <span aria-hidden="true">▶ </span>{{ part === null ? 'Vous jouez :' : 'Vous débutez :' }} <strong>{{ chapterPlace(current, chosen) }}</strong>

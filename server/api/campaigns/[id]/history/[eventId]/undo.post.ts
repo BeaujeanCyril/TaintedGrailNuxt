@@ -2,7 +2,7 @@ import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { inCampaign } from '~/server/utils/lock'
 import type { HistoryChange } from '~/utils/history'
-import { getGame, parseChapterSlices } from '~/utils/games'
+import { getGame, parseChapterPlayed, writeChapterPlayed } from '~/utils/games'
 import { parseBoxes } from '~/server/utils/history'
 
 // Annule une action de l'historique : chaque compteur reprend l'écart inverse (5 → 4 rend +1), sans
@@ -42,15 +42,27 @@ export default defineEventHandler(async (event) => {
         skipped.push('la partie de chapitre a changé depuis')
       }
     }
-    // Parts allumées : on retire l'écart posé par cette action, sans toucher aux corrections faites depuis
+    // Parts du suivi : la partie précise reprend son état d'avant, sauf si elle a été corrigée depuis
     for (const ch of changes.filter(x => x.stat === 'chapterSlices')) {
       const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { game: true, chapterSlices: true } })
       const chapters = campaign ? getGame(campaign.game).chapters : []
       const index = chapters.findIndex(c => c.label === ch.chapter)
       if (!campaign || index < 0 || ch.from === null || ch.to === null) continue
-      const arr = parseChapterSlices(campaign.chapterSlices, chapters)
-      arr[index] = Math.max(0, Math.min(chapters[index].parts, arr[index] - (ch.to - ch.from)))
-      await tx.campaign.update({ where: { id: campaignId }, data: { chapterSlices: arr.join(',') } })
+      const played = parseChapterPlayed(campaign.chapterSlices, chapters)[index]
+      let next: number[]
+      if (ch.part) {
+        const has = played.includes(ch.part)
+        if ((ch.to === 1) !== has) { skipped.push(`${ch.name} : la partie ${ch.part} a été corrigée depuis`); continue }
+        next = has ? played.filter(n => n !== ch.part) : [...played, ch.part]
+      } else {
+        // Entrée d'avant le suivi par partie (« parties terminées 1 → 2 ») : on retire ou on rend l'écart,
+        // en partant des parties les plus hautes
+        const delta = ch.to - ch.from
+        next = delta > 0
+          ? played.slice(0, Math.max(0, played.length - delta))
+          : [...played, ...Array.from({ length: chapters[index].parts }, (_, i) => i + 1).filter(n => !played.includes(n)).slice(0, -delta)]
+      }
+      await tx.campaign.update({ where: { id: campaignId }, data: { chapterSlices: writeChapterPlayed(campaign.chapterSlices, chapters, index, next) } })
     }
     // Statuts : la case reprend son état d'avant, sauf si elle a déjà été changée depuis
     for (const ch of changes.filter(x => x.stat === 'status' && x.statusId && x.box)) {

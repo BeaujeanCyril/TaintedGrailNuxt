@@ -335,13 +335,42 @@ export function describeCharacter(c: CharacterDef): string {
   return parts.join(' · ')
 }
 
-// Progression des chapitres : chaîne "a,b,c" -> tableau borné à la structure du jeu.
+// ===== Suivi des chapitres (le « fromage ») =====
+// Campaign.chapterSlices : une valeur par chapitre, séparées par des virgules.
+// - Ancien format, un nombre : « 2 » = deux parts allumées, sans savoir lesquelles. On le lit comme les
+//   parties 1 et 2 (parcours linéaire), faute de mieux.
+// - Format actuel, « p » suivi des numéros des parties jouées : « p1.3 » = parties 1 et 3 ; « p » = aucune.
+//   Il garde aussi une partie que la définition du jeu ne connaît pas (« Autre partie… »).
+// Un chapitre ne passe au format actuel qu'à sa première modification : rien n'est converti d'office.
+const PLAYED_LIMIT = 12 // même plafond que MAX_CHAPTER_PART, déclaré plus bas
+
+function parsePlayedToken(token: string | undefined, parts: number): number[] {
+  const t = (token ?? '').trim()
+  if (t.startsWith('p')) {
+    const list = t.slice(1).split('.').map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= PLAYED_LIMIT)
+    return [...new Set(list)].sort((a, b) => a - b)
+  }
+  const n = parseInt(t)
+  const count = Number.isInteger(n) ? Math.max(0, Math.min(parts, n)) : 0
+  return Array.from({ length: count }, (_, i) => i + 1)
+}
+
+// Parties jouées de chaque chapitre du jeu, dans l'ordre des chapitres
+export function parseChapterPlayed(raw: string | null | undefined, chapters: ChapterDef[]): number[][] {
+  const tokens = (raw || '').split(',')
+  return chapters.map((chapter, i) => parsePlayedToken(tokens[i], chapter.parts))
+}
+
+// Réécrit la valeur d'UN chapitre au format actuel ; les autres chapitres gardent leur écriture
+export function writeChapterPlayed(raw: string | null | undefined, chapters: ChapterDef[], index: number, played: number[]): string {
+  const tokens = (raw || '').split(',')
+  const clean = [...new Set(played.filter(n => Number.isInteger(n) && n >= 1 && n <= PLAYED_LIMIT))].sort((a, b) => a - b)
+  return chapters.map((_, i) => (i === index ? `p${clean.join('.')}` : (tokens[i] ?? '').trim() || '0')).join(',')
+}
+
+// Nombre de parties jouées par chapitre (pour savoir si un chapitre est engagé)
 export function parseChapterSlices(raw: string | null | undefined, chapters: ChapterDef[]): number[] {
-  const values = (raw || '').split(',').map(s => parseInt(s))
-  return chapters.map((chapter, i) => {
-    const n = values[i]
-    return Number.isInteger(n) ? Math.max(0, Math.min(chapter.parts, n)) : 0
-  })
+  return parseChapterPlayed(raw, chapters).map(list => list.length)
 }
 
 // Suit les remplacements X -> Y -> Z jusqu'au lieu effectif. Protégé contre les boucles.
