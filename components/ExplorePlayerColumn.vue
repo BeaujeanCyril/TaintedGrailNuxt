@@ -15,14 +15,14 @@ const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
 const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
 const emit = defineEmits<{ changed: [] }>()
 
-// Une alerte par jauge : le contour de la jauge passe en rouge (2 px) et un mot discret, en pastille à fine bordure, dit l'état.
-// l'état se lit par son nom, et son trait de bordure (plein, double, tirets, pointillés) le distingue des autres.
-// Le détail de la règle est dans l'infobulle (title).
+// Une alerte par jauge : le contour de la jauge passe en rouge (2 px, plein) et un mot sobre, en pastille à fine bordure
+// pleine, dit l'état : la couleur ne porte rien seule. Le détail de la règle est dans l'infobulle (title).
+// Aucune bordure pointillée ni tiretée.
 const ALERTS = {
-  exhausted: { word: 'Épuisé', cls: 'border border-solid', hint: "Énergie dans les cases rouges : au repos, on ne récupère que 4 d'énergie." },
-  dying: { word: 'Mourant', cls: 'border-2 border-double', hint: 'Santé à 0 : attachez la carte « Vous êtes Mourant » et fuyez la rencontre en cours.' },
-  mad: { word: 'Fou', cls: 'border border-dashed', hint: 'Terreur dans les cases rouges : attachez la carte « Vous Devenez Fou » ; au crépuscule, le cauchemar remplace le rêve.' },
-  panic: { word: 'Panique', cls: 'border border-dotted', hint: 'Terreur supérieure à la santé : en rencontre, la première carte du tour vient du dessus du paquet, et on ne pioche pas en fin de tour.' }
+  exhausted: { word: 'Épuisé', hint: "Énergie dans les cases rouges : au repos, on ne récupère que 4 d'énergie." },
+  dying: { word: 'Mourant', hint: 'Santé à 0 : attachez la carte « Vous êtes Mourant » et fuyez la rencontre en cours.' },
+  mad: { word: 'Fou', hint: 'Terreur dans les cases rouges : attachez la carte « Vous Devenez Fou » ; au crépuscule, le cauchemar remplace le rêve.' },
+  panic: { word: 'Panique', hint: 'Terreur supérieure à la santé : en rencontre, la première carte du tour vient du dessus du paquet, et on ne pioche pas en fin de tour.' }
 } as const
 
 // Valeurs modifiables à la main : seulement quand le groupe a coupé au moins un des automatismes
@@ -93,18 +93,18 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
   <div class="shrink-0 w-28 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
     <article
         v-for="c in characters" :key="c.id"
-        class="flex-1 min-h-0 flex flex-col gap-1 p-1.5 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
+        class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
       <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}<span v-if="c.playerName" class="block text-xs font-normal text-white/80 truncate">{{ c.playerName }}</span></h3>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-1.5 py-0.5 rounded bg-black/30 min-h-[44px] border-2" :class="g.alerts.length ? 'border-red-500' : 'border-transparent'">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-1.5 py-0.5 rounded bg-black/30 min-h-[44px] border-2" :class="g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent'">
           <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
-          <dd class="text-2xl font-bold leading-tight" :class="editable ? 'underline decoration-dotted underline-offset-4' : ''">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
+          <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
-          <dd v-if="g.alerts.length" class="flex flex-wrap gap-1 pb-0.5" role="status">
-            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center gap-1 px-1.5 rounded-full border-white/70 bg-black/40 text-xs font-semibold text-white/90" :class="x.cls" :title="x.hint"><span aria-hidden="true">!</span>{{ x.word }}</span>
+          <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" role="status">
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 text-xs leading-4 font-semibold text-white/90" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
           <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
