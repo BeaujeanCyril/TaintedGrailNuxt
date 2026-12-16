@@ -1,17 +1,23 @@
 // Lecture à voix haute par la voix de l'appareil (synthèse vocale du navigateur) : gratuite, rien ne
-// passe par le serveur. La qualité dépend de la voix française installée sur la tablette.
+// passe par le serveur. La qualité dépend entièrement de la voix française que le navigateur propose.
+// Sans voix française, pas de lecture du tout : un texte français dit par une voix anglaise est inécoutable.
 export function useSpeech(lang = 'fr-FR') {
-  const supported = ref(false) // connu seulement côté navigateur, après le montage
+  const supported = ref(false) // vrai seulement quand une voix française est disponible (connu après le montage)
   const speaking = ref(false)
+  const voiceName = ref('') // nom de la voix retenue, montré à l'écran pour savoir ce qu'on écoute
   let voice: SpeechSynthesisVoice | null = null
   let run = 0 // numéro de la lecture en cours : une file abandonnée ne doit plus rien changer
 
   function pickVoice() {
     const voices = window.speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().replace('_', '-').startsWith('fr'))
-    // de préférence une voix de France, et une voix installée plutôt qu'une voix en ligne
-    voice = voices.find(v => /fr-fr/i.test(v.lang.replace('_', '-')) && v.localService)
-      ?? voices.find(v => /fr-fr/i.test(v.lang.replace('_', '-')))
-      ?? voices[0] ?? null
+    // Les voix « naturelles » (neuronales, souvent en ligne) d'abord : ce sont les seules agréables à écouter.
+    // Ensuite les voix Google, puis le reste ; à qualité égale, une voix de France.
+    const score = (v: SpeechSynthesisVoice) =>
+      (/natural|neural|naturel/i.test(v.name) ? 100 : 0) + (/online|en ligne/i.test(v.name) ? 20 : 0) + (/google/i.test(v.name) ? 10 : 0)
+      + (/fr-fr/i.test(v.lang.replace('_', '-')) ? 5 : 0)
+    voice = voices.sort((a, b) => score(b) - score(a))[0] ?? null
+    voiceName.value = voice?.name ?? ''
+    supported.value = !!voice
   }
 
   // Chrome sur Android coupe les énoncés trop longs : on lit phrase par phrase
@@ -33,17 +39,17 @@ export function useSpeech(lang = 'fr-FR') {
   }
 
   function speak(text: string) {
-    if (!supported.value) return
+    if (!voice) pickVoice()
+    if (!voice) return
     stop()
     const queue = sentences(text)
     if (!queue.length) return
-    if (!voice) pickVoice()
     const mine = ++run
     speaking.value = true
     queue.forEach((sentence, i) => {
       const u = new SpeechSynthesisUtterance(sentence)
       u.lang = voice?.lang ?? lang
-      if (voice) u.voice = voice
+      u.voice = voice
       const done = () => { if (mine === run && i === queue.length - 1) speaking.value = false }
       u.onend = done
       u.onerror = () => { if (mine === run) speaking.value = false }
@@ -53,16 +59,15 @@ export function useSpeech(lang = 'fr-FR') {
 
   onMounted(() => {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return
-    supported.value = true
     pickVoice()
     // les voix arrivent souvent après coup
     window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice)
   })
   onBeforeUnmount(() => {
-    if (!supported.value) return
+    if (!import.meta.client || !('speechSynthesis' in window)) return
     window.speechSynthesis.removeEventListener?.('voiceschanged', pickVoice)
     stop()
   })
 
-  return { supported, speaking, speak, stop }
+  return { supported, speaking, voiceName, speak, stop }
 }

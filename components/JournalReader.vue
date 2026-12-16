@@ -256,6 +256,8 @@ watch(() => [props.game, props.location, currentId.value], async () => {
           title="Lecture par la voix de l'appareil"
           @click="toggleReading"
       >{{ speech.speaking.value ? '■ Arrêter la lecture' : '▶ Lire la description' }}</button>
+      <!-- essai : le nom de la voix, pour savoir laquelle on écoute quand on juge la qualité -->
+      <span v-if="canRead" class="ml-2 text-xs text-stone-400">Voix : {{ speech.voiceName.value }}</span>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="renderGameText(e.text)" />
 
