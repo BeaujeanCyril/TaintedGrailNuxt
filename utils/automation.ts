@@ -3,7 +3,7 @@
 // Un automatisme n'existe que dans les jeux dont les règles ont été relues (voir `needs`).
 import { getGame, type GameDef } from '~/utils/games'
 
-export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' | 'actions' | 'exp' | 'dials' | 'guardianDie' | 'group' | 'reward' | 'resourceCap' | 'storyMenhir' | 'challengeRest' | 'challengeMenhir'
+export type AutomationKey = 'wyrd' | 'day' | 'energyCap' | 'states' | 'travel' | 'actions' | 'exp' | 'dials' | 'guardianDie' | 'group' | 'reward' | 'resourceCap' | 'storyMenhir' | 'challengeRest' | 'challengeMenhir' | 'exploreOnce'
 
 // Les règles de table d'un jeu (livret relu) : pour l'instant celles de La Chute d'Avalon
 const hasTableRules = (g: GameDef) => !!g.dayCycle
@@ -17,6 +17,7 @@ export const AUTOMATIONS: { key: AutomationKey; label: string; hint: string; nee
   { key: 'travel', label: 'Voyage', hint: "Déplacer un personnage coûte 1 énergie et n'est permis que vers un lieu relié, sans diagonale.", needs: hasTableRules },
   { key: 'actions', label: 'Actions', hint: 'Boutons Explorer (1 énergie) et Passer ; « a passé » est remis à zéro à l\'aube.', needs: hasTableRules },
   { key: 'group', label: 'Actions de groupe et dons', hint: 'Fenêtre « Actions et dons » : payer une action seul ou à plusieurs, payer pour un autre, donner Nourriture ou Richesse dans un même lieu.', needs: hasTableRules },
+  { key: 'exploreOnce', label: 'Règle maison : explorer coûte 1 énergie pour tout le groupe', hint: "Un groupe qui explore un lieu paie 1 énergie en tout, par le personnage de son choix. Coupée : règle du livret, 1 énergie par membre du groupe.", needs: hasTableRules },
   { key: 'exp', label: "Coût en expérience", hint: "Augmenter une caractéristique débite l'expérience selon le barème du livret.", needs: hasTableRules },
   { key: 'dials', label: 'Cadrans Temps et Quête', hint: "Cadrans libres ; ceux de Temps baissent seuls à l'aube.", needs: hasTableRules },
   { key: 'guardianDie', label: 'Dé Gardien', hint: "À l'aube, le dé est lancé pour le gardien et son pion est déplacé : N, E, S, W, X (il reste) ou face blanche (il disparaît).", needs: hasTableRules },

@@ -684,7 +684,7 @@ watch(() => props.links, resetLinkForm)
         v-if="menhirPay"
         :campaign-id="campaign.id" :characters="(campaign.characters as any)" :tiles="campaign.boardTiles"
         :replacements="campaign.replacements" :location-names="gameLocations" :initial="menhirPay"
-        :block-passed="automationOn(campaign, 'actions')" :energy-cap="automationOn(campaign, 'energyCap')"
+        :block-passed="automationOn(campaign, 'actions')" :energy-cap="automationOn(campaign, 'energyCap')" :explore-once="automationOn(campaign, 'exploreOnce')"
         @changed="emit('changed')" @close="menhirPay = null"
     />
 

@@ -2,7 +2,7 @@
 // Action d'un personnage ou d'un groupe, et dons entre personnages (livret p. 8 à 11).
 // Tout ce qui touche aux ressources passe par ici quand les joueurs ne tiennent plus de fiche papier :
 // explorer, voyager, payer une action de lieu ou de personnage, payer pour un autre, donner.
-import { COST_KEYS, COST_LABELS, GIFT_KEYS, planCharacterAction, planGroupAction, planSharedAction, type CostKey, type GiftKey } from '~/utils/rules/group'
+import { COST_KEYS, COST_LABELS, GIFT_KEYS, defaultExplorePayer, planCharacterAction, planExploreOnce, planGroupAction, planSharedAction, type CostKey, type GiftKey } from '~/utils/rules/group'
 import { DIRECTIONS } from '~/utils/directions'
 import { resolveLocation } from '~/utils/games'
 
@@ -19,6 +19,7 @@ const props = defineProps<{
   initial?: { members: number[]; cost: Partial<Record<CostKey, number>> } | null // action préparée ailleurs (coût d'un menhir)
   blockPassed?: boolean // levier « Actions » : celui qui a passé n'agit plus
   energyCap?: boolean   // levier : l'énergie suit la santé quand elle baisse
+  exploreOnce?: boolean // règle maison : explorer en groupe coûte 1 énergie en tout
 }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 
@@ -42,6 +43,11 @@ const payers = reactive<Record<number, number>>({})
 const split = ref<'once' | 'each'>(props.initial ? 'each' : 'once')
 const shares = reactive<Record<number, Record<CostKey, number>>>({})
 const once = computed(() => group.value.length > 1 && (kind.value === 'character' || (kind.value === 'other' && split.value === 'once')))
+// Règle maison : un groupe qui explore paie 1 énergie en tout, par un seul membre (le plus fourni par défaut)
+const exploreShared = computed(() => !!props.exploreOnce && kind.value === 'explore' && group.value.length > 1)
+const explorePick = ref<number | null>(null)
+const explorePayer = computed(() => (group.value.some(c => c.id === explorePick.value) ? explorePick.value : defaultExplorePayer(group.value)))
+const explorePayerName = computed(() => group.value.find(c => c.id === explorePayer.value)?.characterType ?? '')
 const owner = computed(() => (group.value.some(c => c.id === actor.value) ? actor.value : group.value[0]?.id ?? null))
 const usedKeys = computed(() => COST_KEYS.filter(k => num(cost[k]) > 0))
 const noShare = () => ({ energy: 0, health: 0, food: 0, wealth: 0, magic: 0, terror: 0 })
@@ -83,7 +89,9 @@ const cleanShares = computed(() => Object.fromEntries(group.value.map((c) => {
   return [c.id, own]
 })))
 const sheet = computed(() => group.value.map(c => ({ id: c.id, name: c.characterType, energy: c.energy, health: c.health, food: c.food, wealth: c.wealth, magic: c.magic, terror: c.terror })))
-const plan = computed(() => (kind.value === 'character'
+const plan = computed(() => (exploreShared.value
+  ? planExploreOnce(sheet.value, explorePayer.value)
+  : kind.value === 'character'
   ? planCharacterAction(sheet.value, actualCost.value, cleanShares.value, owner.value ?? -1)
   : once.value
     ? planSharedAction(sheet.value, actualCost.value, cleanShares.value)
@@ -105,6 +113,7 @@ async function send(run: () => Promise<unknown>, message: string) {
     for (const id of Object.keys(shares)) delete shares[Number(id)]
     for (const id of Object.keys(payers)) delete payers[Number(id)]
     gift.amount = 1
+    explorePick.value = null
     emit('changed')
   } catch (e: any) {
     error.value = e?.data?.statusMessage ?? "L'opération a échoué"
@@ -119,9 +128,10 @@ function act() {
     body: {
       members: members.value, kind: kind.value, to: to.value, cost: actualCost.value, payers: { ...payers },
       ...(kind.value === 'character' ? { actor: owner.value } : {}),
+      ...(exploreShared.value ? { payer: explorePayer.value } : {}),
       ...(once.value ? { shares: cleanShares.value } : {})
     }
-  }), once.value ? `Action payée une fois par ${names} : ${summary.value} en tout.` : `Action payée par ${names} : ${summary.value} chacun.`)
+  }), exploreShared.value ? `Exploration de ${names} : 1 Énergie en tout, payée par ${explorePayerName.value} (règle maison).` : once.value ? `Action payée une fois par ${names} : ${summary.value} en tout.` : `Action payée par ${names} : ${summary.value} chacun.`)
 }
 
 // ----- Don -----
@@ -172,7 +182,7 @@ useEscape(() => emit('close'))
 
           <label for="group-kind" class="block text-sm text-stone-300 mb-1">Action</label>
           <select id="group-kind" v-model="kind" class="w-full min-h-[44px] px-2 mb-3 bg-stone-700 border border-stone-600 rounded-lg">
-            <option value="explore">Explorer : 1 énergie par membre</option>
+            <option value="explore">{{ exploreOnce ? 'Explorer : 1 énergie pour le groupe (règle maison)' : 'Explorer : 1 énergie par membre' }}</option>
             <option value="travel">Voyager : 1 énergie par membre</option>
             <option value="other">Action de lieu, menhir… : coût à saisir</option>
             <option value="character">Action du plateau Personnage : coût à saisir, au moins 1 énergie</option>
@@ -225,7 +235,16 @@ useEscape(() => emit('close'))
             </div>
           </div>
 
-          <div v-if="group.length > 1 && !once" class="mb-3">
+          <!-- Règle maison : un seul membre paie l'exploration du groupe -->
+          <div v-if="exploreShared" class="mb-3" role="radiogroup" aria-label="Qui paie l'exploration">
+            <p class="text-sm text-stone-300 mb-1">Qui paie l'énergie de l'exploration ? (règle maison : 1 pour tout le groupe)</p>
+            <label v-for="c in group" :key="c.id" class="min-h-[44px] px-2 mb-1 flex items-center gap-2 rounded-lg border-2 text-sm" :class="explorePayer === c.id ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'">
+              <input type="radio" name="explore-payer" class="w-5 h-5" :value="c.id" :checked="explorePayer === c.id" @change="explorePick = c.id" />
+              <span class="flex-1"><strong>{{ explorePayer === c.id ? '● ' : '' }}{{ c.characterType }}</strong> · énergie {{ c.energy }}{{ c.energy < 1 ? ' : ne peut pas payer' : '' }}</span>
+            </label>
+          </div>
+
+          <div v-if="group.length > 1 && !once && !exploreShared" class="mb-3">
             <p class="text-sm text-stone-300 mb-1">Qui paie ? (la santé et la terreur restent à chacun)</p>
             <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
               <span class="w-28 shrink-0">{{ c.characterType }}</span>
@@ -235,7 +254,7 @@ useEscape(() => emit('close'))
             </label>
           </div>
 
-          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> {{ once ? 'en tout, une seule fois' : 'par membre' }}.</p>
+          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> {{ exploreShared ? `en tout, payé par ${explorePayerName} (règle maison)` : once ? 'en tout, une seule fois' : 'par membre' }}.</p>
           <p v-if="group.length && !plan.ok" class="mb-2 text-sm text-red-300" role="alert">{{ plan.error }}</p>
           <ul v-else-if="group.length && plan.ok" class="mb-2 text-sm text-stone-300">
             <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ energyCap ? Math.min(a.energy, Math.max(a.health, 0)) : a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>

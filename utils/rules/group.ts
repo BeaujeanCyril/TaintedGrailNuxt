@@ -72,6 +72,25 @@ export function planGroupAction(
   return { ok: true, after: [...after.values()] }
 }
 
+// Règle maison (utils/automation.ts, 'exploreOnce') : un groupe qui explore un lieu ne paie qu'1 Énergie
+// en tout, par un seul de ses membres. Sans payeur désigné, celui qui a le plus d'Énergie.
+// Le livret (p. 8) fait payer 1 Énergie à chaque membre : c'est planGroupAction.
+export function defaultExplorePayer(members: Pick<GroupMember, 'id' | 'energy'>[]): number | null {
+  return members.reduce<Pick<GroupMember, 'id' | 'energy'> | null>((best, m) => (!best || m.energy > best.energy ? m : best), null)?.id ?? null
+}
+export function planExploreOnce(
+  members: GroupMember[], payer: number | null | undefined,
+  terrorMax: (id: number) => number | null = () => null
+): { ok: true; after: GroupMember[]; payer: number } | { ok: false; error: string } {
+  if (!members.length) return { ok: false, error: 'Choisissez au moins un personnage' }
+  const id = payer ?? defaultExplorePayer(members)!
+  const who = members.find(m => m.id === id)
+  if (!who) return { ok: false, error: "Celui qui paie l'exploration n'est pas dans le groupe" }
+  if (who.energy < 1) return { ok: false, error: `${who.name} n'a plus d'énergie pour payer l'exploration du groupe` }
+  const plan = planSharedAction(members, { energy: 1 }, { [id]: { energy: 1 } }, terrorMax)
+  return plan.ok ? { ...plan, payer: id } : plan
+}
+
 // Action de lieu en groupe (livret p. 9) : le coût n'est payé qu'une seule fois, et les membres se le
 // partagent à leur guise. shares[id du membre] = ce que ce membre paie ; le total doit faire le coût.
 export function planSharedAction(

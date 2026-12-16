@@ -3,12 +3,13 @@ import { broadcast } from '~/server/utils/wsHub'
 import { resolveLocation } from '~/utils/games'
 import { automationOn } from '~/utils/automation'
 import { trackLimit } from '~/utils/rules/day'
-import { cleanCost, planCharacterAction, planGroupAction, planSharedAction, type GroupCost } from '~/utils/rules/group'
+import { cleanCost, planCharacterAction, planExploreOnce, planGroupAction, planSharedAction, type GroupCost } from '~/utils/rules/group'
 import { assertLinked } from '~/server/utils/travel'
 
 // Action d'un personnage ou d'un groupe (livret p. 8 à 11), payée en une fois :
 // { members: [id…], kind: 'explore' | 'travel' | 'other', to?, cost?, payers?: { idMembre: idPayeur } }
-// Explorer et voyager coûtent 1 énergie par membre ; 'other' prend le coût saisi (action de lieu,
+// Explorer et voyager coûtent 1 énergie par membre ; avec la règle maison 'exploreOnce', explorer en groupe
+// coûte 1 énergie en tout, payée par `payer` (à défaut, celui qui a le plus d'énergie) ; 'other' prend le coût saisi (action de lieu,
 // de personnage, menhir…), par membre. Avec `shares: { idMembre: coût }`, le coût n'est payé qu'une fois
 // et réparti ainsi entre les membres (action de lieu en groupe). 'character' : action du plateau Personnage
 // de `actor`, payée une fois selon `shares` ; `actor` paie lui-même au moins 1 énergie.
@@ -61,6 +62,7 @@ export default defineEventHandler(async (event) => {
   const sheet = group.map(m => ({ id: m.id, name: m.characterType, energy: m.energy, health: m.health, food: m.food, wealth: m.wealth, magic: m.magic, terror: m.terror }))
   const terrorMax = (id: number) => trackLimit(group.find(m => m.id === id)!.tracks, 'terror')
   let plan: ReturnType<typeof planGroupAction>
+  let paidBy: string | null = null
   const shared = body.shares && typeof body.shares === 'object'
   if (body.kind === 'character' || (body.kind === 'other' && shared)) {
     const shares: Record<number, GroupCost> = {}
@@ -70,6 +72,11 @@ export default defineEventHandler(async (event) => {
     plan = body.kind === 'character'
       ? planCharacterAction(sheet, cost, shares, body.actor, terrorMax)
       : planSharedAction(sheet, cost, shares, terrorMax)
+  } else if (body.kind === 'explore' && group.length > 1 && automationOn(campaign, 'exploreOnce')) {
+    if (body.payer !== undefined && body.payer !== null && !Number.isInteger(body.payer)) throw createError({ statusCode: 400, statusMessage: 'Payeur invalide' })
+    const once = planExploreOnce(sheet, body.payer ?? null, terrorMax)
+    if (once.ok) paidBy = sheet.find(m => m.id === once.payer)!.name
+    plan = once
   } else plan = planGroupAction(sheet, cost, payers, terrorMax)
   if (!plan.ok) throw createError({ statusCode: 400, statusMessage: plan.error })
 
@@ -85,8 +92,10 @@ export default defineEventHandler(async (event) => {
     if (to !== null) data.locationNumber = to
     updated.push(Object.keys(data).length ? await tx.character.update({ where: { id: a.id }, data }) : before)
   }
-  return { characters: updated, cost, to }
+  return { characters: updated, cost, to, paidBy }
   })
+  // Historique : l'entrée dit qui a payé l'exploration du groupe (règle maison)
+  if (result.paidBy && event.context.history) event.context.history.label = `Exploration en groupe : 1 énergie payée par ${result.paidBy} (règle maison)`
   for (const c of result.characters) broadcast(campaignId, { type: 'character.updated', data: c })
   return result
 })
