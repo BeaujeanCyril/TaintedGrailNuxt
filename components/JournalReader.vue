@@ -74,13 +74,55 @@ const modalTitle = computed(() => {
 const isBook = computed(() => props.location === BOOK_OF_SECRETS)
 const isEntry = computed(() => !isBook.value && !inBook.value && verse.value?.number === verse.value?.entryNumber)
 
-// Essai : la description du lieu (son verset d'entrée) peut être lue par la voix de l'appareil.
-// Seul le récit est lu, pas les conditions ni les choix.
+// Lecture par la voix de l'appareil. Pour la description d'un lieu (son verset d'entrée), seul le récit est lu.
+// Pour une entrée du Livre des Secrets, où qu'elle se lise, on lit aussi ce qu'il faut vérifier et les choix
+// offerts, pour ne pas avoir à lire l'écran. Les résultats restent cachés tant qu'on n'a pas choisi : ils ne
+// sont dits qu'au moment où on les ouvre, et seulement si l'on a lancé la lecture de cette entrée.
 const speech = useSpeech()
-const canRead = computed(() => speech.supported.value && (isEntry.value || !!props.modal) && body.value.length > 0)
+const isBookVerse = computed(() => isBookLocation(verse.value?.locationNumber))
+const readAloud = ref(false) // la lecture a été lancée sur ce verset : les résultats ouverts ensuite sont dits aussi
+const sentence = (text: string | null | undefined) => {
+  const said = speakableGameText(text)
+  return !said || /[.!?…:»]$/.test(said) ? said : said + '.'
+}
+const isBareContinue = (text: string | null | undefined) => /^continue[rz]?\.?$/i.test(speakableGameText(text))
+const spokenEntry = computed(() => {
+  const parts = body.value.map(e => sentence(e.text))
+  if (!isBookVerse.value) return parts.join(' ')
+  const checks: string[] = []
+  for (const e of conditions.value) {
+    if (isPlainStep(e)) {
+      // simple suite : son intitulé n'est dit que s'il apporte quelque chose
+      if (e.text && !isBareContinue(e.text)) checks.push(sentence(e.text))
+      continue
+    }
+    const said = sentence(e.text)
+    if (said) checks.push(said)
+    for (const o of e.outcomes) {
+      const req = sentence(o.req)
+      if (req && req !== said) checks.push(req)
+    }
+  }
+  if (hasRealConditions.value && checks.length) parts.push('Avant de choisir, vérifiez.')
+  parts.push(...checks)
+  const offered = choices.value.filter(e => e.text || e.outcomes.some(o => o.req))
+  if (offered.length) parts.push(offered.length > 1 ? 'Vos choix.' : 'Votre choix.')
+  offered.forEach((e, i) => {
+    const label = sentence(e.text)
+    parts.push((offered.length > 1 ? `Choix ${i + 1}. ` : '') + label)
+    for (const o of e.outcomes) {
+      const req = sentence(o.req)
+      if (req && req !== label) parts.push(req)
+    }
+  })
+  return parts.filter(Boolean).join(' ')
+})
+const canRead = computed(() => speech.supported.value && (isEntry.value || !!props.modal || isBookVerse.value) && spokenEntry.value.length > 0)
+const readLabel = computed(() => isBookVerse.value ? '▶ Lire l\'entrée' : props.modal ? '▶ Lire le texte' : '▶ Lire la description')
 function toggleReading() {
-  if (speech.speaking.value) speech.stop()
-  else speech.speak(body.value.map(e => speakableGameText(e.text)).join(' '))
+  if (speech.speaking.value) return speech.stop()
+  readAloud.value = true
+  speech.speak(spokenEntry.value)
 }
 
 // Fil de la lecture sur place : les versets ouverts, et celui qu'on regarde
@@ -145,6 +187,7 @@ function exploreLink(location: number, verseId?: number) {
 
 async function load() {
   speech.stop() // on change de verset ou de lieu : la lecture en cours se tait
+  readAloud.value = false
   loading.value = true
   missing.value = false
   picked.value = null
@@ -214,6 +257,11 @@ async function choose(key: string, outcome: Outcome) {
     return
   }
   picked.value = picked.value === key ? null : key
+  // Entrée du livre dont on a lancé la lecture : le résultat qu'on vient d'ouvrir est dit à son tour
+  if (isBookVerse.value && readAloud.value && speech.supported.value) {
+    if (picked.value && outcome.res) speech.speak(speakableGameText(outcome.res))
+    else speech.stop()
+  }
 }
 
 // Une issue dont le résultat annonce « Fin de l'exploration » ramène au plateau, sauf si elle
@@ -357,7 +405,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             :aria-pressed="speech.speaking.value"
             title="Lecture par la voix de l'appareil"
             @click="toggleReading"
-        >{{ speech.speaking.value ? '■ Arrêter la lecture' : modal ? '▶ Lire le texte' : '▶ Lire la description' }}</button>
+        >{{ speech.speaking.value ? '■ Arrêter la lecture' : readLabel }}</button>
         <select
             v-if="speech.voices.value.length > 1"
             class="min-h-[44px] max-w-[16rem] px-2 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200"

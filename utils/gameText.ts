@@ -91,6 +91,11 @@ function renderMarkup(text: string): string {
 // Le même texte, à dire à voix haute : sans balises, les symboles remplacés par leur nom
 const SPOKEN: Record<string, string> = { arrowup: 'plus', arrowdown: 'moins', rep: 'Réputation' }
 const SPOKEN_ABBR: Record<string, string> = { rich: 'Richesse', nour: 'Nourriture', rep: 'Réputation', exp: 'Expérience', mag: 'Magie' }
+const ORDINALS: Record<number, string> = {
+  2: 'deuxième', 3: 'troisième', 4: 'quatrième', 5: 'cinquième', 6: 'sixième', 7: 'septième', 8: 'huitième',
+  9: 'neuvième', 10: 'dixième', 11: 'onzième', 12: 'douzième', 13: 'treizième', 14: 'quatorzième', 15: 'quinzième',
+  16: 'seizième', 17: 'dix-septième', 18: 'dix-huitième', 19: 'dix-neuvième', 20: 'vingtième'
+}
 export function speakableGameText(text: string | null | undefined): string {
   if (!text) return ''
   return text
@@ -98,6 +103,9 @@ export function speakableGameText(text: string | null | undefined): string {
     .replace(/<\/?[a-z]+>/gi, '')
     .replace(/@(\w+)@/g, (_, name: string) => ` ${SPOKEN[name.toLowerCase()] ?? TOKENS[name.toLowerCase()] ?? name} `)
     .replace(/↑/g, ' plus ').replace(/↓/g, ' moins ')
+    // « 1re partie », « 3e partie » : dits en toutes lettres, certaines voix épellent sinon
+    .replace(/\b1(re|er)\b/g, (_, end: string) => end === 're' ? 'première' : 'premier')
+    .replace(/\b(\d{1,2})e\b/g, (all: string, n: string) => ORDINALS[parseInt(n)] ?? all)
     .replace(/\n+/g, '. ')
     .replace(/\.\s*\./g, '.').replace(/([!?…:;»])\s*\./g, '$1')
     .replace(/[ \t]+/g, ' ').replace(/ ([.,])/g, '$1')
