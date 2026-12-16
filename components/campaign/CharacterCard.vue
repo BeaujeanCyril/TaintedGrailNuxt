@@ -261,7 +261,7 @@ function getCharacterColor(type: string) {
       <!-- États déduits des compteurs, et « a passé » -->
       <p v-if="auto('states') || auto('actions')" class="flex flex-wrap gap-1">
         <template v-if="auto('states')">
-          <span v-for="s in characterStates(char as any)" :key="s.key" class="px-1.5 rounded border border-white bg-black/50 text-xs font-bold uppercase text-white" :title="s.hint">{{ s.label }}</span>
+          <span v-for="s in characterStates(char as any)" :key="s.key" class="inline-flex items-center gap-1 px-1.5 rounded-full border border-white/70 bg-black/40 text-xs font-semibold text-white/90" :title="s.hint"><span aria-hidden="true">!</span>{{ s.label }}</span>
         </template>
         <span v-if="auto('actions') && (char as any).passed" class="px-1.5 rounded border border-white/70 bg-black/50 text-xs font-bold uppercase text-white" title="Plus d'action avant demain">A passé</span>
       </p>

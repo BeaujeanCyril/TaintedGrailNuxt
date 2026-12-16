@@ -1,38 +1,88 @@
 <script setup lang="ts">
 // Colonne étroite au bord du plateau d'Exploration : jusqu'à deux personnages l'un sous l'autre,
-// réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit, on ne modifie pas : la fiche complète est dans « Joueurs ».
-import { findCharacter, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
+// réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit ; les valeurs ne se modifient au toucher que si le groupe a coupé des automatismes. La fiche complète est dans « Joueurs ».
+import { findCharacter, getGame, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
 import { TRAIT_PAIRS } from '~/utils/rules/progression'
 import { gameIcon, type GameIconName } from '~/utils/gameIcons'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
+import { automationOn, AUTOMATIONS } from '~/utils/automation'
 
 type Gauged = { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown } & Partial<Record<TraitKey, number>>
 // Les six caractéristiques, rangées par paires opposées : une paire par ligne
 const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
 const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
-const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean }>()
+const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
+const emit = defineEmits<{ changed: [] }>()
 
-// Une alerte par jauge, visible de toute la table : un fond franc, un filet épais et le mot en toutes lettres.
-// Les trois fonds diffèrent d'abord par leur clarté (clair, moyen, sombre), pas seulement par leur teinte,
-// et chacun a son filet (plein, double, tirets) : on les distingue sans percevoir les couleurs.
+// Une alerte par jauge : un mot discret en pastille à fine bordure, sous la valeur. La couleur ne porte rien :
+// l'état se lit par son nom, et son trait de bordure (plein, double, tirets, pointillés) le distingue des autres.
+// Le détail de la règle est dans l'infobulle (title).
 const ALERTS = {
-  exhausted: { word: 'ÉPUISÉ', cls: 'bg-yellow-300 text-black border-4 border-solid border-black' },
-  dying: { word: 'MOURANT', cls: 'bg-red-700 text-white border-4 border-double border-white' },
-  mad: { word: 'FOU', cls: 'bg-purple-950 text-white border-4 border-dashed border-white' },
-  panic: { word: 'PANIQUE', cls: 'bg-purple-950 text-white border-4 border-dotted border-white' }
+  exhausted: { word: 'Épuisé', cls: 'border border-solid', hint: "Énergie dans les cases rouges : au repos, on ne récupère que 4 d'énergie." },
+  dying: { word: 'Mourant', cls: 'border-2 border-double', hint: 'Santé à 0 : attachez la carte « Vous êtes Mourant » et fuyez la rencontre en cours.' },
+  mad: { word: 'Fou', cls: 'border border-dashed', hint: 'Terreur dans les cases rouges : attachez la carte « Vous Devenez Fou » ; au crépuscule, le cauchemar remplace le rêve.' },
+  panic: { word: 'Panique', cls: 'border border-dotted', hint: 'Terreur supérieure à la santé : en rencontre, la première carte du tour vient du dessus du paquet, et on ne pioche pas en fin de tour.' }
 } as const
+
+// Valeurs modifiables à la main : seulement quand le groupe a coupé au moins un des automatismes
+// qui font bouger les compteurs (actions, voyage, fin de journée, gains et pertes, actions de groupe).
+// Tant que tout est automatique, l'appli tient les compteurs et la fiche se lit seulement.
+const VALUE_AUTOMATIONS = ['actions', 'travel', 'day', 'reward', 'group'] as const
+const editable = computed(() => {
+  const c = props.campaign
+  if (!c) return false
+  // Un jeu sans règles de table relues n'a aucun automatisme : tout est manuel
+  const relevant = VALUE_AUTOMATIONS.filter(k => AUTOMATIONS.find(a => a.key === k)?.needs(getGame(c.game)))
+  return relevant.length === 0 || relevant.some(k => !automationOn(c as any, k))
+})
 function gauges(c: Gauged) {
   const base = readTracks(c.tracks)?.energy ?? null
   const on = new Set(props.states ? characterStates(c).map(s => s.key) : [])
   const alert = (...keys: (keyof typeof ALERTS)[]) => keys.filter(k => on.has(k)).map(k => ALERTS[k])
   return [
     // Énergie : sur sa base ; au-dessus, c'est du bonus, dit à part
-    { icon: 'energy' as GameIconName, label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '', alerts: alert('exhausted') },
-    { icon: 'health' as GameIconName, label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '', alerts: alert('dying') },
-    // Fou l'emporte sur Panique pour le fond ; les deux mots restent écrits
-    { icon: 'terror' as GameIconName, label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '', alerts: alert('mad', 'panic') }
+    { stat: 'energy' as const, icon: 'energy' as GameIconName, label: 'Énergie', value: c.energy, max: base, extra: base !== null && c.energy > base ? `dont +${c.energy - base} bonus` : '', alerts: alert('exhausted') },
+    { stat: 'health' as const, icon: 'health' as GameIconName, label: 'Santé', value: c.health, max: trackLimit(c.tracks, 'health'), extra: '', alerts: alert('dying') },
+    // Fou et Panique peuvent coexister : les deux mots sont écrits
+    { stat: 'terror' as const, icon: 'terror' as GameIconName, label: 'Terreur', value: c.terror, max: trackLimit(c.tracks, 'terror'), extra: '', alerts: alert('mad', 'panic') }
   ]
+}
+
+// Fenêtre de saisie : une valeur à la fois, avec − / + et un champ
+const edit = ref<{ c: Gauged; stat: 'energy' | 'health' | 'terror'; label: string; value: number; max: number | null } | null>(null)
+const draft = ref(0)
+const saving = ref(false)
+const editError = ref('')
+function openEdit(c: Gauged, g: { stat: 'energy' | 'health' | 'terror'; label: string; value: number }) {
+  if (!editable.value) return
+  edit.value = { c, stat: g.stat, label: g.label, value: g.value, max: trackLimit(c.tracks, g.stat) }
+  draft.value = g.value
+  editError.value = ''
+}
+function step(delta: number) {
+  const max = edit.value?.max
+  const next = (Number.isFinite(draft.value) ? draft.value : 0) + delta
+  draft.value = Math.max(0, max != null ? Math.min(max, next) : next)
+}
+async function saveEdit() {
+  const e = edit.value
+  if (!e || !props.campaign) return
+  let v = Math.trunc(Number(draft.value))
+  if (!Number.isFinite(v)) v = e.value
+  v = Math.max(0, e.max != null ? Math.min(e.max, v) : v)
+  if (v === e.value) { edit.value = null; return }
+  saving.value = true
+  editError.value = ''
+  try {
+    await $fetch(`/api/campaigns/${props.campaign.id}/characters/${e.c.id}`, { method: 'PUT', body: { [e.stat]: v } })
+    edit.value = null
+    emit('changed')
+  } catch (err: any) {
+    editError.value = err?.data?.statusMessage ?? 'La modification a échoué'
+  } finally {
+    saving.value = false
+  }
 }
 const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?? 'from-stone-600 to-stone-800'
 </script>
@@ -48,11 +98,16 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}</h3>
       <p v-if="c.playerName" class="text-xs text-white/80 truncate">{{ c.playerName }}</p>
       <dl class="flex-1 min-h-0 mt-1 flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="flex-1 min-h-0 flex flex-col justify-center px-2 py-1 rounded" :class="g.alerts.length ? g.alerts[0].cls : 'bg-black/30 border-4 border-transparent'">
-          <dt class="flex items-center gap-1 text-xs" :class="g.alerts.length ? 'font-bold' : 'text-white/80'"><GameIcon :name="g.icon" />{{ g.label }}</dt>
-          <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
+        <div v-for="g in gauges(c)" :key="g.label" class="flex-1 min-h-0 flex flex-col justify-center px-2 py-1 rounded bg-black/30">
+          <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
+          <dd class="text-3xl font-bold leading-none">
+            <button v-if="editable" type="button" class="w-full min-h-[44px] text-left underline decoration-dotted underline-offset-4" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></button>
+            <template v-else>{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></template>
+          </dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
-          <dd v-for="x in g.alerts" :key="x.word" class="text-sm font-extrabold tracking-wide" role="status">{{ x.word }}</dd>
+          <dd v-if="g.alerts.length" class="flex flex-wrap gap-1" role="status">
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center gap-1 px-1.5 rounded-full border-white/70 bg-black/40 text-xs font-semibold text-white/90" :class="x.cls" :title="x.hint"><span aria-hidden="true">!</span>{{ x.word }}</span>
+          </dd>
         </div>
       </dl>
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
@@ -65,5 +120,22 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </template>
       </dl>
     </article>
+    <!-- Saisie d'une valeur à la main -->
+    <div v-if="edit" class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="stat-edit-title" @click.self="edit = null" @keydown.esc="edit = null">
+      <form class="w-full max-w-sm bg-stone-800 border border-stone-600 rounded-xl p-4 text-white" @submit.prevent="saveEdit">
+        <h2 id="stat-edit-title" class="text-lg font-bold text-amber-400 mb-3">{{ edit.label }} de {{ edit.c.characterType }}</h2>
+        <div class="flex items-center justify-center gap-3 mb-2">
+          <button type="button" class="w-12 h-12 text-2xl bg-stone-700 hover:bg-stone-600 rounded-lg" :aria-label="`Moins de ${edit.label}`" @click="step(-1)">−</button>
+          <input v-model.number="draft" type="number" inputmode="numeric" min="0" :max="edit.max ?? undefined" class="w-24 min-h-[48px] text-center text-2xl font-bold bg-black/30 border border-stone-500 rounded-lg" :aria-label="edit.label" />
+          <button type="button" class="w-12 h-12 text-2xl bg-stone-700 hover:bg-stone-600 rounded-lg" :aria-label="`Plus de ${edit.label}`" @click="step(1)">+</button>
+        </div>
+        <p class="text-center text-sm text-stone-300 mb-3">Valeur actuelle : {{ edit.value }}<template v-if="edit.max !== null"> · maximum {{ edit.max }}</template></p>
+        <p v-if="editError" class="mb-3 text-sm text-red-300" role="alert">{{ editError }}</p>
+        <div class="flex gap-2">
+          <button type="button" class="flex-1 min-h-[48px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="edit = null">Annuler</button>
+          <button type="submit" class="flex-1 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Valider' }}</button>
+        </div>
+      </form>
+    </div>
   </div>
 </template>
