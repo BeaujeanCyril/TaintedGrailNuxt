@@ -58,7 +58,8 @@ function byCharacter(changes: HistoryChange[]) {
 const time = (iso: string) => new Date(iso).toLocaleString('fr-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 async function undo(e: HistoryEvent) {
-  if (!await ask({ title: `Annuler « ${e.label} » de ${time(e.createdAt)} ?`, text: 'Chaque compteur reprend l\'écart inverse ; une case de statut ou une carte Secret reprend son état d\'avant. Ce qui a changé depuis n\'est pas touché.', confirm: 'Annuler cette action' })) return
+  const rollOnly = e.changes.length > 0 && e.changes.every(c => c.stat === 'roll')
+  if (!await ask({ title: `Annuler « ${e.label} » de ${time(e.createdAt)} ?`, text: rollOnly ? 'Le jet est marqué annulé dans l\'historique ; rien d\'autre ne change dans la partie.' : 'Chaque compteur reprend l\'écart inverse ; une case de statut ou une carte Secret reprend son état d\'avant. Ce qui a changé depuis n\'est pas touché.', confirm: 'Annuler cette action' })) return
   note.value = ''
   try {
     const r = await $fetch<{ skipped: string[] }>(`/api/campaigns/${props.campaignId}/history/${e.id}/undo`, { method: 'POST' })

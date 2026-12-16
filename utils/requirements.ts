@@ -34,6 +34,7 @@ export type StatKey =
   | 'aggression' | 'courage' | 'pragmatism' | 'empathy' | 'caution' | 'spirituality'
   | 'food' | 'wealth' | 'magic' | 'reputation' | 'experience' | 'energy' | 'health' | 'terror'
 export interface PartyMember {
+  id?: number
   name: string
   location: number | null
   stats: Partial<Record<StatKey, number>>

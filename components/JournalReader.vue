@@ -6,6 +6,7 @@ import { renderGameText, speakableGameText } from '~/utils/gameText'
 import { BOOK_OF_SECRETS, isBookLocation, type VerseTarget } from '~/utils/journal'
 import { judgeRequirement, type Judgement } from '~/utils/verdicts'
 import { choiceState, spokenChoicesSentence } from '~/utils/spokenChoices'
+import { bandOf, findDiceRolls, type DiceResult } from '~/utils/dice'
 
 interface Outcome {
   req: string | null
@@ -81,6 +82,32 @@ const verdicts = computed(() => {
     const found = judgeRequirement({ req, label: g === 1 ? e.text : null }, holdings.value, props.location)
     if (found) out.set(`${g}-${i}-${j}`, found)
   })))
+  return out
+})
+// Jets de dé demandés par le texte (utils/dice.ts) : un bloc d'aide sous la consigne, et l'issue qui correspond au
+// résultat mise en avant. Le texte reste tel quel et toutes les issues restent cliquables. Comme les verdicts,
+// l'aide suppose que la partie connaît ses personnages (donc pas pour Kings of Ruin pour l'instant).
+const rolls = computed(() => (holdings.value?.party && verse.value ? findDiceRolls(verse.value.elements) : []))
+const diceResults = ref<Record<number, DiceResult | null>>({})
+const rollsAt = (e: Element) => {
+  const at = verse.value?.elements.indexOf(e) ?? -1
+  return rolls.value.filter(r => r.source === at)
+}
+const dicePartyHere = computed(() => (holdings.value?.party ?? []).filter(m => m.location === props.location))
+const diceMembers = computed(() => (dicePartyHere.value.length ? dicePartyHere.value : holdings.value?.party ?? []))
+// Les issues qui correspondent aux jets faits : clé « groupe-élément » (un choix dont l'intitulé est la tranche)
+// ou « groupe-élément-issue »
+const diceHits = computed(() => {
+  const out = new Set<string>()
+  for (const r of rolls.value) {
+    const result = diceResults.value[r.index]
+    const band = result ? bandOf(r, result) : null
+    const el = band ? verse.value?.elements[band.element] : null
+    if (!band || !el) continue
+    const g = el.type === 2 ? 1 : 0
+    const i = (g === 1 ? choices.value : conditions.value).indexOf(el)
+    if (i >= 0) out.add(band.outcome === null ? `${g}-${i}` : `${g}-${i}-${band.outcome}`)
+  }
   return out
 })
 // Verset du Livre des Secrets lu depuis un autre lieu
@@ -236,6 +263,7 @@ async function load() {
   loading.value = true
   missing.value = false
   picked.value = null
+  diceResults.value = {}
   jumpError.value = ''
   const v = currentId.value
   if (props.modal && !v) {
@@ -495,7 +523,17 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         Afficher les verdicts des choix
       </label>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
-      <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />
+      <template v-for="(e, i) in body" :key="`t${i}`">
+        <div class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />
+        <VerseDice
+            v-for="r in rollsAt(e)"
+            :key="`d${r.index}`"
+            :roll="r" :campaign-id="campaignId" :members="diceMembers" :none-here="!dicePartyHere.length"
+            :location="verse.locationNumber" :verse="verse.number"
+            :result="diceResults[r.index] ?? null"
+            @update:result="diceResults[r.index] = $event"
+        />
+      </template>
 
       <figure v-if="verse.image" class="mb-4">
         <img :src="`/content/${verse.image}.jpg`" alt="Carte associée à ce verset" loading="lazy" class="max-w-full w-80 rounded-lg" />
@@ -510,13 +548,25 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             v-for="(e, i) in group"
             :key="`${g}-${i}`"
             class="rounded-lg border p-3"
-            :class="g === 0 && !isPlainStep(e) ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
+            :class="[g === 0 && !isPlainStep(e) ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20', diceHits.has(`${g}-${i}`) ? 'ring-2 ring-emerald-300' : '']"
         >
+          <p v-if="diceHits.has(`${g}-${i}`)" class="mb-2 text-sm font-bold text-emerald-200">✓ Issue correspondante au jet</p>
           <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="rich(e.text, bodyText)" />
+          <template v-if="g === 0">
+            <VerseDice
+                v-for="r in rollsAt(e)"
+                :key="`d${r.index}`"
+                :roll="r" :campaign-id="campaignId" :members="diceMembers" :none-here="!dicePartyHere.length"
+                :location="verse.locationNumber" :verse="verse.number"
+                :result="diceResults[r.index] ?? null"
+                @update:result="diceResults[r.index] = $event"
+            />
+          </template>
           <div v-for="(o, j) in e.outcomes" :key="j" class="mt-2">
             <button
                 type="button"
                 class="w-full min-h-[44px] px-3 py-2 text-left rounded-lg bg-amber-700/40 hover:bg-amber-600/50 border border-amber-700"
+                :class="diceHits.has(`${g}-${i}-${j}`) ? 'ring-2 ring-emerald-300' : ''"
                 :aria-expanded="o.res ? picked === `${g}-${i}-${j}` : undefined"
                 @click="choose(`${g}-${i}-${j}`, o)"
             >
@@ -524,6 +574,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
               <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="rich(e.text, bodyText)" />
               <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
             </button>
+            <p v-if="diceHits.has(`${g}-${i}-${j}`)" class="mt-1 text-sm font-bold text-emerald-200">✓ Issue correspondante au jet</p>
             <VerdictLine v-if="verdicts.get(`${g}-${i}-${j}`)" :judgement="verdicts.get(`${g}-${i}-${j}`)!" />
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
               <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" />

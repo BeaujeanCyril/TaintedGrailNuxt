@@ -38,7 +38,7 @@ export function provideHoldings(campaignId: () => number) {
       verdicts: game.verdicts,
       characterNames: game.characters.map(c => c.name),
       party: game.verdicts
-        ? campaign.value.characters.map(c => ({ name: c.characterType, location: c.locationNumber ?? null, stats: pickStats(c as unknown as Record<string, unknown>) }))
+        ? campaign.value.characters.map(c => ({ id: c.id, name: c.characterType, location: c.locationNumber ?? null, stats: pickStats(c as unknown as Record<string, unknown>) }))
         : undefined,
       // Chapitre et partie en cours : un chapitre cité dit s'il est en cours (jeux qui ont des chapitres)
       chapter: game.chapters.length
