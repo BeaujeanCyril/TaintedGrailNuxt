@@ -15,7 +15,7 @@ const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
 const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
 const emit = defineEmits<{ changed: [] }>()
 
-// Une alerte par jauge : un mot discret en pastille à fine bordure, sous la valeur. La couleur ne porte rien :
+// Une alerte par jauge : le contour de la jauge passe en rouge (2 px) et un mot discret, en pastille à fine bordure, dit l'état.
 // l'état se lit par son nom, et son trait de bordure (plein, double, tirets, pointillés) le distingue des autres.
 // Le détail de la règle est dans l'infobulle (title).
 const ALERTS = {
@@ -99,7 +99,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
     >
       <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}<span v-if="c.playerName" class="block text-xs font-normal text-white/80 truncate">{{ c.playerName }}</span></h3>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-2 py-0.5 rounded bg-black/30 min-h-[44px]">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-1.5 py-0.5 rounded bg-black/30 min-h-[44px] border-2" :class="g.alerts.length ? 'border-red-500' : 'border-transparent'">
           <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
           <dd class="text-2xl font-bold leading-tight" :class="editable ? 'underline decoration-dotted underline-offset-4' : ''">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
