@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Barre du haut d'Exploration, en plein écran seulement : elle descend d'un balayage de haut en bas parti d'une
 // fiche de personnage de la moitié haute de l'écran (voir TabletBar), puis se replie d'elle-même après un moment
-// sans y toucher. Elle reste tant qu'un de ses panneaux est ouvert. Elle réutilise les outils existants :
+// sans y toucher. Elle reste tant qu'un panneau (fenêtre) est ouvert. Elle réutilise les outils existants :
 // Actions et dons, Gains et pertes, jeton et dé (CampaignTools en mode barre), plein écran.
 import { useTabletMode } from '~/composables/useTabletMode'
 import { useFullscreen } from '~/composables/useFullscreen'
@@ -15,9 +15,9 @@ const HIDE_AFTER_MS = 2500
 const el = ref<HTMLElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 
-// Un panneau ou un résultat de lancer ouvert (élément fixe dans la barre) la garde affichée
+// Un panneau ouvert la garde affichée. Les fenêtres sont téléportées dans le body : on les cherche dans la page
 function hasOpenPanel() {
-  return !!el.value?.querySelector('.fixed, [role="dialog"]')
+  return !!document.querySelector('[role="dialog"]')
 }
 function arm() {
   if (timer) clearTimeout(timer)
