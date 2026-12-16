@@ -1,12 +1,10 @@
 <script setup lang="ts">
 // Campagne : chapitre, sauvegardes et automatismes.
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame, chapterPlace, resolveLocation } from '~/utils/games'
 import type { Campaign } from '~/types/campaign'
 
 const route = useRoute()
-const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
@@ -98,6 +96,6 @@ onUnmounted(() => sync.disconnect())
     <EndChapterModal v-if="showEndChapter && campaign" :campaign="campaign" @close="showEndChapter = false" @done="showEndChapter = false; load()" />
     <CampaignReplacementsModal :open="showReplacements" :campaign-id="campaignId" :campaign="campaign" :location-names="locationNames" @close="showReplacements = false" @changed="load" />
     <CampaignSavesModal :open="showSaveModal" :campaign-id="campaignId" :campaign="campaign" @close="showSaveModal = false" @changed="load" />
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="campaign" />
+    <TabletBar :campaign-id="campaignId" active="campaign" />
   </div>
 </template>

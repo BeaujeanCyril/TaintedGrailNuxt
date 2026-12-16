@@ -6,10 +6,10 @@ import { PORTAL_URL } from '~/utils/portal'
 import { useTabletMode } from '~/composables/useTabletMode'
 
 const route = useRoute()
-const { tablet, barHidden } = useTabletMode()
+const { barHidden } = useTabletMode()
 const { fullscreen } = useFullscreen()
-// La barre du bas cachée (plein écran de l'appli) ne concerne qu'Exploration et Carte en mode tablette
-const appFull = computed(() => tablet.value && barHidden.value && /^\/campaigns\/\d+\/(explore|table)(\/|$)/.test(route.path))
+// La barre du bas cachée (plein écran de l'appli) ne concerne qu'Exploration et Carte 
+const appFull = computed(() => barHidden.value && /^\/campaigns\/\d+\/(explore|table)(\/|$)/.test(route.path))
 // L'accueil porte déjà son propre lien dans son en-tête
 const shown = computed(() => route.path !== '/' && !fullscreen.value && !appFull.value)
 </script>

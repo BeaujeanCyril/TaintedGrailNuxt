@@ -3,12 +3,10 @@
 // Les lieux retirés se gèrent sur le lieu lui-même (Exploration) et se listent dans la page Campagne.
 // Le contenu des cartes (nom, rêve, menhir…) vient du référentiel du jeu, tenu dans l'administration.
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame } from '~/utils/games'
 import type { Campaign, Location } from '~/types/campaign'
 
 const route = useRoute()
-const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
@@ -52,18 +50,7 @@ onUnmounted(() => sync.disconnect())
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <TableRolls :campaign-id="campaignId" display />
-    <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-4">
-      <div class="container mx-auto px-4">
-        <NuxtLink to="/" class="min-h-[44px] inline-flex items-center gap-1 text-stone-300 hover:text-amber-400 text-sm"><span aria-hidden="true">←</span> Toutes les campagnes</NuxtLink>
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 class="text-3xl font-bold text-amber-400">{{ campaign?.name || 'Chargement…' }}</h1>
-          <p class="text-stone-300">{{ game.title }}</p>
-        </div>
-        <CampaignTabs :campaign-id="campaignId" active="notes" />
-      </div>
-    </header>
-
-    <main v-if="campaign" class="container mx-auto px-4" :class="tablet ? 'py-4' : 'py-6'">
+    <main v-if="campaign" class="container mx-auto px-4 py-4">
       <div class="mb-4 flex flex-wrap gap-2">
         <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="open('create')">+ Noter un lieu</button>
       </div>
@@ -71,6 +58,6 @@ onUnmounted(() => sync.disconnect())
     </main>
 
     <CampaignLocationModal :open="showModal" :campaign-id="campaignId" :game="game" :location-names="locationNames" :mode="modalMode" :location="editingLocation" @close="showModal = false" @changed="load" />
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="notes" />
+    <TabletBar :campaign-id="campaignId" active="notes" />
   </div>
 </template>

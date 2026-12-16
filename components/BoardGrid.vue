@@ -48,7 +48,7 @@ const IMAGE_H = 1488
 const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card', 'E', null, 'S', null]
 
 const game = computed(() => getGame(props.campaign.game))
-const { tablet, optionsOpen } = useTabletMode()
+const { optionsOpen } = useTabletMode()
 const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
 const tiles = computed(() => props.campaign.boardTiles)
@@ -603,14 +603,14 @@ watch(() => props.links, resetLinkForm)
 
 <template>
   <div :class="fill ? 'h-full flex flex-col' : ''">
-    <!-- Barre : zoom, et ce qu'on est en train de faire. En mode tablette, elle est dans le volet Options. -->
-    <component :is="tablet ? TabletOptionsDrawer : 'div'" :class="tablet ? '' : 'flex flex-wrap items-center gap-2 mb-2'">
+    <!-- Barre : zoom, et ce qu'on est en train de faire. Elle est dans le volet Options. -->
+    <TabletOptionsDrawer>
       <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
       <slot name="toolbar" />
       <!-- Réglages d'affichage : repliés, pour laisser la place aux outils de jeu -->
       <details class="display-tools">
         <summary class="tool">Affichage du plateau</summary>
-        <div class="mt-2 flex gap-2" :class="tablet ? 'flex-col' : 'flex-wrap'">
+        <div class="mt-2 flex gap-2 flex-col">
       <button type="button" class="tool" :class="visible === 3 ? 'tool-on' : ''" :aria-pressed="visible === 3" @click="setVisible(3)">9 cartes</button>
       <button type="button" class="tool" @click="setVisible(visible - 1)">Cartes plus grandes</button>
       <button type="button" class="tool" @click="setVisible(visible + 1)">Voir plus de cartes</button>
@@ -622,13 +622,9 @@ watch(() => props.links, resetLinkForm)
       </details>
       <!-- Le volet de gestion prend la place du volet Options : on ne les empile pas -->
       <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null; optionsOpen = false">Gérer le plateau</button>
-      <p v-if="pending && !tablet" class="flex items-center gap-2 text-amber-300 text-sm">
-        {{ pendingLabel }}
-        <button type="button" class="tool" @click="pending = null">Annuler</button>
-      </p>
-    </component>
+    </TabletOptionsDrawer>
     <!-- Ce qu'on est en train de faire reste sur la page, même quand la barre est dans le volet -->
-    <p v-if="pending && tablet" class="mb-2 flex items-center gap-2 text-amber-300 text-sm">
+    <p v-if="pending" class="mb-2 flex items-center gap-2 text-amber-300 text-sm">
       {{ pendingLabel }}
       <button type="button" class="tool" @click="pending = null">Annuler</button>
     </p>

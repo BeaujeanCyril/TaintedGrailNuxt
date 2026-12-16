@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Volet « Options » du mode tablette : s'ouvre à droite depuis la barre du bas, sans masquer
 // la page, pour qu'on voie la carte changer pendant qu'on règle. Chaque écran y glisse ses
-// propres réglages ; le plein écran et le retour à la vue classique y sont toujours.
+// propres réglages ; le plein écran et le changement de campagne y sont toujours.
 import { useFullscreen } from '~/composables/useFullscreen'
 import { useTabletMode } from '~/composables/useTabletMode'
 import { PORTAL_URL } from '~/utils/portal'
 
-const { optionsOpen, setTablet, barHidden, setBarHidden } = useTabletMode()
+const { optionsOpen, barHidden, setBarHidden, displayMode, setDisplayMode } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
 // Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
 const route = useRoute()
+const onTable = computed(() => /^\/campaigns\/\d+\/table\/?$/.test(route.path))
 const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
 
 // Barre du bas cachée (plein écran de l'appli) : la ramener, et quitter le plein écran du navigateur avec
@@ -39,7 +40,11 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
         <button v-else-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
-        <button type="button" class="option" @click="optionsOpen = false; setTablet(false)">Revenir à la vue classique</button>
+        <!-- Écran du PC à côté de la tablette : la Carte ne peut plus rien modifier -->
+        <button v-if="onTable" type="button" class="option" :aria-pressed="displayMode" @click="setDisplayMode(!displayMode)">
+          Mode affichage (lecture seule) : {{ displayMode ? 'activé' : 'désactivé' }}
+        </button>
+        <NuxtLink to="/" class="option option-link" @click="optionsOpen = false">Changer de campagne</NuxtLink>
         <!-- Lien normal : on quitte l'appli sans se déconnecter -->
         <a :href="PORTAL_URL" class="option option-link">← Retour au portail Cyrion Games</a>
         <AccountBadge class="mt-2" />

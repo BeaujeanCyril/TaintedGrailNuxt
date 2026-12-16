@@ -385,7 +385,7 @@ onMounted(load)
       </template>
     </main>
 
-    <SideDrawer v-if="selected !== null" :title="`${selected} · ${locations[selected]?.name ?? ''}`" @close="selected = null">
+    <SideDrawer v-if="selected !== null" :above-bar="false" :title="`${selected} · ${locations[selected]?.name ?? ''}`" @close="selected = null">
       <div class="flex flex-wrap gap-2">
         <template v-if="unlocked">
           <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="moving = selected; selected = null">Déplacer</button>

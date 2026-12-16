@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Barre du bas du mode tablette : les trois usages de la tablette à table, et le volet
-// « Options » (réglages de l'écran, plein écran, retour à la vue classique).
+// « Options » (réglages de l'écran, plein écran, changement de campagne).
 // Fond opaque et filet marqué : on doit voir où finit la page.
 import { useTabletMode } from '~/composables/useTabletMode'
 
@@ -75,9 +75,10 @@ const tabs = computed(() => [
     <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" aria-pressed="true" @click="setFull(false)">Quitter le plein écran</button>
   </div>
   <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
-  <nav v-if="!hidden" class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Mode tablette">
-    <ul class="grid" :style="{ gridTemplateColumns: `repeat(${tabs.length + (canHide ? 2 : 1)}, minmax(0, 1fr))` }">
-      <li v-for="t in tabs" :key="t.key">
+  <nav v-if="!hidden" class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Navigation de la campagne">
+    <!-- Écran étroit : les entrées gardent une largeur lisible (texte 12 px) et la barre défile de côté -->
+    <ul class="flex overflow-x-auto">
+      <li v-for="t in tabs" :key="t.key" class="flex-1 min-w-[76px]">
         <NuxtLink
             :to="t.to"
             class="h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
@@ -88,7 +89,7 @@ const tabs = computed(() => [
           {{ t.label }}
         </NuxtLink>
       </li>
-      <li>
+      <li class="flex-1 min-w-[76px]">
         <button
             type="button"
             class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
@@ -100,7 +101,7 @@ const tabs = computed(() => [
           Options
         </button>
       </li>
-      <li v-if="canHide">
+      <li v-if="canHide" class="flex-1 min-w-[76px]">
         <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4 border-transparent text-stone-300" aria-pressed="false" title="Cache cette barre : il ne reste que l'autre vue et le bouton pour revenir" @click="setFull(true)">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           Plein écran

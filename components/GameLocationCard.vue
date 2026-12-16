@@ -4,7 +4,6 @@
 import { getGame } from '~/utils/games'
 import { gameLinkFromClick, renderGameText } from '~/utils/gameText'
 import type { VerseTarget } from '~/utils/journal'
-import { useTabletMode } from '~/composables/useTabletMode'
 
 interface GameLocation {
   game: string
@@ -32,8 +31,7 @@ function openLink(event: Event) {
 const location = ref<GameLocation | null>(null)
 const opened = ref<Record<string, boolean>>({})
 const zoomed = ref(false) // illustration affichée en grand
-const { tablet } = useTabletMode()
-const banner = computed(() => tablet.value && !expanded.value) // tablette : bandeau d'environ 120 px, un toucher déplie la fiche
+const banner = computed(() => !expanded.value) // bandeau : bandeau d'environ 120 px, un toucher déplie la fiche
 const expanded = ref(false)
 const labels = computed(() => getGame(props.game).labels)
 
@@ -105,7 +103,7 @@ watch(() => [props.game, props.number], load, { immediate: true })
           <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
           <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>
         </div>
-        <button v-if="tablet" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm" :aria-expanded="true" @click="expanded = false">▾ Réduire</button>
+        <button type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm" :aria-expanded="true" @click="expanded = false">▾ Réduire</button>
       </div>
       <p v-if="!sections.length" class="text-sm text-stone-400">Ni menhir ni rêve dans ce lieu.</p>
       <div v-for="s in sections" :key="s.key" class="mb-2 border rounded-lg" :class="TONES[s.tone]">

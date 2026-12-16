@@ -15,7 +15,7 @@ interface Campaign {
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const number = computed(() => parseInt(route.params.number as string))
-const { tablet, optionsOpen } = useTabletMode()
+const { optionsOpen } = useTabletMode()
 const chapterMove = useChapterMove()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
@@ -46,16 +46,7 @@ onMounted(load)
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <!-- Jeton et dé lancés depuis un autre écran : le résultat s'affiche ici aussi -->
     <TableRolls :campaign-id="campaignId" display />
-    <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-6">
-      <div class="container mx-auto px-4">
-        <NuxtLink :to="`/campaigns/${campaignId}/explore`" class="text-stone-400 hover:text-amber-400 text-sm">← Exploration</NuxtLink>
-        <h1 class="text-2xl font-bold text-amber-400 mt-2">{{ campaign?.name || 'Chargement…' }}</h1>
-        <p class="text-stone-400 mt-1">{{ game.title }} · lieu {{ number }}</p>
-        <CampaignTabs :campaign-id="campaignId" active="explore" />
-      </div>
-    </header>
-
-    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4" :class="tablet ? 'py-4 max-w-4xl xl:max-w-[1100px]' : 'py-8 max-w-4xl'">
+    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4" :class="'py-4 max-w-4xl xl:max-w-[1100px]'">
       <div v-if="replacedBy" class="mb-6 p-4 bg-red-900/30 border border-red-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
         <p class="text-red-200">
           <span class="font-semibold">Lieu retiré.</span>
@@ -86,10 +77,10 @@ onMounted(load)
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
     </main>
     <!-- Volet Options de la tablette : les outils de jeu restent à portée pendant la lecture, y compris en plein écran -->
-    <TabletOptionsDrawer v-if="tablet && campaign">
+    <TabletOptionsDrawer v-if="campaign">
       <button v-if="game.chapters.length && (campaign as any).currentChapter" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white" @click="optionsOpen = false; chapterMove.open()">Fin de partie de chapitre</button>
       <CampaignTools :campaign="(campaign as any)" compact play @changed="load" />
     </TabletOptionsDrawer>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" own-drawer />
+    <TabletBar :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" own-drawer />
   </div>
 </template>

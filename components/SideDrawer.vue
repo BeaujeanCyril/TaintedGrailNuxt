@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // Volet latéral : reste ouvert à droite pendant qu'on continue d'utiliser la page derrière.
 // Se ferme avec son bouton ou Échap.
-import { useTabletMode } from '~/composables/useTabletMode'
 
-defineProps<{ title: string }>()
-const { tablet } = useTabletMode()
+// aboveBar : le volet s'arrête au-dessus de la barre du bas (faux sur les pages d'administration, qui n'en ont pas)
+const props = withDefaults(defineProps<{ title: string; aboveBar?: boolean }>(), { aboveBar: true })
 const emit = defineEmits<{ close: [] }>()
 
 useEscape(() => emit('close'))
@@ -14,7 +13,7 @@ useEscape(() => emit('close'))
   <Teleport to="body">
     <aside
         class="fixed top-0 right-0 z-40 w-full max-w-sm flex flex-col bg-stone-900 border-l border-stone-600 shadow-2xl text-white"
-        :class="tablet ? 'above-bar' : 'bottom-0'"
+        :class="props.aboveBar ? 'above-bar' : 'bottom-0'"
         :aria-label="title"
     >
       <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-stone-700">
@@ -29,6 +28,6 @@ useEscape(() => emit('close'))
 </template>
 
 <style scoped>
-/* Mode tablette : le volet s'arrête au-dessus de la barre du bas */
+/* Le volet s'arrête au-dessus de la barre du bas */
 .above-bar { bottom: calc(3.5rem + 2px + env(safe-area-inset-bottom)); }
 </style>

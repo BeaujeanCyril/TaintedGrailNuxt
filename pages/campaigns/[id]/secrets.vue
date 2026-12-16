@@ -2,13 +2,11 @@
 // Secrets : les cartes Secret détenues et les pages du Livre des Secrets (les statuts ont leur onglet).
 // Deux vues, une seule à l'écran ; la vue ouverte est gardée dans l'adresse.
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 import type { Campaign } from '~/types/campaign'
 
 const route = useRoute()
-const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
@@ -65,21 +63,10 @@ onUnmounted(() => sync.disconnect())
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
     <TableRolls :campaign-id="campaignId" display />
-    <header v-if="!tablet" class="bg-stone-800/50 border-b border-stone-700 py-4">
-      <div class="container mx-auto px-4">
-        <NuxtLink to="/" class="min-h-[44px] inline-flex items-center gap-1 text-stone-300 hover:text-amber-400 text-sm"><span aria-hidden="true">←</span> Toutes les campagnes</NuxtLink>
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 class="text-3xl font-bold text-amber-400">{{ campaign?.name || 'Chargement…' }}</h1>
-          <p class="text-stone-300">{{ game.title }}</p>
-        </div>
-        <CampaignTabs :campaign-id="campaignId" active="secrets" />
-      </div>
-    </header>
-
     <!-- Colonne d'onglets à gauche ; au doigt, on glisse d'une vue à l'autre -->
     <div v-if="campaign" class="flex items-stretch" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
-      <SideTabs class="side sticky top-0 self-start" :class="tablet ? 'side-tablet' : ''" :items="views" :active="view" label="Secrets" @select="go($event as ViewKey)" />
-      <main class="flex-1 min-w-0 px-4" :class="tablet ? 'py-4' : 'py-6'">
+      <SideTabs class="side sticky top-0 self-start" :items="views" :active="view" label="Secrets" @select="go($event as ViewKey)" />
+      <main class="flex-1 min-w-0 px-4 py-4">
         <div class="mx-auto max-w-4xl">
           <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
           <template v-else>
@@ -90,12 +77,11 @@ onUnmounted(() => sync.disconnect())
         </div>
       </main>
     </div>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="secrets" />
+    <TabletBar :campaign-id="campaignId" active="secrets" />
   </div>
 </template>
 
 <style scoped>
-/* La colonne tient toute la hauteur visible ; en mode tablette, moins la barre du bas */
-.side { height: 100dvh; }
-.side-tablet { height: calc(100dvh - 3.5rem - 2px - env(safe-area-inset-bottom)); }
+/* La colonne tient toute la hauteur visible  */
+.side { height: calc(100dvh - 3.5rem - 2px - env(safe-area-inset-bottom)); }
 </style>

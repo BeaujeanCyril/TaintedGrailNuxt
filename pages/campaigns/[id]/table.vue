@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Carte (ancien « Écran du groupe ») : ce que la table regarde pendant que le lecteur lit.
-// En mode tablette c'est l'onglet « Carte », le carnet de la carte : tous les lieux posés depuis
-// le début, sans tenir compte du Wyrd, et modifiables (l'onglet Exploration, lui, montre la partie en cours).
+// C'est l'onglet « Carte », le carnet de la carte : tous les lieux posés depuis
+// le début, sans tenir compte du Wyrd, et modifiables, sauf en mode affichage (l'onglet Exploration, lui, montre la partie en cours).
 // On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
 import { getGame, resolveLocation } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -22,10 +22,8 @@ const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } =
 const game = computed(() => getGame(campaign.value?.game))
 
 const view = ref<View>('both')
-const { tablet } = useTabletMode()
+const { displayMode } = useTabletMode()
 const { fullscreen, toggleFullscreen } = useFullscreen()
-// Sans en-tête : en plein écran, ou en mode tablette (la barre du bas le remplace)
-const bare = computed(() => fullscreen.value || tablet.value)
 const card = ref<{ image: string; lang: string | null } | null>(null) // carte du verset en cours
 
 // Lieu où se trouve le groupe : celui qui réunit le plus de personnages
@@ -80,38 +78,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <!-- Mode tablette : l'écran fait exactement la hauteur de la tablette, le plateau prend ce qui reste -->
-  <div class="bg-stone-900 text-white flex flex-col" :class="tablet ? 'h-dvh overflow-hidden' : 'min-h-screen'">
+  <!-- L'écran fait exactement la hauteur de la tablette, le plateau prend ce qui reste -->
+  <div class="bg-stone-900 text-white flex flex-col h-dvh overflow-hidden">
     <!-- Jeton et dé lancés depuis un autre écran : le résultat s'affiche ici aussi -->
     <TableRolls :campaign-id="campaignId" display />
-    <header v-if="!bare" class="bg-stone-800/50 border-b border-stone-700 py-4">
-      <div class="container mx-auto px-4">
-        <NuxtLink to="/" class="text-stone-400 hover:text-amber-400 text-sm">← Campagnes</NuxtLink>
-        <h1 class="text-2xl font-bold text-amber-400 mt-1">{{ campaign?.name || 'Chargement…' }}</h1>
-        <p class="text-stone-400">{{ game.title }}</p>
-        <CampaignTabs :campaign-id="campaignId" active="table" />
-      </div>
-    </header>
-
-    <!-- Sans plateau à l'écran, les boutons de vue ont leur propre ligne ; sinon ils sont dans sa barre -->
-    <!-- En mode tablette, ils sont dans le volet Options -->
-    <TabletOptionsDrawer v-if="tablet && !boardShown">
+    <!-- Sans plateau à l'écran, les boutons de vue sont dans le volet Options ; sinon ils sont dans celui du plateau -->
+    <TabletOptionsDrawer v-if="!boardShown">
       <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" hide-fullscreen @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
     </TabletOptionsDrawer>
-    <div v-else-if="!boardShown" class="px-4 py-2 flex flex-wrap items-center gap-2">
-      <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
-    </div>
 
     <p v-if="loading" class="px-4 text-stone-400">Chargement…</p>
     <main
         v-else-if="campaign"
         class="flex-1 grid"
         :class="[
-          tablet ? 'min-h-0 px-2 pb-2 gap-2 grid-rows-[minmax(0,1fr)]' : 'px-4 pb-4 gap-4',
-          view === 'both' ? (tablet ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]') : ''
+          'min-h-0 px-2 pb-2 gap-2 grid-rows-[minmax(0,1fr)]',
+          view === 'both' ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''
         ]"
     >
-      <section v-if="view !== 'scene'" class="min-w-0 pt-2" :class="tablet ? 'min-h-0' : ''">
+      <section v-if="view !== 'scene'" class="min-w-0 pt-2 min-h-0">
         <p v-if="!campaign.boardTiles.length" class="text-stone-400">Le plateau est vide : posez les cartes depuis l'onglet Exploration.</p>
         <BoardGrid
             v-else
@@ -120,18 +105,18 @@ onMounted(() => {
             :links="links"
             :card-bleed="cardBleed"
             :overlaps="overlaps"
-            :editable="tablet"
-            :fill="tablet"
+            :editable="!displayMode"
+            fill
             @changed="reload"
             :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
         >
           <template #toolbar>
-            <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" :hide-fullscreen="tablet" @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
+            <TableViewSwitch :views="VIEWS" :view="view" :fullscreen="fullscreen" hide-fullscreen @view="k => setView(k as View)" @fullscreen="toggleFullscreen" />
           </template>
         </BoardGrid>
       </section>
 
-      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center" :class="tablet ? 'min-h-0 overflow-y-auto pt-11' : ''">
+      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center min-h-0 overflow-y-auto pt-11">
         <template v-if="scene">
           <p class="text-stone-400 text-sm uppercase tracking-wide">Lieu {{ scene.number }}</p>
           <h2 class="text-3xl font-bold text-amber-400 text-center mb-3">{{ scene.name }}</h2>
@@ -158,6 +143,6 @@ onMounted(() => {
         </template>
       </section>
     </main>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="table" own-drawer />
+    <TabletBar :campaign-id="campaignId" active="table" own-drawer />
   </div>
 </template>

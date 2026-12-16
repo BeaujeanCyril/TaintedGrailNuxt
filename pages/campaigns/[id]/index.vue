@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame, MIN_CHARACTERS, MAX_CHARACTERS } from '~/utils/games'
 import type { Campaign, Character } from '~/types/campaign'
 
 const route = useRoute()
-const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 
 const campaign = ref<Campaign | null>(null)
@@ -112,8 +110,8 @@ onUnmounted(() => {
 
         <!-- ÉQUIPE : ce qu'on fait pendant la partie, puis les personnages -->
         <section aria-label="Équipe">
-          <div v-if="campaign.characters.length" class="p-3 bg-stone-800/60 border border-stone-700 rounded-xl" :class="tablet ? 'mb-3 !py-2' : 'mb-5'">
-            <h2 :class="tablet ? 'sr-only' : 'mb-2 text-sm font-semibold uppercase tracking-wide text-stone-300'">Pendant la partie</h2>
+          <div v-if="campaign.characters.length" class="p-3 bg-stone-800/60 border border-stone-700 rounded-xl mb-3 !py-2">
+            <h2 class="sr-only">Pendant la partie</h2>
             <CampaignTools play :campaign="(campaign as any)" @changed="loadCampaign" />
           </div>
 
@@ -176,6 +174,6 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <TabletBar v-if="tablet" :campaign-id="campaignId" active="save" />
+    <TabletBar :campaign-id="campaignId" active="save" />
   </div>
 </template>
