@@ -9,7 +9,7 @@ import { useFullscreen } from '~/composables/useFullscreen'
 defineProps<{ campaign: any; locationNames?: Record<number, { name: string }> }>()
 const emit = defineEmits<{ changed: [] }>()
 const { topVisible, optionsOpen } = useTabletMode()
-const { toggleFullscreen } = useFullscreen()
+const { toggleFullscreen, supported: fsSupported } = useFullscreen()
 
 const HIDE_AFTER_MS = 2500
 const el = ref<HTMLElement | null>(null)
@@ -54,7 +54,7 @@ const ibtn = 'w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 h
   >
     <div class="flex flex-nowrap items-center gap-2 px-2 py-1 overflow-x-auto">
       <button type="button" :class="ibtn" aria-label="Rafraîchir la page" title="Rafraîchir la page (équivalent de F5)" @click="reload"><PictoIcon name="refresh" /></button>
-      <button type="button" :class="ibtn" aria-label="Quitter le plein écran" title="Quitter le plein écran" @click="toggleFullscreen"><PictoIcon name="fullscreen-exit" /></button>
+      <button v-if="fsSupported" type="button" :class="ibtn" aria-label="Quitter le plein écran" title="Quitter le plein écran" @click="toggleFullscreen"><PictoIcon name="fullscreen-exit" /></button>
       <CampaignTools :campaign="campaign" :location-names="locationNames" compact play bar @changed="emit('changed')" />
     </div>
   </header>

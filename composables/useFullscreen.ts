@@ -20,22 +20,39 @@ export async function enterFullscreen() {
   } catch {}
 }
 
+// Appli installée (PWA) : le navigateur a déjà retiré son interface (display-mode fullscreen ou standalone),
+// mais l'API plein écran ne le dit pas (fullscreenElement reste vide). On la traite comme du plein écran :
+// mêmes barres repliables et mêmes tailles de fiches. On n'en « sort » pas depuis l'appli.
+function installedShell(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches
+}
+
 export function useFullscreen() {
   const fullscreen = ref(false)
-  const supported = ref(true) // faux sur iPhone, où le navigateur ne sait pas faire
+  const supported = ref(true) // faux sur iPhone, où le navigateur ne sait pas faire, et dans l'appli installée
+  let apiSupported = true
 
-  const sync = () => { fullscreen.value = current() !== null }
+  const sync = () => {
+    const shell = installedShell()
+    fullscreen.value = current() !== null || shell
+    supported.value = apiSupported && !shell
+  }
 
   onMounted(() => {
     const el = document.documentElement as FsEl
-    supported.value = typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'
+    apiSupported = typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'
     sync()
     document.addEventListener('fullscreenchange', sync)
     document.addEventListener('webkitfullscreenchange', sync)
+    window.matchMedia?.('(display-mode: fullscreen)').addEventListener?.('change', sync)
+    window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change', sync)
   })
   onBeforeUnmount(() => {
     document.removeEventListener('fullscreenchange', sync)
     document.removeEventListener('webkitfullscreenchange', sync)
+    window.matchMedia?.('(display-mode: fullscreen)').removeEventListener?.('change', sync)
+    window.matchMedia?.('(display-mode: standalone)').removeEventListener?.('change', sync)
   })
 
   async function toggleFullscreen() {
