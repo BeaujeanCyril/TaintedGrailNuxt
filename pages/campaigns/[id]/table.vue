@@ -131,7 +131,7 @@ onMounted(() => {
         </BoardGrid>
       </section>
 
-      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center" :class="tablet ? 'min-h-0 overflow-y-auto' : ''">
+      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center" :class="tablet ? 'min-h-0 overflow-y-auto pt-11' : ''">
         <template v-if="scene">
           <p class="text-stone-400 text-sm uppercase tracking-wide">Lieu {{ scene.number }}</p>
           <h2 class="text-3xl font-bold text-amber-400 text-center mb-3">{{ scene.name }}</h2>
