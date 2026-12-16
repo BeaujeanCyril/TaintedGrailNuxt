@@ -496,12 +496,28 @@ onBeforeUnmount(() => { if (travelNoteTimer) clearTimeout(travelNoteTimer) })
 async function moveCharacter(id: number, number: number) {
   const who = props.campaign.characters.find(c => c.id === id)?.characterType ?? 'Le personnage'
   travelNote.value = ''
-  const travel = (free: boolean) => $fetch(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free } })
+  type TravelReply = { cost?: number; path?: number[]; needsConfirm?: boolean }
+  const travel = (free: boolean, confirmed = false) => $fetch<TravelReply>(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free, confirmed } })
   pending.value = null
   if (!automationOn(props.campaign, 'travel')) return void await run(() => travel(true), 'Impossible de déplacer le personnage')
   let cost = 0
-  if (await run(async () => { cost = (await travel(false) as { cost?: number }).cost ?? 0 }, 'Impossible de déplacer le personnage')) {
-    travelNote.value = cost ? `${who} voyage au lieu ${number} : −${cost} énergie.` : `${who} est posé au lieu ${number}, sans coût.`
+  let path: number[] | undefined
+  let cancelled = false
+  if (await run(async () => {
+    let reply = await travel(false)
+    // Trajet de plusieurs pas : on le montre avant de payer, pour éviter une erreur de doigt
+    if (reply.needsConfirm && reply.path) {
+      const route = reply.path.join(' → ')
+      if (!(await ask({ title: 'Voyage en plusieurs pas', text: `${who} : ${route}, ${reply.cost} énergie. Confirmer ?`, confirm: `Voyager (−${reply.cost} énergie)` }))) { cancelled = true; return }
+      reply = await travel(false, true)
+    }
+    cost = reply.cost ?? 0
+    path = reply.path
+  }, 'Impossible de déplacer le personnage')) {
+    if (cancelled) return
+    travelNote.value = path && path.length > 2
+      ? `${who} voyage ${path.join(' → ')} : −${cost} énergie.`
+      : cost ? `${who} voyage au lieu ${number} : −${cost} énergie.` : `${who} est posé au lieu ${number}, sans coût.`
     return
   }
   const refusal = error.value

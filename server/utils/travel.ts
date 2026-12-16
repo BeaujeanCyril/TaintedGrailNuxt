@@ -1,10 +1,36 @@
 import prisma from '~/server/utils/prisma'
 import { DIRECTIONS, effectiveSides, type LinkMap } from '~/utils/directions'
+import { findTravelPath } from '~/utils/rules/travelPath'
+import { litLocations } from '~/utils/rules/wyrd'
+import { getGame, resolveLocation } from '~/utils/games'
+import type { MenhirDial } from '~/utils/rules/menhirs'
 
 interface TravelCampaign {
   game: string
   replacements: { fromNumber: number; toNumber: number }[]
   boardTiles: { number: number; x: number; y: number }[]
+}
+interface PlanCampaign extends TravelCampaign {
+  menhirs: { intensity: MenhirDial; locationNumber: number | null }[]
+}
+
+async function loadLinks(game: string): Promise<LinkMap> {
+  const rows = await prisma.gameLocationLink.findMany({ where: { game } })
+  const links: LinkMap = {}
+  for (const r of rows) (links[r.number] ??= {})[r.direction as keyof LinkMap[number]] = r.neighbor
+  return links
+}
+
+// Voyage de plus d'un pas : le plus court chemin sur les cartes posées, 1 énergie par pas.
+// Le Wyrd s'applique quand le jeu l'a et qu'au moins un menhir est actif (les lieux éclairés ; aucun menhir actif :
+// aucune restriction, comme pour l'affichage du plateau).
+export async function planTravel(campaign: PlanCampaign, from: number, to: number): Promise<number[]> {
+  const links = await loadLinks(campaign.game)
+  const resolve = (n: number) => resolveLocation(n, campaign.replacements)
+  const lit = getGame(campaign.game).hasWyrd ? litLocations(campaign.boardTiles, campaign.menhirs, resolve) : null
+  const result = findTravelPath({ from, to, tiles: campaign.boardTiles, links, replacements: campaign.replacements, lit })
+  if (!result.ok) throw createError({ statusCode: 400, statusMessage: result.message })
+  return result.path
 }
 
 // Livret p. 8 : on voyage vers un lieu voisin (jamais en diagonale) relié par une clé de direction.
