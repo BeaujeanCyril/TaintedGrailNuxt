@@ -55,7 +55,7 @@ async function open() {
         </p>
         <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
         <div class="flex items-stretch gap-2">
-          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" @changed="reload" />
+          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" />
           <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="fullscreen ? 'h-[calc(100dvh-1rem)] min-h-[360px]' : 'h-[calc(100dvh-4.5rem-2px)] min-h-[360px]'" @changed="reload">
             <template #toolbar>
               <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
@@ -74,7 +74,7 @@ async function open() {
             <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
             </template>
           </BoardGrid>
-          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" @changed="reload" />
+          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" />
         </div>
       </template>
     </main>

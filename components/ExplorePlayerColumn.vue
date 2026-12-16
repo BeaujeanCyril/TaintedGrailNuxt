@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Colonne étroite au bord du plateau d'Exploration : jusqu'à deux personnages l'un sous l'autre,
 // réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit ; les valeurs ne se modifient au toucher que si le groupe a coupé des automatismes. La fiche complète est dans « Joueurs ».
-import { findCharacter, getGame, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
+import { findCharacter, getGame, resolveLocation, TRAITS, type GameDef, type TraitKey, type ResourceKey } from '~/utils/games'
 import { TRAIT_PAIRS } from '~/utils/rules/progression'
 import { traitLeaders } from '~/utils/rules/traitLeaders'
 import { gameIcon, type GameIconName } from '~/utils/gameIcons'
@@ -9,11 +9,11 @@ import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
 import { automationOn, AUTOMATIONS } from '~/utils/automation'
 
-type Gauged = { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown } & Partial<Record<TraitKey, number>>
+type Gauged = { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown } & Partial<Record<TraitKey, number>> & Partial<Record<ResourceKey, number>> & { locationNumber?: number | null }
 // Les six caractéristiques, rangées par paires opposées : une paire par ligne
 const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
 const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
-const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null; reserveBar?: boolean }>()
+const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null; reserveBar?: boolean; replacements?: { fromNumber: number; toNumber: number }[]; locationNames?: Record<number, { name?: string }> }>()
 const emit = defineEmits<{ changed: [] }>()
 // Plein écran du navigateur : seulement là, on gagne assez de hauteur pour retirer les libellés et agrandir le contenu.
 // Hors plein écran, la présentation compacte d'avant (libellés écrits, petites tailles) reste.
@@ -92,6 +92,12 @@ async function saveEdit() {
     saving.value = false
   }
 }
+// Lieu actuel : le numéro du lieu qui remplace l'ancien s'il a été retiré de la partie
+const placeOf = (c: Gauged) => (c.locationNumber ? resolveLocation(c.locationNumber, props.replacements ?? []) : null)
+const placeName = (n: number) => props.locationNames?.[n]?.name
+// Ressources du personnage : pictogrammes sans libellé écrit (le nom reste en infobulle et pour les lecteurs d'écran)
+const RESOURCE_NAMES: Record<ResourceKey, string> = { food: 'Nourriture', wealth: 'Richesse', reputation: 'Réputation', experience: 'Expérience', magic: 'Magie', prosperity: 'Prospérité' }
+const resources = computed(() => props.game.resources.map(r => ({ key: r.key, label: RESOURCE_NAMES[r.key] ?? r.label })))
 const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?? 'from-stone-600 to-stone-800'
 </script>
 
@@ -106,7 +112,21 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
-      <h3 class="font-bold leading-tight break-words" :class="big ? 'text-xl' : 'text-base'">{{ c.characterType }}<span v-if="c.playerName" class="block font-normal text-white/80 truncate" :class="big ? 'text-sm' : 'text-xs'">{{ c.playerName }}</span></h3>
+      <!-- Nom et lieu actuel : sur la même ligne si la place le permet, sinon le lieu passe dessous. La police du nom ne change jamais.
+           Sans lieu, un repère invisible garde la même mise en page. -->
+      <div class="flex flex-wrap items-center gap-x-1.5">
+        <h3 class="font-bold leading-tight break-words" :class="big ? 'text-xl' : 'text-base'">{{ c.characterType }}</h3>
+        <span
+            class="inline-flex items-center gap-0.5 font-semibold leading-tight" :class="[big ? 'text-base' : 'text-sm', placeOf(c) ? 'text-white' : 'invisible']"
+            :title="placeOf(c) ? `Lieu ${placeOf(c)}${placeName(placeOf(c)!) ? ' : ' + placeName(placeOf(c)!) : ''}` : undefined"
+            :aria-hidden="placeOf(c) ? undefined : 'true'"
+        >
+          <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.2" /></svg>
+          <span>{{ placeOf(c) ?? 0 }}</span>
+          <span v-if="placeOf(c)" class="sr-only">Lieu {{ placeOf(c) }}</span>
+        </span>
+      </div>
+      <p v-if="c.playerName" class="-mt-1 font-normal text-white/80 truncate" :class="big ? 'text-sm' : 'text-xs'">{{ c.playerName }}</p>
       <dl class="flex flex-col gap-1">
         <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0.5 rounded bg-black/30 border-2" :class="['min-h-[44px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
@@ -138,6 +158,14 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           </div>
         </template>
       </dl>
+      <!-- Ressources : pictogrammes et valeurs, sans libellé écrit ; une valeur à 0 reste là, atténuée -->
+      <ul v-if="resources.length" class="grid gap-x-0.5 gap-y-0.5 px-0.5 py-0.5 rounded bg-black/30" :class="resources.length === 4 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ressources">
+        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5 min-h-[28px]" :class="(c[r.key] ?? 0) === 0 ? 'opacity-50' : ''" :title="`${r.label} : ${c[r.key] ?? 0}`">
+          <ResourceIcon :name="r.key" class="w-[18px] h-[18px] flex-shrink-0" />
+          <span class="font-bold text-base leading-none">{{ c[r.key] ?? 0 }}</span>
+          <span class="sr-only">{{ r.label }}</span>
+        </li>
+      </ul>
     </article>
     <!-- Saisie d'une valeur à la main -->
     <div v-if="edit" class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="stat-edit-title" @click.self="edit = null" @keydown.esc="edit = null">
