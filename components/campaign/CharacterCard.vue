@@ -193,6 +193,9 @@ const cardError = ref('')
 function traitShort(key: string) {
   return TRAITS.find(t => t.key === key)?.short ?? key
 }
+function traitName(key: string) {
+  return TRAITS.find(t => t.key === key)?.label ?? key
+}
 
 function buyableTraits(character: Character) {
   return TRAITS.filter(t => character[t.key] >= MIN_TRAIT_FOR_CARD)
@@ -288,7 +291,7 @@ function getCharacterColor(type: string) {
     <!-- Stats -->
     <div class="space-y-2 mb-3">
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="energy" />Énergie</span>
+        <span class="flex items-center gap-1.5"><StatIcon name="energy" label="Énergie" :size="28" /></span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Énergie pour ${char.characterType}`" @click="updateCharacterStat(char, 'energy', -1)">−</button>
           <span v-if="energyBase(char) === null" class="min-w-6 text-center font-bold text-yellow-300">{{ char.energy }}</span>
@@ -298,7 +301,7 @@ function getCharacterColor(type: string) {
         </div>
       </div>
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="health" />Santé</span>
+        <span class="flex items-center gap-1.5"><StatIcon name="health" label="Santé" :size="28" /></span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Santé pour ${char.characterType}`" @click="updateCharacterStat(char, 'health', -1)">−</button>
           <span class="min-w-6 text-center font-bold text-red-300">{{ char.health }}<span v-if="trackLimit(char.tracks, 'health') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'health') }}</span></span>
@@ -306,7 +309,7 @@ function getCharacterColor(type: string) {
         </div>
       </div>
       <div class="flex items-center justify-between bg-black/20 rounded pl-2">
-        <span class="flex items-center gap-1.5 text-sm text-white/80"><GameIcon name="terror" />Terreur</span>
+        <span class="flex items-center gap-1.5"><StatIcon name="terror" label="Terreur" :size="28" /></span>
         <div class="flex items-center gap-1">
           <button type="button" class="w-11 h-11 flex items-center justify-center text-xl text-white bg-black/30 hover:bg-black/50 rounded" :aria-label="`Moins de Terreur pour ${char.characterType}`" @click="updateCharacterStat(char, 'terror', -1)">−</button>
           <span class="min-w-6 text-center font-bold text-purple-300">{{ char.terror }}<span v-if="trackLimit(char.tracks, 'terror') !== null" class="text-xs font-normal text-white/60">/{{ trackLimit(char.tracks, 'terror') }}</span></span>
@@ -325,7 +328,7 @@ function getCharacterColor(type: string) {
 
     <!-- Caractéristiques (Tainted Grail) -->
     <div v-if="showTraits" class="grid grid-cols-1 gap-1 mb-1">
-      <CounterStepper v-for="t in TRAITS" :key="t.key" :icon="gameIcon(t.key)" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
+      <CounterStepper v-for="t in TRAITS" :key="t.key" :icon="gameIcon(t.key)" :stat-key="t.key" :label="t.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, t.key, d)">{{ char[t.key] }}</CounterStepper>
     </div>
 
     <!-- Cartes de caractéristique -->
@@ -340,7 +343,7 @@ function getCharacterColor(type: string) {
             class="px-2 bg-black/30 rounded text-white hover:bg-red-900/60 min-h-[44px]"
             :title="`Retirer la carte ${card.number}`"
             @click="deleteCard(char, card)"
-        >{{ traitShort(card.trait) }} {{ card.number }}</button>
+        ><span class="inline-flex items-center gap-1"><StatIcon :name="card.trait" :label="traitName(card.trait)" :size="22" />{{ card.number }}</span></button>
         <button
             v-if="cardFormFor !== char.id"
             type="button"
@@ -374,7 +377,7 @@ function getCharacterColor(type: string) {
 
     <!-- Resources (selon le jeu) -->
     <div class="grid grid-cols-1 gap-1">
-      <CounterStepper v-for="res in game.resources" :key="res.key" :label="res.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, res.key, d)">{{ char[res.key] }}</CounterStepper>
+      <CounterStepper v-for="res in game.resources" :key="res.key" :stat-key="res.key" :label="res.label" :who="char.characterType" @step="(d: number) => updateCharacterStat(char, res.key, d)">{{ char[res.key] }}</CounterStepper>
     </div>
 
     <!-- Location -->

@@ -128,7 +128,7 @@ onMounted(async () => {
                 class="min-h-[44px] px-3 rounded-lg border-2 text-sm text-white"
                 :class="dropped === k ? 'bg-stone-600 border-white underline' : 'bg-stone-700 border-transparent'"
                 @click="dropped = dropped === k ? null : k"
-            >{{ dropped === k ? '☑' : '☐' }} Sans {{ COST_NAMES[k] ?? k }}</button>
+            >{{ dropped === k ? '☑' : '☐' }} Sans <StatIcon :name="k" :label="COST_NAMES[k] ?? k" :size="24" /></button>
           </div>
         </div>
         <button v-if="canPay && payable" type="button" class="mt-2 w-full min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg text-white" @click="emit('pay', payable)">Payer ce coût dans « Actions et dons »</button>

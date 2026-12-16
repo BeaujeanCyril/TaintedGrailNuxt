@@ -97,6 +97,11 @@ const plan = computed(() => (exploreShared.value
     ? planSharedAction(sheet.value, actualCost.value, cleanShares.value)
     : planGroupAction(sheet.value, actualCost.value, payers)))
 const summary = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => `${actualCost.value[k]} ${COST_LABELS[k]}`).join(', ') || 'rien')
+// Mêmes grandeurs, montrées par leur pictogramme (le texte `summary` sert aux messages)
+const summaryParts = computed(() => COST_KEYS.filter(k => actualCost.value[k]).map(k => ({ k, n: actualCost.value[k] })))
+// Nom d'une grandeur dans un état (et non un coût) : la terreur y est « Terreur », pas « Terreur gagnée »
+const STAT_NAMES: Record<CostKey, string> = { ...COST_LABELS, terror: 'Terreur' }
+const MEMBER_STAT_KEYS = ['energy', 'health', 'food', 'wealth', 'magic'] as const
 const ready = computed(() => plan.value.ok && (kind.value !== 'travel' || to.value !== null))
 
 async function send(run: () => Promise<unknown>, message: string) {
@@ -176,7 +181,7 @@ useEscape(() => emit('close'))
               <span class="text-stone-300"> · {{ placeName(place(c)) }}</span>
               <span v-if="c.passed"> · a passé</span>
               <span v-if="!canJoin(c)"> · autre lieu que le groupe</span>
-              <span class="block text-xs text-stone-300">Énergie {{ c.energy }} · Santé {{ c.health }} · Nourriture {{ c.food }} · Richesse {{ c.wealth }} · Magie {{ c.magic }}</span>
+              <span class="flex flex-wrap items-center gap-x-2 text-xs text-stone-300"><span v-for="s in MEMBER_STAT_KEYS" :key="s" class="inline-flex items-center gap-0.5"><StatIcon :name="s" :label="STAT_NAMES[s]" :size="20" />{{ c[s] }}</span></span>
             </button>
           </div>
 
@@ -215,7 +220,7 @@ useEscape(() => emit('close'))
             <p class="text-sm text-stone-300 mb-1">{{ once ? 'Coût total' : 'Coût par membre' }}</p>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <label v-for="k in COST_KEYS" :key="k" class="flex flex-col text-sm">
-                {{ COST_LABELS[k] }}
+                <span class="inline-flex items-center gap-1"><StatIcon :name="k" :label="COST_LABELS[k]" :size="26" /><span v-if="k === 'terror'" class="text-xs text-stone-300">gagnée</span></span>
                 <input v-model.number="cost[k]" type="number" min="0" max="20" inputmode="numeric" class="min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" />
               </label>
             </div>
@@ -227,7 +232,7 @@ useEscape(() => emit('close'))
           <div v-if="once && usedKeys.length" class="mb-3">
             <p class="text-sm text-stone-300 mb-1">Part de chacun (le total doit faire le coût)</p>
             <div v-for="k in usedKeys" :key="k" class="mb-2">
-              <p class="text-sm font-semibold">{{ COST_LABELS[k] }} : {{ cost[k] }} à répartir</p>
+              <p class="text-sm font-semibold inline-flex items-center gap-1"><StatIcon :name="k" :label="COST_LABELS[k]" :size="24" /> : {{ cost[k] }} à répartir</p>
               <label v-for="c in group" :key="c.id" class="flex items-center gap-2 mb-1 text-sm">
                 <span class="flex-1">{{ c.characterType }}</span>
                 <input v-model.number="shares[c.id][k]" type="number" min="0" :max="cost[k]" inputmode="numeric" class="w-20 min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" :aria-label="`Part de ${c.characterType} en ${COST_LABELS[k]}`" />
@@ -254,17 +259,17 @@ useEscape(() => emit('close'))
             </label>
           </div>
 
-          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong>{{ summary }}</strong> {{ exploreShared ? `en tout, payé par ${explorePayerName} (règle maison)` : once ? 'en tout, une seule fois' : 'par membre' }}.</p>
+          <p v-if="group.length" class="mb-2 text-sm">Coût : <strong class="inline-flex flex-wrap items-center gap-x-2 align-middle"><template v-if="summaryParts.length"><span v-for="p in summaryParts" :key="p.k" class="inline-flex items-center gap-0.5">{{ p.n }}<StatIcon :name="p.k" :label="COST_LABELS[p.k]" :size="22" /></span></template><template v-else>rien</template></strong> {{ exploreShared ? `en tout, payé par ${explorePayerName} (règle maison)` : once ? 'en tout, une seule fois' : 'par membre' }}.</p>
           <p v-if="group.length && !plan.ok" class="mb-2 text-sm text-red-300" role="alert">{{ plan.error }}</p>
           <ul v-else-if="group.length && plan.ok" class="mb-2 text-sm text-stone-300">
-            <li v-for="a in plan.after" :key="a.id">{{ a.name }} : énergie {{ energyCap ? Math.min(a.energy, Math.max(a.health, 0)) : a.energy }}, santé {{ a.health }}, nourriture {{ a.food }}, richesse {{ a.wealth }}, magie {{ a.magic }}, terreur {{ a.terror }}</li>
+            <li v-for="a in plan.after" :key="a.id">{{ a.name }} : <span v-for="s in COST_KEYS" :key="s" class="inline-flex items-center gap-0.5 mr-2 align-middle"><StatIcon :name="s" :label="STAT_NAMES[s]" :size="20" />{{ s === 'energy' && energyCap ? Math.min(a.energy, Math.max(a.health, 0)) : a[s] }}</span></li>
           </ul>
           <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Payer et faire l'action</button>
         </form>
 
         <!-- ===== Don ===== -->
         <form v-else @submit.prevent="give">
-          <p class="text-sm text-stone-300 mb-2">Entre personnages d'un même lieu, hors rencontre : Nourriture et Richesse. Les cartes Objet et Secret s'échangent aussi, à la main.</p>
+          <p class="text-sm text-stone-300 mb-2">Entre personnages d'un même lieu, hors rencontre : <StatIcon name="food" label="Nourriture" :size="20" /> <StatIcon name="wealth" label="Richesse" :size="20" />. Les cartes Objet et Secret s'échangent aussi, à la main.</p>
           <label for="gift-from" class="block text-sm text-stone-300">Qui donne</label>
           <select id="gift-from" v-model="gift.from" class="w-full min-h-[44px] px-2 mb-2 bg-stone-700 border border-stone-600 rounded-lg" @change="gift.to = null">
             <option :value="null" disabled>Choisir</option>
@@ -276,11 +281,11 @@ useEscape(() => emit('close'))
             <option v-for="c in takers" :key="c.id" :value="c.id">{{ c.characterType }}</option>
           </select>
           <div class="flex gap-2 mb-3">
-            <label class="flex-1 flex flex-col text-sm text-stone-300">Quoi
-              <select v-model="gift.resource" class="min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg text-white">
-                <option v-for="k in GIFT_KEYS" :key="k" :value="k">{{ COST_LABELS[k] }}</option>
-              </select>
-            </label>
+            <div class="flex-1 flex flex-col text-sm text-stone-300" role="radiogroup" aria-label="Quoi">Quoi
+              <div class="flex gap-2">
+                <button v-for="k in GIFT_KEYS" :key="k" type="button" role="radio" :aria-checked="gift.resource === k" class="flex-1 min-h-[44px] px-2 inline-flex items-center justify-center rounded-lg border-2" :class="gift.resource === k ? 'bg-stone-600 border-white' : 'bg-stone-700 border-transparent'" @click="gift.resource = k"><StatIcon :name="k" :label="COST_LABELS[k]" :size="28" /></button>
+              </div>
+            </div>
             <label class="w-24 flex flex-col text-sm text-stone-300">Combien
               <input v-model.number="gift.amount" type="number" min="1" :max="giver ? giver[gift.resource] : 20" inputmode="numeric" class="min-h-[44px] px-2 text-center bg-black/30 border border-stone-600 rounded-lg text-white" />
             </label>

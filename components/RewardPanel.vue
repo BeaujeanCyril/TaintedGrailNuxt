@@ -85,7 +85,7 @@ useEscape(() => emit('close'))
           <p class="text-sm font-semibold mb-1">{{ block.title }}</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
             <div v-for="k in GAIN_KEYS" :key="k" class="flex items-center gap-1 text-sm">
-              <span class="flex-1">{{ GAIN_LABELS[k] }}</span>
+              <span class="flex-1"><StatIcon :name="k" :label="GAIN_LABELS[k]" :size="28" /></span>
               <button type="button" class="w-11 h-11 bg-stone-700 hover:bg-stone-600 rounded-lg text-lg" :aria-label="`Moins de ${GAIN_LABELS[k]} pour ${block.title}`" @click="step(block.target, k, -1)">−</button>
               <strong class="w-10 text-center text-lg">{{ block.target[k] > 0 ? `+${block.target[k]}` : block.target[k] }}</strong>
               <button type="button" class="w-11 h-11 bg-stone-700 hover:bg-stone-600 rounded-lg text-lg" :aria-label="`Plus de ${GAIN_LABELS[k]} pour ${block.title}`" @click="step(block.target, k, 1)">+</button>

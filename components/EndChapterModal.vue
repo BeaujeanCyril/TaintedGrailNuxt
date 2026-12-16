@@ -107,15 +107,15 @@ async function submit() {
                 <span class="text-sm text-stone-400">{{ c.playerName }}</span>
               </div>
               <dl class="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-1 text-sm">
-                <div class="flex justify-between"><dt class="text-stone-400">Énergie</dt><dd class="text-yellow-300 font-semibold">{{ c.energy }}</dd></div>
-                <div class="flex justify-between"><dt class="text-stone-400">Santé</dt><dd class="text-red-300 font-semibold">{{ c.health }}</dd></div>
-                <div class="flex justify-between"><dt class="text-stone-400">Terreur</dt><dd class="text-purple-300 font-semibold">{{ c.terror }}</dd></div>
+                <div class="flex justify-between"><dt class="text-stone-400"><StatIcon name="energy" label="Énergie" :size="22" /></dt><dd class="text-yellow-300 font-semibold">{{ c.energy }}</dd></div>
+                <div class="flex justify-between"><dt class="text-stone-400"><StatIcon name="health" label="Santé" :size="22" /></dt><dd class="text-red-300 font-semibold">{{ c.health }}</dd></div>
+                <div class="flex justify-between"><dt class="text-stone-400"><StatIcon name="terror" label="Terreur" :size="22" /></dt><dd class="text-purple-300 font-semibold">{{ c.terror }}</dd></div>
                 <div v-for="r in game.resources" :key="r.key" class="flex justify-between">
-                  <dt class="text-stone-400">{{ r.label }}</dt><dd class="text-white">{{ stat(c, r.key) }}</dd>
+                  <dt class="text-stone-400"><StatIcon :name="r.key" :label="r.label" :size="22" /></dt><dd class="text-white">{{ stat(c, r.key) }}</dd>
                 </div>
                 <template v-if="game.hasTraits">
                   <div v-for="t in TRAITS" :key="t.key" class="flex justify-between" :title="t.label">
-                    <dt class="text-stone-400">{{ t.short }}</dt><dd class="text-white">{{ stat(c, t.key) }}</dd>
+                    <dt class="text-stone-400"><StatIcon :name="t.key" :label="t.label" :size="22" /></dt><dd class="text-white">{{ stat(c, t.key) }}</dd>
                   </div>
                 </template>
                 <div class="flex justify-between"><dt class="text-stone-400">Lieu</dt><dd class="text-amber-300">{{ c.locationNumber ?? '—' }}</dd></div>
