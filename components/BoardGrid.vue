@@ -11,6 +11,7 @@ import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils
 import { locationSymbolsFor } from '~/utils/locationSymbols'
 import { cropFor, cropStyle, type Overlaps } from '~/utils/cardCrop'
 import { litLocations } from '~/utils/rules/wyrd'
+import { passageState, type PassageState } from '~/utils/rules/passage'
 import type { TileAction } from '~/components/BoardTileSymbols.vue'
 import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/composables/useBoardData'
 import { useTabletMode } from '~/composables/useTabletMode'
@@ -349,18 +350,48 @@ const selected = ref<number | null>(null) // carte dont le panneau est ouvert
 // Choix d'affichage propre à l'écran, gardé dans le navigateur.
 const showNames = ref(true)
 const showNumbers = ref(true)
+const showPassages = ref(true)
 function readFlag(key: string) {
   try { return localStorage.getItem(key) !== '0' } catch { return true }
 }
-function toggleFlag(which: 'names' | 'numbers') {
-  const flag = which === 'names' ? showNames : showNumbers
+function toggleFlag(which: 'names' | 'numbers' | 'passages') {
+  const flag = which === 'names' ? showNames : which === 'numbers' ? showNumbers : showPassages
   flag.value = !flag.value
   try { localStorage.setItem(`tg-board-${which}`, flag.value ? '1' : '0') } catch { /* stockage indisponible */ }
 }
 onMounted(() => {
   showNames.value = readFlag('tg-board-names')
   showNumbers.value = readFlag('tg-board-numbers')
+  showPassages.value = readFlag('tg-board-passages')
 })
+
+// Passages entre cartes posées côte à côte (information seulement : le voyage a ses propres contrôles).
+// Chaque paire n'est comptée qu'une fois : par son côté droit (E) et son côté bas (S).
+interface Passage { key: string; state: PassageState; axis: 'h' | 'v'; left: number; top: number; a: number; b: number }
+const passages = computed<Passage[]>(() => {
+  if (!showPassages.value) return []
+  const list: Passage[] = []
+  for (const t of tiles.value) {
+    if (isFogged(t)) continue
+    for (const d of DIRECTIONS) {
+      if (d.key !== 'E' && d.key !== 'S') continue
+      const other = tileAt.value.get(`${t.x + d.dx},${t.y + d.dy}`)
+      if (!other || isFogged(other)) continue
+      const state = passageState(effective(t.number), effective(other.number), d.key, props.links, props.campaign.replacements)
+      const col = t.x - bounds.value.minX
+      const row = t.y - bounds.value.minY
+      list.push(d.key === 'E'
+        ? { key: `${t.number}-E`, state, axis: 'h', left: (col + 1) * cell.value.w, top: (row + 0.5) * cell.value.h, a: t.number, b: other.number }
+        : { key: `${t.number}-S`, state, axis: 'v', left: (col + 0.5) * cell.value.w, top: (row + 1) * cell.value.h, a: t.number, b: other.number })
+    }
+  }
+  return list
+})
+const PASSAGE_LABEL: Record<PassageState, string> = {
+  open: 'passage ouvert (une clé de direction relie les deux cartes)',
+  closed: 'passage fermé (aucune clé de direction ne relie les deux cartes)',
+  unknown: 'passage inconnu (nos données ne disent rien sur ces deux côtés)'
+}
 
 const menhirAt = ref<number | null>(null) // lieu dont la fenêtre du menhir est ouverte
 const dreamAt = ref<number | null>(null)  // lieu dont la fenêtre des rêves est ouverte
@@ -654,6 +685,8 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" @click="center">Recentrer</button>
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
       <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
+      <button type="button" class="tool" :class="showPassages ? 'tool-on' : ''" :aria-pressed="showPassages" title="Dessiner entre les cartes voisines les passages d'après les clés de direction" @click="toggleFlag('passages')">Afficher les passages</button>
+      <p v-if="showPassages" class="text-xs text-stone-300 leading-snug">Entre deux cartes voisines : flèche double = passage ouvert ; croix ✕ = fermé (aucune clé ne les relie) ; ? en pointillés = inconnu (pas de donnée, ce n'est pas un refus).</p>
       <!-- Zoom des illustrations : rattrape un léger décalage entre cartes voisines (réglage de cet appareil) -->
       <div class="flex items-center gap-2" role="group" aria-label="Zoom des cartes">
         <span class="text-sm text-stone-300 flex-1">Zoom des cartes</span>
@@ -852,7 +885,7 @@ watch(() => props.links, resetLinkForm)
     <div ref="viewport" data-no-swipe class="board-viewport overflow-auto rounded-xl border border-stone-700 bg-black/30" :class="fill ? 'flex-1 min-h-0' : (heightClass || 'h-[70dvh]')">
       <div
           ref="grid"
-          class="grid w-max mx-auto"
+          class="relative grid w-max mx-auto"
           :style="{ gridTemplateColumns: `repeat(${bounds.cols}, ${cell.w}px)`, gridAutoRows: `${cell.h}px`, gap: `${GAP}px`, padding: `${GAP}px` }"
       >
         <div
@@ -948,6 +981,38 @@ watch(() => props.links, resetLinkForm)
           <span v-else-if="editable && c.suggestion" class="absolute inset-0 flex items-center justify-center text-stone-400 font-bold">{{ c.suggestion }} ?</span>
           <span v-else-if="editable" class="absolute inset-0 flex items-center justify-center text-stone-400 text-2xl">+</span>
         </div>
+        <!-- Passages entre cartes voisines : flèche double (ouvert), croix (fermé), pointillés et « ? » (inconnu). Jamais la couleur seule ; ne gêne ni le toucher ni les pions. -->
+        <svg
+            v-for="p in passages"
+            :key="p.key"
+            :data-passage="p.state"
+            class="absolute z-20 pointer-events-none"
+            width="36" height="36" viewBox="0 0 36 36"
+            :style="{ left: `${p.left - 18}px`, top: `${p.top - 18}px` }"
+            role="img"
+            :aria-label="`Entre le lieu ${p.a} et le lieu ${p.b} : ${PASSAGE_LABEL[p.state]}`"
+        >
+          <title>{{ `Lieux ${p.a} et ${p.b} : ${PASSAGE_LABEL[p.state]}` }}</title>
+          <g :transform="p.axis === 'v' ? 'rotate(90 18 18)' : undefined" stroke-linecap="round" stroke-linejoin="round">
+            <template v-if="p.state === 'open'">
+              <path d="M6 18H30M6 18l7-6.5v13zM30 18l-7-6.5v13z" fill="none" stroke="#000" stroke-width="7.5" />
+              <path d="M6 18H30" stroke="#fff" stroke-width="3.5" />
+              <path d="M6 18l7-6.5v13zM30 18l-7-6.5v13z" fill="#fff" stroke="#fff" stroke-width="1.5" />
+            </template>
+            <template v-else-if="p.state === 'closed'">
+              <path d="M18 3V33" stroke="#000" stroke-width="8" />
+              <path d="M18 3V33" stroke="#fff" stroke-width="4" />
+              <circle cx="18" cy="18" r="10" fill="#000" stroke="#fff" stroke-width="2" />
+              <path d="M13.5 13.5l9 9M22.5 13.5l-9 9" stroke="#fff" stroke-width="3" fill="none" />
+            </template>
+            <template v-else>
+              <path d="M18 3V33" stroke="#000" stroke-width="5" stroke-dasharray="4 4" fill="none" />
+              <path d="M18 3V33" stroke="#fff" stroke-width="2" stroke-dasharray="4 4" fill="none" />
+              <circle cx="18" cy="18" r="8" fill="#000" stroke="#fff" stroke-width="1.5" />
+              <text x="18" y="22.2" text-anchor="middle" font-size="12" font-weight="700" font-family="system-ui, sans-serif" fill="#fff" stroke="none" :transform="p.axis === 'v' ? 'rotate(-90 18 18)' : undefined">?</text>
+            </template>
+          </g>
+        </svg>
       </div>
     </div>
     <!-- Carte de chapitre citée dans une fiche (rêve, menhir) : ouvre « Fin de partie de chapitre » -->

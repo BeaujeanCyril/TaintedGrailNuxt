@@ -2,7 +2,8 @@
 // une clé de direction (livret p. 8, jamais en diagonale). Logique pure, partagée serveur / tests.
 // Le Wyrd : quand au moins un menhir est actif, on ne voyage pas vers ni dans un lieu hors de portée
 // (utils/rules/wyrd.ts) ; le « déplacement spécial » de l'appli reste la sortie pour les effets de jeu.
-import { DIRECTIONS, effectiveSides, type Direction, type LinkMap } from '~/utils/directions'
+import { DIRECTIONS, type Direction, type LinkMap } from '~/utils/directions'
+import { passageState } from '~/utils/rules/passage'
 
 export interface PathTile { number: number; x: number; y: number }
 interface Replacement { fromNumber: number; toNumber: number }
@@ -17,14 +18,11 @@ export type TravelPathResult =
 
 function neighbours(tile: PathTile, tiles: PathTile[], links: LinkMap, replacements: Replacement[]): PathTile[] {
   const result: PathTile[] = []
-  const mySides = effectiveSides(tile.number, links, replacements)
   for (const key of ORDER) {
     const d = DIRECTIONS.find(x => x.key === key)!
     const other = tiles.find(t => t.x === tile.x + d.dx && t.y === tile.y + d.dy)
     if (!other) continue
-    const linked = mySides[key] === other.number
-      || effectiveSides(other.number, links, replacements)[d.opposite] === tile.number
-    if (linked) result.push(other)
+    if (passageState(tile.number, other.number, key, links, replacements) === 'open') result.push(other)
   }
   return result
 }
