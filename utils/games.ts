@@ -114,6 +114,8 @@ export interface GameDef {
   helpCards: HelpCard[]
   // Nom d'un statut tel que les textes l'écrivent → son nom dans l'appli (utils/requirements.ts)
   statusAliases: Record<string, string>
+  // L'appli juge les prérequis des choix (utils/verdicts.ts). Kings of Ruin a ses propres règles : pas encore.
+  verdicts: boolean
 }
 
 export const MIN_CHARACTERS = 2
@@ -271,7 +273,8 @@ function tainted(id: GameId, subtitle: string): GameDef {
     hasReplacements: true,
     cardBleed: TG_CARD_BLEED[id] ?? DEFAULT_CARD_BLEED,
     helpCards: [...TG_HELP_CARDS, ...(TG_GAME_HELP_CARDS[id] ?? [])],
-    statusAliases: STATUS_ALIASES[id] ?? {}
+    statusAliases: STATUS_ALIASES[id] ?? {},
+    verdicts: true
   }
 }
 
@@ -302,7 +305,8 @@ export const GAMES: GameDef[] = [
     hasReplacements: false,
     cardBleed: DEFAULT_CARD_BLEED,
     helpCards: [],
-    statusAliases: STATUS_ALIASES['kings-of-ruin'] ?? {}
+    statusAliases: STATUS_ALIASES['kings-of-ruin'] ?? {},
+    verdicts: false
   },
   tainted('tg-chute-avalon', "La chute d'Avalon"),
   tainted('tg-age-legendes', "L'âge des légendes"),

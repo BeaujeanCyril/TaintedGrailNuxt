@@ -4,6 +4,7 @@
 // remonte donc le fil de la lecture, et un lien se partage tel quel.
 import { renderGameText, speakableGameText } from '~/utils/gameText'
 import { BOOK_OF_SECRETS, isBookLocation, type VerseTarget } from '~/utils/journal'
+import { judgeRequirement, type Judgement } from '~/utils/verdicts'
 
 interface Outcome {
   req: string | null
@@ -46,6 +47,9 @@ const characterNames = useNameHighlights()
 // context : ce qui se lit avant dans le verset, pour que « ce statut » retrouve le statut nommé plus haut.
 const holdings = useHoldings()
 const rich = (text: string | null | undefined, context?: string) => renderGameText(text, characterNames.value, { holdings: holdings.value, context })
+// Verdict sous chaque choix : possible, impossible pour l'instant, ou à vérifier (utils/verdicts.ts). Il s'ajoute au texte,
+// qui reste tel quel ; rien n'est masqué ni bloqué. Le réglage est par appareil.
+const verdictSetting = useVerdictSetting()
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)
@@ -66,6 +70,18 @@ function isPlainStep(e: { outcomes: { req: string | null }[] }) {
   return e.outcomes.length === 1 && !e.outcomes[0].req
 }
 const hasRealConditions = computed(() => conditions.value.some(e => !isPlainStep(e)))
+// Un verdict par issue : clé « groupe-élément-issue » (groupe 0 = conditions, 1 = choix)
+const verdicts = computed(() => {
+  const out = new Map<string, Judgement>()
+  if (!verdictSetting.on.value || !holdings.value?.verdicts) return out
+  ;[conditions.value, choices.value].forEach((group, g) => group.forEach((e, i) => e.outcomes.forEach((o, j) => {
+    // Une condition sans prérequis écrit sur son issue le porte dans son propre texte (sauf si elle n'a qu'une issue par défaut)
+    const req = o.req || (g === 0 && !isPlainStep(e) && e.outcomes.length === 1 ? e.text : null)
+    const found = judgeRequirement({ req, label: g === 1 ? e.text : null }, holdings.value, props.location)
+    if (found) out.set(`${g}-${i}-${j}`, found)
+  })))
+  return out
+})
 // Verset du Livre des Secrets lu depuis un autre lieu
 const inBook = computed(() => !!verse.value && verse.value.locationNumber !== props.location)
 // Titre de la fenêtre : d'où vient l'entrée qu'on lit
@@ -471,6 +487,10 @@ watch(() => [props.game, props.location, currentId.value], async () => {
           Lire aussi les prérequis des choix
         </label>
       </div>
+      <label v-if="holdings?.verdicts && (conditions.length || choices.length)" class="mb-3 min-h-[44px] px-2 inline-flex items-center gap-2 text-sm text-stone-200 cursor-pointer" title="Sous chaque choix, dit si les prérequis sont remplis. Le texte reste affiché tel quel.">
+        <input type="checkbox" class="w-5 h-5 accent-amber-500" :checked="verdictSetting.on.value" @change="verdictSetting.set(($event.target as HTMLInputElement).checked)" />
+        Afficher les verdicts des choix
+      </label>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />
 
@@ -501,6 +521,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
               <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="rich(e.text, bodyText)" />
               <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
             </button>
+            <VerdictLine v-if="verdicts.get(`${g}-${i}-${j}`)" :judgement="verdicts.get(`${g}-${i}-${j}`)!" />
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
               <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" />
               <button

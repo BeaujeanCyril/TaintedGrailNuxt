@@ -22,11 +22,27 @@ export interface Holdings {
   statusAliases?: Record<string, string>
   // Chapitre et partie en cours (libellé « 6 », « 3A »). Absent = les chapitres cités ne sont pas marqués.
   chapter?: { current: string | null; part: number | null }
+  // Personnages de la campagne, avec leurs compteurs et le lieu qu'ils occupent : pour juger un prérequis
+  // (utils/verdicts.ts). Absent = aucun verdict qui dépende des personnages.
+  party?: PartyMember[]
+  // Le jeu a des verdicts sur les choix (utils/verdicts.ts) ; Kings of Ruin n'en a pas pour l'instant
+  verdicts?: boolean
+  // Tous les personnages du jeu (pas seulement ceux de la campagne) : « Si vous jouez Sloan »
+  characterNames?: string[]
+}
+export type StatKey =
+  | 'aggression' | 'courage' | 'pragmatism' | 'empathy' | 'caution' | 'spirituality'
+  | 'food' | 'wealth' | 'magic' | 'reputation' | 'experience' | 'energy' | 'health' | 'terror'
+export interface PartyMember {
+  name: string
+  location: number | null
+  stats: Partial<Record<StatKey, number>>
 }
 
 // ----- atomes -----
-// start / end : la portion du texte à marquer (le nom du statut, le numéro de la carte), jamais plus
-interface Span { start: number; end: number }
+// start / end : la portion du texte à marquer (le nom du statut, le numéro de la carte), jamais plus.
+// from / to : toute la tournure (« la 2e partie du statut « Pictes » »), pour juger un prérequis entier.
+interface Span { start: number; end: number; from: number; to: number }
 export interface StatusAtom extends Span {
   kind: 'status'
   name: string // tel qu'écrit dans le texte
@@ -38,6 +54,8 @@ export interface StatusAtom extends Span {
 export interface SecretAtom extends Span {
   kind: 'secret'
   number: number
+  group: number // même valeur pour les cartes citées d'un trait (« cartes Secret 82 ou 93 »)
+  any: boolean // « 82 ou 93 » : une seule suffit
 }
 // Chapitres cités : « chapitre 6 », « chapitres 5 à 7 », « chapitre 14 ou 15 », « chapitre 3B ou plus »
 export interface ChapterRef { from: number; to: number; letter: string | null }
@@ -73,7 +91,7 @@ const T = '(?:\\s|</?(?:b|i|cb|c)>)*' // espaces et balises entre deux mots
 const ORD = '\\d+\\s*(?:re|ère|er|ème|nde|e)\\b'
 const STATUS_RE = new RegExp(
   // « la 2e partie du », « la 1re ou 2e partie de ce même », « au moins 4 parties du »
-  `(?:(?<ords>${ORD}(?:${T}(?:,|ou|et)${T}${ORD})*)${T}parties?${T}(?:du|de\\s+ce(?:\\s+même)?|de\\s+votre|des)${T}` +
+  `(?:(?<ords>${ORD}(?:${T}(?:,|ou|et)${T}(?:(?:la|le|les)${T})?${ORD})*)${T}parties?${T}(?:du|de\\s+ce(?:\\s+même)?|de\\s+votre|des)${T}` +
   `|(?:au\\s+moins${T})?(?<count>\\d+)${T}parties?${T}(?:du|de\\s+ce|de\\s+votre|des)${T}` +
   `|(?<all>toutes${T}les${T}parties)${T}(?:du|de\\s+ce|de\\s+votre|des)${T}` +
   `|(?<same>ce(?:\\s+même)?\\s+))?` +
@@ -135,14 +153,14 @@ function findChapters(text: string): ChapterAtom[] {
     const tag = m[0].indexOf('<')
     atoms.push({
       kind: 'chapter', role, chapters, orMore: g.more !== undefined, parts, partsOrMore: g.pmore !== undefined,
-      start: m.index!, end: m.index! + (tag > 0 ? tag : m[0].length)
+      start: m.index!, end: m.index! + (tag > 0 ? tag : m[0].length), from: m.index!, to: m.index! + m[0].length
     })
   }
   return atoms
 }
 
 // Nom d'un statut connu écrit juste après « statut », quand ni guillemets ni gras ne le délimitent proprement
-function knownNameAt(text: string, from: number, known: Set<string>): { name: string; start: number; end: number } | null {
+function knownNameAt(text: string, from: number, known: Set<string>): { name: string; start: number; end: number; to: number } | null {
   const window = text.slice(from, from + 90)
   const skip = STATUS_JUNK.exec(window)![0].length
   let best = 0
@@ -156,7 +174,7 @@ function knownNameAt(text: string, from: number, known: Set<string>): { name: st
   const name = window.slice(skip, best).replace(/<\/?\w*>/g, ' ').replace(/\s+/g, ' ')
   // Le marquage ne chevauche jamais une balise : il s'arrête avant
   const tag = window.slice(skip, best).indexOf('<')
-  return { name, start: from + skip, end: from + (tag > 0 ? skip + tag : best) }
+  return { name, start: from + skip, end: from + (tag > 0 ? skip + tag : best), to: from + best }
 }
 
 // knownStatuses : noms connus de l'appli (et leurs alias), pour reconnaître aussi un nom mal délimité.
@@ -180,7 +198,7 @@ export function findAtoms(text: string, knownStatuses: string[] = [], context = 
     const found = which ? null : knownNameAt(text, after, known)
     if (which || found) {
       const [start, end] = which ? m.indices!.groups![which] : [found!.start, found!.end]
-      last = { kind: 'status', name: which ? g[which] : found!.name, ...asked, start, end }
+      last = { kind: 'status', name: which ? g[which] : found!.name, ...asked, start, end, from: m.index!, to: which ? after : found!.to }
       atoms.push(last)
       // Les noms suivants de la même liste portent la même demande
       let at = which ? after : end
@@ -188,27 +206,33 @@ export function findAtoms(text: string, knownStatuses: string[] = [], context = 
         STATUS_NEXT.lastIndex = at
         const next = STATUS_NEXT.exec(text)
         if (!next) break
-        atoms.push({ kind: 'status', name: next[1], ...asked, start: next.indices![1][0], end: next.indices![1][1] })
+        atoms.push({ kind: 'status', name: next[1], ...asked, start: next.indices![1][0], end: next.indices![1][1], from: next.index + next[0].search(/[«“]/), to: next.index + next[0].length })
         at = next.index + next[0].length
       }
     } else if (/statuts\b/i.test(m[0])) {
       // « des statuts suivants : – « A » – « B » »
       let at = after
+      let first = true
       for (;;) {
         STATUS_NEXT.lastIndex = at
         const next = STATUS_NEXT.exec(text)
         if (!next) break
-        last = { kind: 'status', name: next[1], ...asked, start: next.indices![1][0], end: next.indices![1][1] }
+        last = { kind: 'status', name: next[1], ...asked, start: next.indices![1][0], end: next.indices![1][1], from: first ? m.index! : next.index + next[0].search(/[«“]/), to: next.index + next[0].length }
+        first = false
         atoms.push(last)
         at = next.index + next[0].length
       }
     } else if (last && /(?:^|\s)ce(?:\s+même)?\s+statu/i.test(m[0])) {
       // « la 2e partie de ce même statut », « gagnez ce statut » : le statut nommé juste avant ; on marque ces mots-là
-      atoms.push({ ...last, ...asked, start: m.index!, end: after })
+      atoms.push({ ...last, ...asked, start: m.index!, end: after, from: m.index!, to: after })
     }
   }
   for (const head of text.matchAll(SECRET_HEAD)) {
     let at = head.index! + head[0].length
+    const cards: SecretAtom[] = []
+    let solid = at // fin du dernier numéro, nom propre ou fermeture : les liaisons qui traînent n'en font pas partie
+    let any = false
+    let pendingOr = false
     while (at < text.length) {
       SECRET_TOKEN.lastIndex = at
       const tok = SECRET_TOKEN.exec(text)
@@ -216,10 +240,15 @@ export function findAtoms(text: string, knownStatuses: string[] = [], context = 
       const num = tok.groups?.num
       if (num !== undefined) {
         if (NOT_A_CARD.test(text.slice(at + tok[0].length))) break
-        atoms.push({ kind: 'secret', number: parseInt(num), start: at, end: at + tok[0].length })
+        cards.push({ kind: 'secret', number: parseInt(num), start: at, end: at + tok[0].length, from: head.index!, to: at + tok[0].length, group: head.index!, any: false })
+        if (pendingOr) any = true
       }
+      if (/^ou$/i.test(tok[0])) pendingOr = cards.length > 0
+      else if (num !== undefined || /^\p{Lu}/u.test(tok[0])) pendingOr = false
+      if (num !== undefined || /^[\p{Lu})»”"]/u.test(tok[0])) solid = at + tok[0].length
       at += tok[0].length
     }
+    for (const c of cards) atoms.push({ ...c, to: solid, any })
   }
   atoms.push(...findChapters(text))
   // Dans l'ordre du texte, sans chevauchement (un numéro de carte dans le nom d'un statut ne compte pas deux fois)

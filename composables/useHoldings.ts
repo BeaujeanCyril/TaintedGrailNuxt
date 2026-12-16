@@ -4,7 +4,7 @@
 // L'état est chargé ici et suit la synchro : un statut coché sur un autre écran se voit aussitôt.
 import type { ComputedRef, InjectionKey } from 'vue'
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { getGame } from '~/utils/games'
+import { getGame, pickStats } from '~/utils/games'
 import type { Holdings } from '~/utils/requirements'
 
 interface StatusRow { name: string; checkboxCount: number; checkedBoxes: string }
@@ -13,7 +13,7 @@ interface CampaignRow {
   currentChapter?: string | null
   chapterPart?: number | null
   secrets: { number: number; characterId: number | null }[]
-  characters: { id: number; characterType: string }[]
+  characters: { id: number; characterType: string; locationNumber?: number | null }[]
 }
 
 const KEY: InjectionKey<ComputedRef<Holdings | null>> = Symbol('holdings')
@@ -25,6 +25,7 @@ export function provideHoldings(campaignId: () => number) {
   const holdings = computed<Holdings | null>(() => {
     if (!statuses.value || !campaign.value) return null
     const names = new Map(campaign.value.characters.map(c => [c.id, c.characterType]))
+    const game = getGame(campaign.value.game)
     return {
       statuses: statuses.value.map(s => ({
         name: s.name,
@@ -32,9 +33,15 @@ export function provideHoldings(campaignId: () => number) {
         checked: s.checkedBoxes.split(',').map(Number).filter(n => n > 0)
       })),
       secrets: campaign.value.secrets.map(s => ({ number: s.number, holder: s.characterId === null ? null : names.get(s.characterId) ?? null })),
-      statusAliases: getGame(campaign.value.game).statusAliases,
+      statusAliases: game.statusAliases,
+      // Les personnages et ce qu'ils ont : pour juger les prérequis des choix (utils/verdicts.ts)
+      verdicts: game.verdicts,
+      characterNames: game.characters.map(c => c.name),
+      party: game.verdicts
+        ? campaign.value.characters.map(c => ({ name: c.characterType, location: c.locationNumber ?? null, stats: pickStats(c as unknown as Record<string, unknown>) }))
+        : undefined,
       // Chapitre et partie en cours : un chapitre cité dit s'il est en cours (jeux qui ont des chapitres)
-      chapter: getGame(campaign.value.game).chapters.length
+      chapter: game.chapters.length
         ? { current: campaign.value.currentChapter ?? null, part: campaign.value.chapterPart ?? null }
         : undefined
     }
@@ -56,6 +63,12 @@ export function provideHoldings(campaignId: () => number) {
     sync = useCampaignSync(campaignId())
     sync.on('status.updated', loadStatuses)
     ;['secret.updated', 'secret.deleted', 'character.created', 'character.deleted', 'chapter.updated', 'save.restored'].forEach(t => sync!.on(t, loadCampaign))
+    // Une fiche change souvent (chaque compteur) : on recharge une fois, pas à chaque message
+    let pending: ReturnType<typeof setTimeout> | null = null
+    sync.on('character.updated', () => {
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => { pending = null; loadCampaign() }, 400)
+    })
     ;['reconnected', 'campaign.updated'].forEach(t => sync!.on(t, () => { loadStatuses(); loadCampaign() }))
     sync.connect()
   })
