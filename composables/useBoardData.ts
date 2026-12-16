@@ -12,7 +12,7 @@ export interface BoardCampaign {
   characters: { id: number; characterType: string; playerName: string; locationNumber: number | null; support?: string | null }[]
   menhirs: { id: number; intensity: number | null; locationNumber: number | null }[]
   locations: { id: number; number: number; name: string }[]
-  replacements: { fromNumber: number; toNumber: number }[]
+  replacements: { id?: number; fromNumber: number; toNumber: number }[]
   boardTiles: BoardTile[]
   markers?: { id: number; kind: string; name: string | null; locationNumber: number | null }[]
   readingLocation: number | null

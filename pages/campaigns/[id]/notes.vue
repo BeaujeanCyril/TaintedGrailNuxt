@@ -1,24 +1,23 @@
 <script setup lang="ts">
-// Notes du groupe sur les lieux : entrées relevées et notes libres, et les lieux retirés de la partie.
+// Notes du groupe sur les lieux : entrées relevées et notes libres.
+// Les lieux retirés se gèrent sur le lieu lui-même (Exploration) et se listent dans la page Campagne.
 // Le contenu des cartes (nom, rêve, menhir…) vient du référentiel du jeu, tenu dans l'administration.
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
 import { getGame } from '~/utils/games'
-import type { Campaign, Location, Replacement } from '~/types/campaign'
+import type { Campaign, Location } from '~/types/campaign'
 
 const route = useRoute()
 const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
-const replacements = computed<Replacement[]>(() => campaign.value?.replacements ?? [])
 const locationNames = ref<Record<string, string>>({})
 const locationImages = ref<Record<string, string>>({})
 
 const showModal = ref(false)
 const modalMode = ref<'create' | 'edit' | 'view'>('create')
 const editingLocation = ref<Location | null>(null)
-const showReplacementModal = ref(false)
 function open(mode: 'create' | 'edit' | 'view', location: Location | null = null) {
   modalMode.value = mode
   editingLocation.value = location
@@ -67,15 +66,11 @@ onUnmounted(() => sync.disconnect())
     <main v-if="campaign" class="container mx-auto px-4" :class="tablet ? 'py-4' : 'py-6'">
       <div class="mb-4 flex flex-wrap gap-2">
         <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="open('create')">+ Noter un lieu</button>
-        <button v-if="game.hasReplacements" type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold" @click="showReplacementModal = true">
-          Lieux retirés<span class="ml-2 px-2 py-0.5 rounded bg-black/40 text-sm font-normal">{{ replacements.length }}</span>
-        </button>
       </div>
       <CampaignLocationsList :campaign="campaign" :game="game" :location-names="locationNames" :location-images="locationImages" @view="open('view', $event)" @edit="open('edit', $event)" @changed="load" />
     </main>
 
     <CampaignLocationModal :open="showModal" :campaign-id="campaignId" :game="game" :location-names="locationNames" :mode="modalMode" :location="editingLocation" @close="showModal = false" @changed="load" />
-    <CampaignReplacementsModal :open="showReplacementModal" :campaign-id="campaignId" :campaign="campaign" :location-names="locationNames" @close="showReplacementModal = false" @changed="load" />
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="notes" />
   </div>
 </template>

@@ -750,6 +750,13 @@ watch(() => props.links, resetLinkForm)
         <button type="button" class="tool" @click="removeTile(selectedTile, true)">Liée par erreur : retirer</button>
       </div>
 
+      <!-- Lieu retiré de la partie (remplacé par un autre) : autre chose que retirer la carte du plateau -->
+      <CampaignLocationRemoval
+          v-if="game.hasReplacements && selectedTile.revealed"
+          :campaign-id="campaign.id" :number="selectedTile.number" :replacements="campaign.replacements" :location-names="gameLocations"
+          @changed="selected = null; emit('changed')"
+      />
+
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-sm text-stone-300">{{ automationOn(campaign, 'travel') ? 'Voyager ici (1 énergie si le lieu est relié) :' : 'Amener ici :' }}</span>
         <button

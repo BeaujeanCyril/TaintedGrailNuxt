@@ -183,6 +183,7 @@ const CHUTE_AVALON: StatusSeed[] = [
   { name: 'Mystère Résolu', checkboxCount: 1 },
   { name: 'Paix dans le Bourg', checkboxCount: 1 },
   { name: 'Parjure', checkboxCount: 1 },
+  { name: 'Pèlerin', checkboxCount: 3 }, // ajouté par la 2.0 : Loincomtat (1), La Croisée (2), Camelot (3)
   { name: 'Pillard', checkboxCount: 5 },
   { name: 'Pisteur', checkboxCount: 1 },
   { name: 'Quelque Chose Vous Observe', checkboxCount: 4, note: 'Dès que vous avez les 4 parties de ce statut, résolvez l\'événement spécial C.', noteAt: 4 },

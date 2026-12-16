@@ -8,7 +8,7 @@ interface Campaign {
   id: number
   name: string
   game: string
-  replacements: { fromNumber: number; toNumber: number }[]
+  replacements: { id?: number; fromNumber: number; toNumber: number }[]
   characters: { characterType: string }[]
 }
 
@@ -29,14 +29,15 @@ const replacedBy = computed(() => {
   return to !== number.value ? to : null
 })
 
-onMounted(async () => {
+async function load() {
   try {
     campaign.value = await $fetch<Campaign>(`/api/campaigns/${campaignId.value}`)
   } catch (e: any) {
     if (e.statusCode === 404) await navigateTo('/')
     console.error('Erreur chargement campagne:', e)
   }
-})
+}
+onMounted(load)
 </script>
 
 <template>
@@ -64,6 +65,13 @@ onMounted(async () => {
             class="min-h-[44px] px-4 flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
         >Aller au lieu {{ replacedBy }}</NuxtLink>
       </div>
+      <!-- Retirer ce lieu de la partie, ou le remettre en jeu : sur le lieu lui-même -->
+      <details v-if="game.hasReplacements && number !== BOOK_OF_SECRETS" class="mb-4" :open="!!replacedBy">
+        <summary class="min-h-[44px] inline-flex items-center px-3 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200 cursor-pointer">Lieu retiré de la partie ?</summary>
+        <div class="mt-2 p-3 bg-stone-800/60 border border-stone-700 rounded-lg">
+          <CampaignLocationRemoval :campaign-id="campaignId" :number="number" :replacements="campaign.replacements" @changed="load" />
+        </div>
+      </details>
 
       <!-- Chapitre et partie en cours, et « Fin de partie de chapitre » ; écoute aussi les cartes de chapitre citées dans les textes -->
       <ChapterMoveHost :campaign-id="campaignId" bar />
