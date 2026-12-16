@@ -7,7 +7,7 @@ import { renderGameText } from '~/utils/gameText'
 // Affiché seulement dans les jeux dont dayCycle est renseigné (utils/games.ts).
 interface Change { from: number; to: number }
 interface DuskReport {
-  characters: { id: number; name: string; ate: boolean; eatUseful: boolean; exhausted: boolean; energy: Change; health: Change; terror: Change; food: Change }[]
+  characters: { id: number; name: string; ate: boolean; payer: { id: number; name: string } | null; eatUseful: boolean; exhausted: boolean; energy: Change; health: Change; terror: Change; food: Change }[]
   dreams: { number: number; name: string; dream: { text: string | null; readers: string[] } | null; nightmare: { text: string | null; readers: string[] } | null }[]
   reminders: string[]
 }
@@ -29,6 +29,8 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const step = ref<'dusk' | 'dawn' | 'done'>(props.phase === 'dusk' ? 'dawn' : 'dusk')
 // Cochés d'office : ceux à qui manger rapporte quelque chose (le serveur le dit au premier aperçu)
 const eaters = ref<number[]>([])
+// Qui paie la nourriture de qui : mangeur -> payeur ; absent = il paie lui-même (choix stratégique de la table)
+const payers = ref<Record<number, number>>({})
 const dusk = ref<DuskReport | null>(null)
 const dawn = ref<DawnReport | null>(null)
 const busy = ref(false)
@@ -47,10 +49,10 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T |
   }
 }
 async function previewDusk() {
-  dusk.value = await call<DuskReport>('dusk', { eaters: eaters.value, dryRun: true })
+  dusk.value = await call<DuskReport>('dusk', { eaters: eaters.value, payers: payers.value, dryRun: true })
 }
 async function applyDusk() {
-  const done = await call<DuskReport>('dusk', { eaters: eaters.value })
+  const done = await call<DuskReport>('dusk', { eaters: eaters.value, payers: payers.value })
   if (!done) return
   dusk.value = done
   emit('changed')
@@ -66,14 +68,37 @@ async function applyDawn() {
 }
 // L'aperçu suit les cases « mange », une fois le premier aperçu fait
 const ready = ref(false)
-watch(eaters, () => { if (ready.value && step.value === 'dusk') previewDusk() }, { deep: true })
+watch([eaters, payers], () => { if (ready.value && step.value === 'dusk') previewDusk() }, { deep: true })
+
+// Nourriture que chacun a au crépuscule (avant tout repas), pour proposer les payeurs possibles
+const stock = (id: number) => dusk.value?.characters.find(x => x.id === id)?.food.from ?? 0
+const payerOf = (id: number) => payers.value[id] ?? id
+// Nourriture déjà promise par un payeur, hors le mangeur `except`
+function promised(payerId: number, except: number) {
+  return eaters.value.filter(e => e !== except && payerOf(e) === payerId).length
+}
+function setPayer(eaterId: number, payerId: number) {
+  const next = { ...payers.value }
+  if (payerId === eaterId) delete next[eaterId]
+  else next[eaterId] = payerId
+  payers.value = next
+}
+// Un mangeur sans nourriture propre : on propose d'office un autre qui en a assez
+function proposePayer(eaterId: number) {
+  if (stock(eaterId) >= 1 || payers.value[eaterId] !== undefined) return
+  const other = dusk.value?.characters.find(x => x.id !== eaterId && stock(x.id) - promised(x.id, eaterId) >= 1)
+  if (other) setPayer(eaterId, other.id)
+}
+function onEat(eaterId: number, checked: boolean) {
+  if (checked) proposePayer(eaterId)
+}
 onMounted(async () => {
   if (step.value === 'dawn') {
     dawn.value = await call<DawnReport>('dawn', { dryRun: true })
     return
   }
   await previewDusk()
-  const useful = (dusk.value?.characters ?? []).filter(c => c.eatUseful).map(c => c.id)
+  const useful = (dusk.value?.characters ?? []).filter(c => c.eatUseful && c.food.from >= 1).map(c => c.id)
   if (useful.length) {
     eaters.value = useful
     await previewDusk()
@@ -101,16 +126,30 @@ useEscape(() => emit('close'))
           <ul v-if="dusk" class="space-y-2 mb-3">
             <li v-for="c in dusk.characters" :key="c.id" class="p-2 rounded-lg bg-stone-900/60 border border-stone-700">
               <label class="flex items-center gap-3 min-h-[44px]">
-                <input v-model="eaters" type="checkbox" :value="c.id" :disabled="c.food.from < 1" class="w-6 h-6" />
+                <input v-model="eaters" type="checkbox" :value="c.id" class="w-6 h-6" @change="onEat(c.id, ($event.target as HTMLInputElement).checked)" />
                 <span class="font-semibold">{{ c.name }}</span>
-                <span class="text-sm text-stone-300">{{ c.food.from < 1 ? 'pas de nourriture' : c.eatUseful ? 'mange 1 nourriture' : "mange 1 nourriture (n'y gagnerait rien)" }}</span>
+                <span class="text-sm text-stone-300">{{ c.food.from < 1 && payerOf(c.id) === c.id ? 'pas de nourriture : choisissez qui paie' : c.eatUseful ? 'mange 1 nourriture' : "mange 1 nourriture (n'y gagnerait rien)" }}</span>
               </label>
+              <!-- Qui paie cette nourriture : soi-même par défaut, ou un autre personnage (répartition stratégique) -->
+              <div v-if="eaters.includes(c.id)" class="mb-1 flex flex-wrap items-center gap-2" role="radiogroup" :aria-label="`Qui paie la nourriture de ${c.name}`">
+                <span class="inline-flex items-center gap-1 text-sm text-stone-300"><StatIcon name="food" label="Nourriture" />payée par</span>
+                <button
+                    v-for="p in dusk.characters" :key="p.id" type="button" role="radio"
+                    :aria-checked="payerOf(c.id) === p.id"
+                    :disabled="stock(p.id) < 1"
+                    class="min-h-[44px] px-3 rounded-lg border-2 text-sm text-white disabled:opacity-40"
+                    :class="payerOf(c.id) === p.id ? 'bg-stone-600 border-white font-bold' : 'bg-stone-700 border-transparent hover:bg-stone-600'"
+                    :title="p.id === c.id ? `${c.name} mange sa propre nourriture` : `${p.name} paie la nourriture de ${c.name}`"
+                    @click="setPayer(c.id, p.id)"
+                >{{ payerOf(c.id) === p.id ? '✓ ' : '' }}{{ p.id === c.id ? 'Lui-même' : p.name }} <span class="inline-flex items-center gap-0.5 align-middle"><StatIcon name="food" label="Nourriture disponible" />{{ stock(p.id) }}</span></button>
+              </div>
               <p class="text-sm text-stone-200">
                 <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span class="inline-flex items-center gap-1"><StatIcon name="energy" label="Énergie" />{{ delta(c.energy) }}<template v-if="c.exhausted"> (épuisé)</template></span>
                   <span class="inline-flex items-center gap-1"><StatIcon name="health" label="Santé" />{{ delta(c.health) }}</span>
                   <span class="inline-flex items-center gap-1"><StatIcon name="terror" label="Terreur" />{{ delta(c.terror) }}</span>
                   <span class="inline-flex items-center gap-1"><StatIcon name="food" label="Nourriture" />{{ delta(c.food) }}</span>
+                  <span v-if="c.payer && c.payer.id !== c.id" class="text-stone-300">(nourriture payée par {{ c.payer.name }})</span>
                 </span>
               </p>
             </li>

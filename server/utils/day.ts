@@ -7,6 +7,7 @@ import { litLocations } from '~/utils/rules/wyrd'
 import { DAWN_REMINDERS, DUSK_REMINDERS, dawnDial, dawnTimeDial, dreamKind, guardianMove, nearestLit, readTracks, rest, rollGuardianDie, wyrdPenalty, type GuardianFace, type Tracks } from '~/utils/rules/day'
 import { DIRECTIONS, effectiveSides, type LinkMap } from '~/utils/directions'
 import { automationOn } from '~/utils/automation'
+import { planMeals } from '~/utils/rules/meals'
 
 // Cours du Jour : applique à une campagne ce que calculent les règles (utils/rules/day.ts).
 // Chaque fonction sait aussi répondre « à blanc » (dryRun) : le compte rendu sans rien écrire,
@@ -38,14 +39,15 @@ const change = (from: number, to: number): Change => ({ from, to })
 
 // ----- Crépuscule : repos, énergie, rêves -----
 // eaters : identifiants des personnages qui mangent 1 nourriture
+// payers : mangeur -> personnage qui paie sa nourriture (absent : il paie lui-même)
 // Lu et écrit sous le verrou de la campagne : deux validations simultanées ne s'appliquent pas deux fois
-export function runDusk(campaignId: number, eaters: number[], dryRun: boolean) {
-  return inCampaign(campaignId, tx => dusk(tx, campaignId, eaters, dryRun)).then((report) => {
+export function runDusk(campaignId: number, eaters: number[], dryRun: boolean, payers: Record<number, number> = {}) {
+  return inCampaign(campaignId, tx => dusk(tx, campaignId, eaters, dryRun, payers)).then((report) => {
     if (!dryRun) broadcast(campaignId, { type: 'campaign.updated', data: { id: campaignId } })
     return report
   })
 }
-async function dusk(tx: Tx, campaignId: number, eaters: number[], dryRun: boolean) {
+async function dusk(tx: Tx, campaignId: number, eaters: number[], dryRun: boolean, payers: Record<number, number>) {
   const { campaign, rules, tracks } = await loadDayCampaign(campaignId, tx)
   const resolve = (n: number) => resolveLocation(n, campaign.replacements)
 
@@ -56,21 +58,31 @@ async function dusk(tx: Tx, campaignId: number, eaters: number[], dryRun: boolea
   const cap = automationOn(campaign, 'energyCap')
   const challenge = automationOn(campaign, 'challengeRest')
 
+  // Qui paie quoi : chacun mange sa nourriture, sauf choix contraire de la table (un autre paie pour lui)
+  const plan = planMeals(campaign.characters.map(c => ({ id: c.id, name: c.characterType, food: c.food })), eaters, payers)
+  if (!plan.ok) throw createError({ statusCode: 400, statusMessage: plan.message })
+  const mealOf = new Map(plan.meals.map(m => [m.eaterId, m]))
+  const nameOf = new Map(campaign.characters.map(c => [c.id, c.characterType]))
+
   const characters = campaign.characters.map((c) => {
-    const after = rest(c, eaters.includes(c.id), tracks.get(c.id)!, rules, cap, challenge)
+    const meal = mealOf.get(c.id)
+    // Nourri par un autre : le repos s'applique comme s'il avait mangé, sa propre nourriture ne bouge pas
+    const after = rest({ ...c, food: meal ? Math.max(c.food, 1) : c.food }, !!meal, tracks.get(c.id)!, rules, cap, challenge)
     // Manger sert-il à quelque chose ? Non si la santé est déjà à sa base et la terreur à 0.
-    const fed = rest(c, true, tracks.get(c.id)!, rules, cap, challenge)
+    const fed = rest({ ...c, food: Math.max(c.food, 1) }, true, tracks.get(c.id)!, rules, cap, challenge)
     return {
       id: c.id,
       name: c.characterType,
       ate: after.ate,
+      // Qui paie sa nourriture (lui-même par défaut) ; null s'il ne mange pas
+      payer: meal ? { id: meal.payerId, name: nameOf.get(meal.payerId)! } : null,
       // En mode Défi, manger évite toujours la chute d'énergie
       eatUseful: fed.ate && (challenge || fed.health !== c.health || fed.terror !== c.terror),
       exhausted: after.exhausted,
       energy: change(c.energy, after.energy),
       health: change(c.health, after.health),
       terror: change(c.terror, after.terror),
-      food: change(c.food, after.food),
+      food: change(c.food, plan.foodAfter.get(c.id)!),
       location: c.locationNumber ? resolve(c.locationNumber) : null
     }
   })
