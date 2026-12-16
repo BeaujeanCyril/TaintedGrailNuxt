@@ -7,6 +7,7 @@
 
 // ----- ce que la campagne détient -----
 export interface HeldStatus {
+  id?: number // identifiant du statut dans l'appli, pour le cocher depuis un texte
   name: string
   checkboxCount: number
   checked: number[] // numéros des cases cochées
@@ -261,7 +262,7 @@ function ordinal(n: number): string {
   return n === 1 ? '1re' : `${n}e`
 }
 
-function findStatus(name: string, holdings: Holdings): HeldStatus | null {
+export function findStatus(name: string, holdings: Holdings): HeldStatus | null {
   const folded = foldName(name)
   const aliases = holdings.statusAliases ?? {}
   const alias = Object.keys(aliases).find(k => foldName(k) === folded)

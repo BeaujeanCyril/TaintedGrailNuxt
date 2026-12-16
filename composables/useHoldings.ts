@@ -7,7 +7,7 @@ import { useCampaignSync } from '~/composables/useCampaignSync'
 import { getGame, pickStats } from '~/utils/games'
 import type { Holdings } from '~/utils/requirements'
 
-interface StatusRow { name: string; checkboxCount: number; checkedBoxes: string }
+interface StatusRow { id: number; name: string; checkboxCount: number; checkedBoxes: string }
 interface CampaignRow {
   game: string
   currentChapter?: string | null
@@ -28,6 +28,7 @@ export function provideHoldings(campaignId: () => number) {
     const game = getGame(campaign.value.game)
     return {
       statuses: statuses.value.map(s => ({
+        id: s.id,
         name: s.name,
         checkboxCount: s.checkboxCount,
         checked: s.checkedBoxes.split(',').map(Number).filter(n => n > 0)

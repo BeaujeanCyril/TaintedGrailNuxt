@@ -7,6 +7,7 @@ import { BOOK_OF_SECRETS, isBookLocation, type VerseTarget } from '~/utils/journ
 import { judgeRequirement, type Judgement } from '~/utils/verdicts'
 import { choiceState, spokenChoicesSentence } from '~/utils/spokenChoices'
 import { bandOf, findDiceRolls, type DiceResult } from '~/utils/dice'
+import { findStatusGains, isContinueText } from '~/utils/rules/statusGains'
 
 interface Outcome {
   req: string | null
@@ -52,6 +53,12 @@ const rich = (text: string | null | undefined, context?: string) => renderGameTe
 // Verdict sous chaque choix : possible, impossible pour l'instant, ou à vérifier (utils/verdicts.ts). Il s'ajoute au texte,
 // qui reste tel quel ; rien n'est masqué ni bloqué. Le réglage est par appareil.
 const verdictSetting = useVerdictSetting()
+// Boutons « Cocher » sous un gain de statut sans condition (utils/rules/statusGains.ts). Le texte reste tel quel ; rien ne se coche seul.
+// Texte narratif et simples suites : le gain est certain. Issue d'un choix sans prérequis : le joueur a choisi. Le reste (prérequis,
+// combat, test) n'est pas proposé.
+const gainsIn = (text: string | null | undefined, context = '') => findStatusGains(text, holdings.value, context)
+const gainsOfOutcome = (e: Element, o: Outcome, context: string) =>
+  !o.req && o.res && (isContinueText(e.text) || e.type === 2) ? gainsIn(o.res, context) : []
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)
@@ -556,7 +563,8 @@ watch(() => [props.game, props.location, currentId.value], async () => {
       </label>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <template v-for="(e, i) in body" :key="`t${i}`">
-        <div class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />
+        <div class="game-text text-stone-100 text-base leading-relaxed" :class="gainsIn(e.text, body.slice(0, i).map(b => b.text).join('\n')).length ? 'mb-1' : 'mb-4'" v-html="rich(e.text)" />
+        <StatusGainButtons :gains="gainsIn(e.text, body.slice(0, i).map(b => b.text).join('\n'))" :campaign-id="campaignId" />
         <VerseDice
             v-for="r in rollsAt(e)"
             :key="`d${r.index}`"
@@ -584,6 +592,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         >
           <p v-if="diceHits.has(`${g}-${i}`)" class="mb-2 text-sm font-bold text-emerald-200">✓ Issue correspondante au jet</p>
           <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="rich(e.text, bodyText)" />
+          <StatusGainButtons v-if="e.type === -1 && e.text" :gains="gainsIn(e.text, bodyText)" :campaign-id="campaignId" />
           <template v-if="g === 0">
             <VerseDice
                 v-for="r in rollsAt(e)"
@@ -615,6 +624,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             />
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
               <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" />
+              <StatusGainButtons :gains="gainsOfOutcome(e, o, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" :campaign-id="campaignId" />
               <button
                   v-if="followLabel(o)"
                   type="button"
