@@ -23,6 +23,7 @@ const emit = defineEmits<{ changed: [] }>()
 const open = ref<'day' | 'group' | 'reward' | 'history' | null>(null)
 const game = computed(() => getGame(props.campaign.game))
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
+const barTool = 'min-h-[48px] min-w-[88px] px-2 shrink-0 flex flex-col items-center justify-center gap-0 bg-stone-700 hover:bg-stone-600 rounded-lg text-white text-xs font-semibold leading-tight whitespace-nowrap'
 const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}${props.bar ? ' whitespace-nowrap shrink-0' : ''}`)
 </script>
 
@@ -31,8 +32,11 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     <button v-if="on('day') && !bar" type="button" :class="tool" @click="open = 'day'">
       Fin de journée<template v-if="campaign.dayPhase === 'dusk'"> : aube à faire</template>
     </button>
-    <button v-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
-    <button v-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
+    <!-- Barre du haut : pictogramme et court libellé, côte à côte avec les pictogrammes seuls des lancers -->
+    <button v-if="on('group') && bar" type="button" :class="barTool" aria-label="Actions et dons" title="Actions et dons" @click="open = 'group'"><PictoIcon name="actions" small />Actions &amp; dons</button>
+    <button v-else-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
+    <button v-if="on('reward') && bar" type="button" :class="barTool" aria-label="Gains et pertes" title="Gains et pertes" @click="open = 'reward'"><PictoIcon name="gains" small />Gains/pertes</button>
+    <button v-else-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
     <TableRolls v-if="bar" :campaign-id="campaign.id" icons :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     <div v-else-if="play" class="flex flex-wrap items-center gap-2 p-1 border border-stone-600 rounded-lg" role="group" aria-label="Lancers">
       <span class="px-2 text-sm text-stone-300">Lancers</span>
