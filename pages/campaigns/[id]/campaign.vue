@@ -88,6 +88,10 @@ onUnmounted(() => sync.disconnect())
         <p class="mt-1 mb-3 text-sm text-stone-300">Les règles que l'appli applique seule. Chacune peut être coupée si le groupe préfère la gérer à la main.</p>
         <CampaignAutomation :campaign="(campaign as any)" @changed="load" />
       </div>
+      <div class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl lg:col-span-2">
+        <h2 class="text-xl font-bold text-amber-400">Compte</h2>
+        <AccountBadge class="mt-2" />
+      </div>
     </section>
     </main>
     <ChapterPartModal v-if="showChapterPart && campaign" :campaign="campaign" @close="showChapterPart = false" @done="showChapterPart = false; load()" @chapter="showChapterPart = false; showEndChapter = true" />

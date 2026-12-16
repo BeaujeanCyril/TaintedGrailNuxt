@@ -39,6 +39,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
         <button type="button" class="option" @click="optionsOpen = false; setTablet(false)">Revenir à la vue classique</button>
+        <AccountBadge class="mt-2" />
       </div>
     </div>
   </aside>

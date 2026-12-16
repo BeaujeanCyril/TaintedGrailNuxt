@@ -7,7 +7,7 @@ const tries = new Map<string, { count: number; start: number }>()
 
 export default defineEventHandler(async (event) => {
   const password = sitePassword()
-  if (!password) return { success: true }
+  if (!password) throw createError({ statusCode: 404, statusMessage: 'Accès par mot de passe désactivé' })
 
   const ip = getRequestIP(event, { xForwardedFor: true }) || 'inconnu'
   const now = Date.now()

@@ -182,6 +182,7 @@ onMounted(loadCampaigns)
           <div>
             <h1 class="text-3xl font-bold text-amber-400">Tainted Grail</h1>
             <p class="text-stone-400 mt-1">Choisissez une campagne</p>
+            <AccountBadge class="mt-1" />
           </div>
           <NuxtLink
               to="/admin"
