@@ -2,7 +2,7 @@
 // Journal d'exploration d'un lieu : on lit un verset, on choisit, on suit le renvoi.
 // Le verset en cours vit dans l'adresse (?v=<id>) : le retour arrière du navigateur
 // remonte donc le fil de la lecture, et un lien se partage tel quel.
-import { renderGameText } from '~/utils/gameText'
+import { renderGameText, speakableGameText } from '~/utils/gameText'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 
 interface Outcome {
@@ -56,6 +56,15 @@ const inBook = computed(() => !!verse.value && verse.value.locationNumber !== pr
 const isBook = computed(() => props.location === BOOK_OF_SECRETS)
 const isEntry = computed(() => !isBook.value && !inBook.value && verse.value?.number === verse.value?.entryNumber)
 
+// Essai : la description du lieu (son verset d'entrée) peut être lue par la voix de l'appareil.
+// Seul le récit est lu, pas les conditions ni les choix.
+const speech = useSpeech()
+const canRead = computed(() => speech.supported.value && isEntry.value && body.value.length > 0)
+function toggleReading() {
+  if (speech.speaking.value) speech.stop()
+  else speech.speak(body.value.map(e => speakableGameText(e.text)).join(' '))
+}
+
 // Fil de la lecture sur place : les versets ouverts, et celui qu'on regarde
 const stack = ref<number[]>([])
 const pos = ref(-1)
@@ -79,6 +88,7 @@ function exploreLink(location: number, verseId?: number) {
 }
 
 async function load() {
+  speech.stop() // on change de verset ou de lieu : la lecture en cours se tait
   loading.value = true
   missing.value = false
   picked.value = null
@@ -237,6 +247,15 @@ watch(() => [props.game, props.location, currentId.value], async () => {
     <p v-else-if="isBook && !verse" class="text-stone-300">Tapez le numéro du verset que le jeu vous demande de lire, puis « Aller ».<template v-if="trail"> Pendant la lecture, ← et → remontent et redescendent les versets ouverts ; rien n'est gardé une fois la lecture terminée.</template></p>
 
     <template v-else-if="verse">
+      <button
+          v-if="canRead"
+          type="button"
+          class="mb-3 min-h-[44px] px-4 rounded-lg text-sm font-semibold border"
+          :class="speech.speaking.value ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
+          :aria-pressed="speech.speaking.value"
+          title="Lecture par la voix de l'appareil"
+          @click="toggleReading"
+      >{{ speech.speaking.value ? '■ Arrêter la lecture' : '▶ Lire la description' }}</button>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="renderGameText(e.text)" />
 

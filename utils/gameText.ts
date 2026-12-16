@@ -36,3 +36,19 @@ export function renderGameText(text: string | null | undefined): string {
     })
     .replace(/\n/g, '<br>')
 }
+
+// Le même texte, à dire à voix haute : sans balises, les symboles remplacés par leur nom
+const SPOKEN: Record<string, string> = { arrowup: 'plus', arrowdown: 'moins', rep: 'Réputation' }
+const SPOKEN_ABBR: Record<string, string> = { rich: 'Richesse', nour: 'Nourriture', rep: 'Réputation', exp: 'Expérience', mag: 'Magie' }
+export function speakableGameText(text: string | null | undefined): string {
+  if (!text) return ''
+  return text
+    .replace(/<cb?>([^<]*)<\/cb?>/g, (_, word: string) => SPOKEN_ABBR[word.trim().toLowerCase().replace(/\.$/, '')] ?? word)
+    .replace(/<\/?[a-z]+>/gi, '')
+    .replace(/@(\w+)@/g, (_, name: string) => ` ${SPOKEN[name.toLowerCase()] ?? TOKENS[name.toLowerCase()] ?? name} `)
+    .replace(/↑/g, ' plus ').replace(/↓/g, ' moins ')
+    .replace(/\n+/g, '. ')
+    .replace(/\.\s*\./g, '.').replace(/([!?…:;»])\s*\./g, '$1')
+    .replace(/[ \t]+/g, ' ').replace(/ ([.,])/g, '$1')
+    .trim()
+}
