@@ -62,7 +62,7 @@ const tabs = computed(() => [
     <!-- Boutons propres à l'écran (par exemple « Afficher les fiches ») -->
     <slot name="full" />
     <!-- Ce que la barre cachée emporte avec elle (outils de jeu, chapitre, historique) reste à portée -->
-    <button type="button" class="min-h-[44px] px-4 flex items-center gap-2 rounded-lg bg-stone-900 border-2 text-white font-semibold shadow-lg" :class="optionsOpen ? 'border-white underline' : 'border-stone-400'" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">
+    <button type="button" class="min-h-[44px] px-4 flex items-center gap-2 rounded-lg bg-stone-900 border-2 text-white font-semibold shadow-lg" :class="optionsOpen ? 'border-white font-bold' : 'border-stone-400'" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h2m4 0h10M4 18h10m4 0h2M14 4v4M6 10v4M14 16v4" /></svg>
       Options
     </button>
@@ -77,7 +77,7 @@ const tabs = computed(() => [
         <NuxtLink
             :to="t.to"
             class="h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
-            :class="active === t.key ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
+            :class="active === t.key ? 'text-amber-400 bg-amber-900/30 border-white font-bold' : 'text-stone-300 border-transparent'"
             :aria-current="active === t.key ? 'page' : undefined"
         >
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.icon" /></svg>
@@ -88,7 +88,7 @@ const tabs = computed(() => [
         <button
             type="button"
             class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4"
-            :class="optionsOpen || active === 'campaign' ? 'text-amber-400 bg-amber-900/30 border-white underline' : 'text-stone-300 border-transparent'"
+            :class="optionsOpen || active === 'campaign' ? 'text-amber-400 bg-amber-900/30 border-white font-bold' : 'text-stone-300 border-transparent'"
             :aria-expanded="optionsOpen"
             @click="optionsOpen = !optionsOpen"
         >
