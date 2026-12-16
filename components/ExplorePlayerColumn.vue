@@ -145,7 +145,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       </div>
       </button>
       <dl class="flex flex-col gap-0.5">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-col justify-center min-h-[36px]' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-wrap items-center content-center gap-x-1 gap-y-0.5 min-h-[36px]' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
                Hors plein écran : le libellé est écrit comme avant. -->
           <template v-if="big">
@@ -158,9 +158,10 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
             <dt class="col-span-2 flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" class="-my-0.5" />{{ g.label }}</dt>
             <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm leading-none font-normal opacity-80">/{{ g.max }}</span></dd>
           </template>
-          <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm' : 'text-xs text-right leading-tight'" :title="g.extra"><template v-if="big">{{ g.extra }}</template><template v-else>{{ g.extraShort }}<span class="sr-only"> ({{ g.extra }})</span></template></dd>
-          <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" :class="big ? '' : 'justify-end'" role="status">
-            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'text-sm leading-4' : 'text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
+          <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm basis-full' : 'text-xs text-right leading-tight'" :title="g.extra"><template v-if="big">{{ g.extra }}</template><template v-else>{{ g.extraShort }}<span class="sr-only"> ({{ g.extra }})</span></template></dd>
+          <!-- Plein écran : les pastilles se placent à droite de la valeur (« 0/6 Épuisé ») quand elles tiennent, sinon elles passent dessous -->
+          <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" :class="big ? 'contents' : 'justify-end'" role="status">
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'px-1 text-sm leading-4' : 'px-1.5 text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
           <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
@@ -176,9 +177,10 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </template>
       </dl>
       <!-- Ressources : pictogrammes et valeurs, sans libellé écrit ; une valeur à 0 reste là, atténuée -->
-      <!-- Les cellules prennent la largeur de leur contenu et passent à la ligne si besoin : deux chiffres tiennent à trois par ligne,
+      <!-- Plein écran : le bloc grandit (jusqu'à ≈ 2× sa hauteur) avec la place libre de la fiche et répartit ses rangées ; il ne prend jamais plus que ce qui reste.
+           Les cellules prennent la largeur de leur contenu et passent à la ligne si besoin : deux chiffres tiennent à trois par ligne,
            trois chiffres font passer la cellule à la ligne suivante sans jamais déborder ni se chevaucher. -->
-      <ul v-if="resources.length" class="flex flex-wrap justify-center gap-y-0.5 px-0 py-0.5 rounded bg-black/30" aria-label="Ressources">
+      <ul v-if="resources.length" class="flex flex-wrap justify-center px-0 py-0.5 rounded bg-black/30" :class="big ? 'grow max-h-[124px] content-evenly' : 'gap-y-0.5'" aria-label="Ressources">
         <li v-for="r in resources" :key="r.key" class="flex items-center justify-center max-w-full" :class="[big ? 'min-h-[28px]' : 'min-h-[20px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
           <ResourceIcon :name="r.key" class="flex-shrink-0" :class="big ? 'w-[24px] h-[24px]' : 'w-[20px] h-[20px]'" />
           <span class="font-bold text-base leading-none tabular-nums break-all">{{ c[r.key] ?? 0 }}</span>
