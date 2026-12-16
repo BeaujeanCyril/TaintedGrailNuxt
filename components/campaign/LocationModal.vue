@@ -12,6 +12,7 @@ const props = defineProps<{
   locationNames: Record<string, string>
   mode: 'create' | 'edit' | 'view'
   location: Location | null // null pour une nouvelle note
+  presetNumber?: number | null // nouvelle note sur un lieu déjà choisi (ex. touché sur la Carte)
 }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 
@@ -100,7 +101,7 @@ watch(() => props.open, (open) => {
         entries: l.entries.map(e => ({ id: e.id, number: e.number, info: e.info || '', status: e.status })),
         notes: l.notes || ''
       }
-    : { number: 0, name: '', entries: [], notes: '' }
+    : { number: props.presetNumber || 0, name: '', entries: [], notes: '' }
 })
 </script>
 

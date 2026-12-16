@@ -29,13 +29,14 @@ const props = defineProps<{
   gameLocations: Record<number, GameLocationInfo>
   links: BoardLinks
   editable?: boolean
+  notesOnly?: boolean // consultation : toucher un lieu ouvre ses notes, rien ne fait avancer la partie
   heightClass?: string
   fill?: boolean // le plateau occupe toute la hauteur que lui laisse son parent (mode tablette)
   cardBleed?: number // marge des illustrations réglée dans l'administration ; à défaut, celle du jeu
   overlaps?: Overlaps // bande commune mesurée entre cartes voisines, pour un raccord exact
   wyrd?: boolean // ne montrer que les lieux éclairés par un menhir actif (si le jeu a cette règle)
 }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; notes: [number] }>()
 
 // Les illustrations sont dessinées pour se prolonger d'une carte à l'autre : les cartes se
 // touchent, sans espace ni bordure. Chaque image déborde un peu de la carte (marge d'impression,
@@ -560,7 +561,10 @@ function closeExplore() {
 }
 
 function onCell(c: Cell) {
-  if (!props.editable) return
+  if (!props.editable) {
+    if (props.notesOnly && c.tile && !isFogged(c.tile)) emit('notes', c.tile.number)
+    return
+  }
   error.value = ''
   const p = pending.value
   if (c.tile) {
@@ -816,12 +820,16 @@ watch(() => props.links, resetLinkForm)
             :class="[
               c.tile || c.closed ? '' : (editable ? 'border-2 border-dashed border-stone-700' : ''),
               c.tile && isFogged(c.tile) ? 'wyrd-fog' : c.tile && !faceUp(c.tile) ? 'card-back' : (c.tile ? 'bg-stone-800' : ''),
-              editable ? 'cursor-pointer' : '',
+              editable || (notesOnly && c.tile && !isFogged(c.tile)) ? 'cursor-pointer' : '',
               !c.tile && target && target.x === c.x && target.y === c.y ? 'border-2 border-amber-400 bg-amber-900/20' : '',
               !c.tile && !c.closed && editable && pending && (pending.kind === 'place' || pending.kind === 'move') ? 'hover:border-amber-400 hover:bg-amber-900/20' : ''
             ]"
             :draggable="!!c.tile && editable"
+            :role="notesOnly && !editable && c.tile && !isFogged(c.tile) ? 'button' : undefined"
+            :tabindex="notesOnly && !editable && c.tile && !isFogged(c.tile) ? 0 : undefined"
+            :aria-label="notesOnly && !editable && c.tile && !isFogged(c.tile) ? `Notes du lieu ${c.tile.number}` : undefined"
             @click="onCell(c)"
+            @keydown.enter="onCell(c)"
             @dragstart="c.tile && startDrag({ kind: 'move', number: c.tile.number }, $event)"
             @dragover.prevent
             @drop.prevent="onCell(c)"

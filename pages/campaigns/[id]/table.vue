@@ -52,6 +52,16 @@ const scene = computed(() => {
 // Le plateau est à l'écran : ses boutons et ceux de la vue partagent alors une seule ligne
 const boardShown = computed(() => !loading.value && !!campaign.value?.boardTiles.length && view.value !== 'scene')
 
+// Notes d'un lieu touché sur la plateau (consultation et notes seulement)
+const notesOpen = ref(false)
+const notesNumber = ref<number | null>(null)
+const notesLocation = computed(() => (campaign.value?.locations as any[] | undefined)?.find(l => l.number === notesNumber.value) ?? null)
+const locationNames = computed(() => Object.fromEntries(Object.entries(gameLocations.value).map(([n, l]) => [n, l.name])))
+function openNotes(number: number) {
+  notesNumber.value = number
+  notesOpen.value = true
+}
+
 function setView(v: View) {
   view.value = v
   try { localStorage.setItem('tg-table-view-2', v) } catch {}
@@ -106,7 +116,9 @@ onMounted(() => {
             :card-bleed="cardBleed"
             :overlaps="overlaps"
             fill
+            notes-only
             @changed="reload"
+            @notes="openNotes"
             :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
         >
           <template #toolbar>
@@ -142,6 +154,19 @@ onMounted(() => {
         </template>
       </section>
     </main>
+    <!-- Le sac à dos : toucher un lieu ouvre les notes du groupe sur ce lieu (voir, ajouter, modifier). Rien d'autre. -->
+    <CampaignLocationModal
+        v-if="campaign"
+        :open="notesOpen"
+        :campaign-id="campaignId"
+        :game="game"
+        :location-names="locationNames"
+        :mode="notesLocation ? 'view' : 'create'"
+        :location="notesLocation"
+        :preset-number="notesNumber"
+        @close="notesOpen = false"
+        @changed="reload"
+    />
     <TabletBar :campaign-id="campaignId" active="table" own-drawer />
   </div>
 </template>
