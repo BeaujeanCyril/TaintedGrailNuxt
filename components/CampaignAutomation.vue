@@ -5,7 +5,7 @@
 import { getGame } from '~/utils/games'
 import { AUTOMATIONS, automationOn, type AutomationKey, type AutomationState } from '~/utils/automation'
 
-const props = defineProps<{ campaign: AutomationState & { id: number } }>()
+const props = defineProps<{ campaign: AutomationState & { id: number }; flat?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const list = computed(() => AUTOMATIONS.filter(a => a.needs(getGame(props.campaign.game))))
 const busy = ref(false)
@@ -33,11 +33,11 @@ const setAll = (value: boolean) => send(Object.fromEntries(list.value.filter(a =
 </script>
 
 <template>
-  <details v-if="list.length" class="automation w-full">
-    <summary class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm cursor-pointer">
+  <details v-if="list.length" class="automation w-full" :open="flat || undefined">
+    <summary class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm cursor-pointer" :class="{ hidden: flat }">
       Automatismes : {{ list.filter(a => automationOn(campaign, a.key)).length }} sur {{ list.length }} en service
     </summary>
-    <div class="mt-2 flex flex-col gap-2">
+    <div class="flex flex-col gap-2" :class="{ 'mt-2': !flat }">
       <div class="flex gap-2">
         <button type="button" class="flex-1 min-h-[44px] px-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" :disabled="busy" @click="setAll(true)">Tout activer</button>
         <button type="button" class="flex-1 min-h-[44px] px-2 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm disabled:opacity-50" :disabled="busy" @click="cutAll">Tout couper</button>

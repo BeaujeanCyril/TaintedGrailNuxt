@@ -2,7 +2,7 @@
 // Outils de jeu d'une campagne, les mêmes sur la fiche et sur l'exploration : fin de journée, actions
 // et dons, gains et pertes, jeton et dé, cadrans, automatismes. Chaque outil suit son levier
 // (utils/automation.ts). Le composant porte aussi les fenêtres qu'il ouvre.
-import { automationOn, type AutomationState } from '~/utils/automation'
+import { AUTOMATIONS, automationOn, type AutomationState } from '~/utils/automation'
 import { getGame } from '~/utils/games'
 
 const props = defineProps<{
@@ -20,8 +20,10 @@ const props = defineProps<{
   play?: boolean // seulement les outils de partie : cadrans et automatismes sont rangés ailleurs par l'écran
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const open = ref<'day' | 'group' | 'reward' | 'history' | null>(null)
+const open = ref<'day' | 'group' | 'reward' | 'history' | 'automation' | 'dials' | null>(null)
 const game = computed(() => getGame(props.campaign.game))
+// Réglages de la campagne : dans la barre du haut, deux boutons ouvrent chacun leur panneau (mêmes composants que le volet Options)
+const hasAutomation = computed(() => AUTOMATIONS.some(a => a.needs(game.value)))
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
 const { topBarAvailable } = useTabletMode()
 // Quand la barre du haut est disponible, elle porte déjà ces outils : le volet ne les répète pas
@@ -50,8 +52,10 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     <TableRolls v-else-if="!play && !inTopBar" :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     <button v-if="bar" type="button" :class="barTool" aria-label="Historique" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'"><PictoIcon name="history" small />Historique</button>
     <button v-else-if="!inTopBar" type="button" :class="tool" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'">Historique</button>
-    <CampaignDials v-if="!play && !bar && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
-    <CampaignAutomation v-if="!play && !bar" :campaign="campaign" @changed="emit('changed')" />
+    <button v-if="bar && hasAutomation" type="button" :class="barTool" aria-label="Automatismes" title="Automatismes de la campagne" @click="open = 'automation'"><PictoIcon name="automation" small />Automatismes</button>
+    <button v-if="bar && on('dials')" type="button" :class="barTool" aria-label="Cadrans" title="Cadrans posés sur la table" @click="open = 'dials'"><PictoIcon name="dials" small />Cadrans</button>
+    <CampaignDials v-if="!play && !bar && !inTopBar && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
+    <CampaignAutomation v-if="!play && !bar && !inTopBar" :campaign="campaign" @changed="emit('changed')" />
 
     <GroupActionPanel
         v-if="open === 'group'"
@@ -66,6 +70,12 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
         :replacements="campaign.replacements ?? []" :location-names="locationNames"
         @changed="emit('changed')" @close="open = null"
     />
+    <TopBarPopover v-if="open === 'automation'" title="Automatismes" @close="open = null">
+      <CampaignAutomation :campaign="campaign" flat @changed="emit('changed')" />
+    </TopBarPopover>
+    <TopBarPopover v-if="open === 'dials'" title="Cadrans" @close="open = null">
+      <CampaignDials :campaign-id="campaign.id" :dials="campaign.dials ?? []" flat @changed="emit('changed')" />
+    </TopBarPopover>
     <HistoryPanel v-if="open === 'history'" :campaign-id="campaign.id" @changed="emit('changed')" @close="open = null" />
     <DayCycleModal v-if="open === 'day' && on('day')" :campaign-id="campaign.id" :phase="campaign.dayPhase" @changed="emit('changed')" @close="open = null" />
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Pictogrammes sobres de la barre du haut : reconnaissables à leur forme, jamais à leur couleur.
 // L'élément qui les porte donne le nom accessible (aria-label et title).
-defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guardian' | 'token' | 'actions' | 'gains' | 'day' | 'history'; small?: boolean }>()
+defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guardian' | 'token' | 'actions' | 'gains' | 'day' | 'history' | 'automation' | 'dials'; small?: boolean }>()
 </script>
 
 <template>
@@ -54,6 +54,18 @@ defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guard
     <template v-else-if="name === 'history'">
       <path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v5h5" />
       <path d="M12 7.5V12l3 2" />
+    </template>
+    <!-- Automatismes : trois curseurs réglables -->
+    <template v-else-if="name === 'automation'">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+      <circle cx="9" cy="7" r="2" fill="currentColor" /><circle cx="15" cy="12" r="2" fill="currentColor" /><circle cx="8" cy="17" r="2" fill="currentColor" />
+    </template>
+    <!-- Cadrans : disque gradué dont l'aiguille pointe vers une valeur -->
+    <template v-else-if="name === 'dials'">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 12l3.5-4.5" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+      <path d="M12 3.5v1.8M20.5 12h-1.8M12 20.5v-1.8M3.5 12h1.8" />
     </template>
     <!-- Gains et pertes : plus et moins dans un cadre arrondi, séparés par une diagonale -->
     <template v-else>

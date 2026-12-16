@@ -4,7 +4,7 @@
 // Le type est écrit en toutes lettres : on ne le distingue pas à la couleur.
 interface Dial { id: number; kind: string; label: string; value: number; locationNumber: number | null }
 
-const props = defineProps<{ campaignId: number; dials: Dial[] }>()
+const props = defineProps<{ campaignId: number; dials: Dial[]; flat?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const form = ref({ kind: 'time', label: '', value: 3 })
 const error = ref('')
@@ -31,9 +31,9 @@ const remove = async (d: Dial) => await ask({ title: `Retirer le cadran « ${d.l
 </script>
 
 <template>
-  <details class="w-full">
-    <summary class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm cursor-pointer">Cadrans : {{ dials.length }}</summary>
-    <div class="mt-2 flex flex-col gap-2">
+  <details class="w-full" :open="flat || undefined">
+    <summary class="min-h-[44px] px-3 flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg text-sm cursor-pointer" :class="{ hidden: flat }">Cadrans : {{ dials.length }}</summary>
+    <div class="flex flex-col gap-2" :class="{ 'mt-2': !flat }">
       <div v-for="d in dials" :key="d.id" class="p-2 bg-stone-800 border border-stone-600 rounded-lg text-sm">
         <p class="font-semibold">{{ d.label }}</p>
         <p class="text-xs text-stone-400">{{ d.kind === 'time' ? "Temps : baisse à chaque aube" : 'Quête : ne baisse pas tout seul' }}</p>
