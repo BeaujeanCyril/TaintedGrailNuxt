@@ -2,6 +2,8 @@
 // renderGameText le traduit en HTML sûr : tout est échappé, seules ces balises revivent.
 
 import { gameIcon, gameIconUrl } from '~/utils/gameIcons'
+import { evaluateAtom, findAtoms, knownStatusNames } from '~/utils/requirements'
+import type { Evaluation, Holdings } from '~/utils/requirements'
 
 const TOKENS: Record<string, string> = {
   energy: 'Énergie', health: 'Santé', heath: 'Santé', terror: 'Terreur',
@@ -66,11 +68,56 @@ export function gameLinkFromClick(event: Event): { number: number; book: boolean
   return el && !isNaN(number) ? { number, book: el.dataset.book === '1' } : null
 }
 
-export function renderGameText(text: string | null | undefined, names?: NameHighlight[], options?: { links?: boolean }): string {
+// Statuts et cartes Secret cités dans le texte : un repère dit si la campagne les détient (utils/requirements.ts).
+// Le texte reste tel quel, mot pour mot : le repère s'ajoute devant le nom du statut ou le numéro de la carte.
+// ✓ et trait plein = détenu ; ○ et tirets = pas détenu (ce n'est pas une faute, une condition peut l'exiger) ;
+// ? et pointillés = statut que l'appli ne connaît pas. Jamais la couleur seule ; l'info-bulle dit le détail.
+const HOLD_OPEN = '\uE000'
+const HOLD_SEP = '\uE001'
+const HOLD_CLOSE = '\uE002'
+const HOLD_MARK: Record<Evaluation['verdict'], { sign: string; style: string }> = {
+  held: { sign: '✓', style: 'color:#6ee7b7;font-weight:700;text-decoration:underline solid;text-decoration-thickness:2px;text-underline-offset:0.2em' },
+  missing: { sign: '○', style: 'color:#d6d3d1;text-decoration:underline dashed;text-decoration-thickness:1px;text-underline-offset:0.2em' },
+  unknown: { sign: '?', style: 'text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:0.2em' }
+}
+function flagHoldings(text: string, holdings: Holdings, context: string | undefined, found: Evaluation[]): string {
+  const atoms = findAtoms(text, knownStatusNames(holdings), context?.normalize('NFC'))
+  let out = ''
+  let at = 0
+  for (const atom of atoms) {
+    out += `${text.slice(at, atom.start)}${HOLD_OPEN}${found.length}${HOLD_SEP}${text.slice(atom.start, atom.end)}${HOLD_CLOSE}`
+    found.push(evaluateAtom(atom, holdings))
+    at = atom.end
+  }
+  return out + text.slice(at)
+}
+function markHoldings(html: string, found: Evaluation[]): string {
+  return html
+    .replace(/\uE000(\d+)\uE001/g, (_, i: string) => {
+      const e = found[parseInt(i)]
+      const mark = HOLD_MARK[e.verdict]
+      return `<span class="game-hold" data-hold="${e.verdict}" title="${escapeHtml(e.label)}" style="${mark.style}"><span style="font-weight:700;text-decoration:none;display:inline-block">${mark.sign}\u00a0</span>`
+    })
+    .replace(/\uE002/g, '</span>')
+}
+
+// holdings : ce que la campagne détient ; context : ce qui se lit avant ce texte dans le même verset
+export interface RenderOptions {
+  links?: boolean
+  holdings?: Holdings | null
+  context?: string
+}
+
+export function renderGameText(text: string | null | undefined, names?: NameHighlight[], options?: RenderOptions): string {
   if (!text) return ''
-  let html = renderMarkup(names?.length || options?.links ? text.normalize('NFC') : text)
+  const holdings = options?.holdings
+  const found: Evaluation[] = []
+  let source = names?.length || options?.links || holdings ? text.normalize('NFC') : text
+  if (holdings) source = flagHoldings(source.replace(/[\uE000-\uE002]/g, ''), holdings, options?.context, found)
+  let html = renderMarkup(source)
   if (options?.links) html = linkEntries(html)
-  return names?.length ? highlightNames(html, names) : html
+  if (names?.length) html = highlightNames(html, names)
+  return found.length ? markHoldings(html, found) : html
 }
 
 function renderMarkup(text: string): string {

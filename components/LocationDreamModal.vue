@@ -8,7 +8,9 @@ import type { VerseTarget } from '~/utils/journal'
 const props = defineProps<{ game: string; number: number; name: string }>()
 // Les noms des personnages de la campagne ressortent dans le texte
 const characterNames = useNameHighlights()
-const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value, { links: true })
+// Un statut ou une carte Secret cités portent un repère : détenu par la campagne, ou non
+const holdings = useHoldings()
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value, { links: true, holdings: holdings.value })
 // Un renvoi du texte (« allez à l'entrée 734 du Livre des Secrets ») ouvre l'entrée dans une fenêtre
 const entry = ref<VerseTarget | null>(null)
 function openLink(event: Event) {

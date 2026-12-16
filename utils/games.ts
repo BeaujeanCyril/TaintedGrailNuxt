@@ -112,6 +112,8 @@ export interface GameDef {
   cardBleed: number
   // Cartes Référence consultables dans l'appli (utils/helpCards.ts). Vide = aucune.
   helpCards: HelpCard[]
+  // Nom d'un statut tel que les textes l'écrivent → son nom dans l'appli (utils/requirements.ts)
+  statusAliases: Record<string, string>
 }
 
 export const MIN_CHARACTERS = 2
@@ -224,6 +226,24 @@ const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-mort-rouge': numbered(1, 3, 4, 2, 2, 3, 2)
 }
 
+// Les textes n'écrivent pas toujours un statut comme la feuille de statuts de l'appli : pluriels, mots
+// inversés, restes d'anglais. Un statut absent de l'appli n'a pas sa place ici : il reste « inconnu ».
+const STATUS_ALIASES: Partial<Record<GameId, Record<string, string>>> = {
+  'kings-of-ruin': {
+    'Complots et manigances': 'Conspirations et manigances',
+    'Face à la Ruine': 'Faire face à la Ruine',
+    'Personal Matters': 'Affaires personnelles'
+  },
+  'tg-age-legendes': { 'Étranges Rencontres': 'Rencontres Étranges' },
+  'tg-dernier-chevalier': {
+    'Moyens de Survie': 'Moyen de survie',
+    'Rencontres Sauvages': 'Rencontre sauvage',
+    'Richesses du Passé': 'Richesse du passé',
+    'Sauvés par la Déesse': 'Sauvé par la déesse'
+  },
+  'tg-mort-rouge': { 'Llys-iaith': 'Lys-iaith' }
+}
+
 function tainted(id: GameId, subtitle: string): GameDef {
   return {
     id,
@@ -246,7 +266,8 @@ function tainted(id: GameId, subtitle: string): GameDef {
     chapters: TG_CHAPTERS[id] ?? [],
     hasReplacements: true,
     cardBleed: TG_CARD_BLEED[id] ?? DEFAULT_CARD_BLEED,
-    helpCards: [...TG_HELP_CARDS, ...(TG_GAME_HELP_CARDS[id] ?? [])]
+    helpCards: [...TG_HELP_CARDS, ...(TG_GAME_HELP_CARDS[id] ?? [])],
+    statusAliases: STATUS_ALIASES[id] ?? {}
   }
 }
 
@@ -276,7 +297,8 @@ export const GAMES: GameDef[] = [
     chapters: numbered(6, 6, 6, 6, 6, 6, 6, 6, 6, 6),
     hasReplacements: false,
     cardBleed: DEFAULT_CARD_BLEED,
-    helpCards: []
+    helpCards: [],
+    statusAliases: STATUS_ALIASES['kings-of-ruin'] ?? {}
   },
   tainted('tg-chute-avalon', "La chute d'Avalon"),
   tainted('tg-age-legendes', "L'âge des légendes"),

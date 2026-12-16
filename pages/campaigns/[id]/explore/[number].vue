@@ -20,6 +20,8 @@ const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
 // Les noms des personnages de la campagne ressortent dans la fiche et le journal
 provideNameHighlights(() => campaign.value)
+// Un statut ou une carte Secret cités disent s'ils sont détenus
+provideHoldings(() => campaignId.value)
 
 // Si ce lieu a été retiré de la partie, le lieu à prendre à sa place
 const replacedBy = computed(() => {

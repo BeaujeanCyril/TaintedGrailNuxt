@@ -42,7 +42,10 @@ const emit = defineEmits<{ close: []; end: []; restart: [] }>()
 const inMemory = computed(() => !!props.trail || !!props.modal)
 // Les noms des personnages de la campagne ressortent dans le texte
 const characterNames = useNameHighlights()
-const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
+// Un statut ou une carte Secret cités portent un repère : détenu par la campagne, ou non.
+// context : ce qui se lit avant dans le verset, pour que « ce statut » retrouve le statut nommé plus haut.
+const holdings = useHoldings()
+const rich = (text: string | null | undefined, context?: string) => renderGameText(text, characterNames.value, { holdings: holdings.value, context })
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)
@@ -56,6 +59,7 @@ const top = ref<HTMLElement | null>(null)
 const body = computed(() => verse.value?.elements.filter(e => e.type === 0 && e.text) ?? [])
 const conditions = computed(() => verse.value?.elements.filter(e => e.type === -1 || e.type === 1) ?? [])
 const choices = computed(() => verse.value?.elements.filter(e => e.type === 2) ?? [])
+const bodyText = computed(() => body.value.map(e => e.text).join('\n'))
 // Une « condition » à une seule issue et sans exigence n'en est pas une : c'est une simple suite
 // (souvent « Continuer. »). On l'affiche comme un bouton, sans l'intitulé « vérifiez ».
 function isPlainStep(e: { outcomes: { req: string | null }[] }) {
@@ -485,7 +489,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             class="rounded-lg border p-3"
             :class="g === 0 && !isPlainStep(e) ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
         >
-          <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="rich(e.text)" />
+          <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="rich(e.text, bodyText)" />
           <div v-for="(o, j) in e.outcomes" :key="j" class="mt-2">
             <button
                 type="button"
@@ -493,12 +497,12 @@ watch(() => [props.game, props.location, currentId.value], async () => {
                 :aria-expanded="o.res ? picked === `${g}-${i}-${j}` : undefined"
                 @click="choose(`${g}-${i}-${j}`, o)"
             >
-              <span v-if="o.req" class="game-text block" v-html="rich(o.req)" />
-              <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="rich(e.text)" />
+              <span v-if="o.req" class="game-text block" v-html="rich(o.req, `${bodyText}\n${e.text ?? ''}`)" />
+              <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="rich(e.text, bodyText)" />
               <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
             </button>
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
-              <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res)" />
+              <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" />
               <button
                   v-if="followLabel(o)"
                   type="button"

@@ -135,6 +135,8 @@ const cells = computed(() => {
 
 // Les fenêtres de lecture ouvertes depuis le plateau (rêve, menhir) mettent en avant les personnages de la campagne
 provideNameHighlights(() => props.campaign)
+// … et disent si un statut ou une carte Secret cités sont détenus
+provideHoldings(() => props.campaign.id)
 
 // ----- pions -----
 // La pastille porte l'initiale du personnage ; deux lettres si deux personnages de la campagne ont la même
