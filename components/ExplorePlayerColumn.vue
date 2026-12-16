@@ -98,16 +98,17 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 <template>
   <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
        elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
-  <div class="shrink-0 self-start flex flex-col gap-1 min-h-[360px]" :class="[big ? 'w-32' : 'w-28', reserveBar ? 'h-[calc(100dvh-4.5rem-2px)]' : 'h-[calc(100dvh-1rem)]']">
+  <div data-player-column class="shrink-0 self-start flex flex-col gap-1 min-h-[360px]" :class="[big ? 'w-32' : 'w-28', reserveBar ? 'h-[calc(100dvh-4.5rem-2px)]' : 'h-[calc(100dvh-1rem)]']">
     <article
         v-for="c in characters" :key="c.id"
+        data-fiche :data-character-id="c.id"
         class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
       <h3 class="font-bold leading-tight break-words" :class="big ? 'text-xl' : 'text-base'">{{ c.characterType }}<span v-if="c.playerName" class="block font-normal text-white/80 truncate" :class="big ? 'text-sm' : 'text-xs'">{{ c.playerName }}</span></h3>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0.5 rounded bg-black/30 border-2" :class="[big ? 'min-h-[48px]' : 'min-h-[44px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0.5 rounded bg-black/30 border-2" :class="['min-h-[44px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
                Hors plein écran : le libellé est écrit comme avant. -->
           <template v-if="big">
@@ -131,7 +132,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
       <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-y-0 py-0.5 rounded bg-black/30" :class="big ? 'gap-x-3 px-1.5 text-base' : 'gap-x-5 px-1 text-xs'" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
-          <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
+          <div v-for="k in pair" :key="k" class="flex items-center justify-between gap-1" :class="big ? 'min-h-[34px]' : 'min-h-[30px]'" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
             <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" :class="big ? '!w-7 !h-7 -my-0.5' : '!w-[25px] !h-[25px] -my-0.5'" /><template v-else>{{ short(k) }}</template></dt>
             <dd class="font-bold" :class="[big ? 'text-lg' : 'text-sm', leaders[k].has(c.id) ? 'px-1 rounded bg-green-100 text-green-800' : '']">{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
           </div>
