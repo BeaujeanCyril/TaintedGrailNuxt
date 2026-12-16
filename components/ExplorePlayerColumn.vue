@@ -108,8 +108,8 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
     <article
         v-for="c in characters" :key="c.id"
         data-fiche :data-character-id="c.id"
-        class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
-        :class="color(c)"
+        class="flex-1 min-h-0 flex flex-col p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
+        :class="[color(c), big ? 'gap-1' : 'gap-0.5']"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
       <!-- Nom et lieu actuel : sur la même ligne si la place le permet, sinon le lieu passe dessous. La police du nom ne change jamais.
@@ -152,7 +152,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
       <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-y-0 py-0.5 rounded bg-black/30" :class="big ? 'gap-x-3 px-1.5 text-base' : 'gap-x-5 px-1 text-xs'" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
-          <div v-for="k in pair" :key="k" class="flex items-center justify-between gap-1" :class="big ? 'min-h-[34px]' : 'min-h-[30px]'" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
+          <div v-for="k in pair" :key="k" class="flex items-center justify-between gap-1" :class="big ? 'min-h-[34px]' : 'min-h-[26px]'" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
             <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" :class="big ? '!w-7 !h-7 -my-0.5' : '!w-[25px] !h-[25px] -my-0.5'" /><template v-else>{{ short(k) }}</template></dt>
             <dd class="font-bold" :class="[big ? 'text-lg' : 'text-sm', leaders[k].has(c.id) ? 'px-1 rounded bg-green-100 text-green-800' : '']">{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
           </div>
@@ -160,7 +160,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       </dl>
       <!-- Ressources : pictogrammes et valeurs, sans libellé écrit ; une valeur à 0 reste là, atténuée -->
       <ul v-if="resources.length" class="grid gap-x-0.5 gap-y-0.5 px-0.5 py-0.5 rounded bg-black/30" :class="resources.length === 4 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ressources">
-        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5 min-h-[28px]" :class="(c[r.key] ?? 0) === 0 ? 'opacity-50' : ''" :title="`${r.label} : ${c[r.key] ?? 0}`">
+        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5" :class="[big ? 'min-h-[28px]' : 'min-h-[22px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
           <ResourceIcon :name="r.key" class="w-[18px] h-[18px] flex-shrink-0" />
           <span class="font-bold text-base leading-none">{{ c[r.key] ?? 0 }}</span>
           <span class="sr-only">{{ r.label }}</span>
