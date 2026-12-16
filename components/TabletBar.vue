@@ -24,6 +24,17 @@ const REVEAL_GUARD_MS = 400
 //  - moitié haute (fiche du haut ou barre du haut) : de haut en bas montre la barre du haut, de bas en haut la cache
 const SWIPE_PX = 50
 const SWIPE_MAX_MS = 700
+// Sans fiches à l'écran (masquées, aucun personnage, page d'un lieu), deux bandes de bord, à gauche et à droite,
+// tiennent lieu de colonne de fiches pour les mêmes gestes : sans elles les barres cachées ne reviendraient jamais.
+// Elles commencent un peu à l'intérieur du bord (le bord extrême appartient au geste « retour » d'Android) et
+// ne capturent rien : le geste est seulement écouté.
+const EDGE_INSET_PX = 24
+const EDGE_WIDTH_PX = 48
+function inEdgeBand(x: number) {
+  const w = window.innerWidth
+  return (x >= EDGE_INSET_PX && x <= EDGE_INSET_PX + EDGE_WIDTH_PX) || (x <= w - EDGE_INSET_PX && x >= w - EDGE_INSET_PX - EDGE_WIDTH_PX)
+}
+const noSheetOnScreen = () => !document.querySelector('[data-player-column]')
 // Le repli et le balayage ne valent qu'en plein écran du navigateur ; en dehors, la barre reste toujours
 // visible, comme sur les autres pages. L'état suit le plein écran en direct (entrée ou sortie, sans rechargement).
 const { fullscreen } = useFullscreen()
@@ -77,7 +88,9 @@ function onTouchBegin(e: TouchEvent) {
   const inBottomBar = !!target.closest('nav.tablet-bar')
   const inTopBar = !!target.closest('header.tablet-top')
   const onSheet = !!target.closest('[data-player-column]')
-  if (!inBottomBar && !inTopBar && !onSheet) return
+  // Bande de bord : seulement sans fiches à l'écran, et jamais sur un volet ou une fenêtre ouverts
+  const onEdge = !onSheet && !target.closest('aside, [role="dialog"]') && noSheetOnScreen() && inEdgeBand(t.clientX)
+  if (!inBottomBar && !inTopBar && !onSheet && !onEdge) return
   const seat: Seat = inBottomBar ? 'bottom' : inTopBar ? 'top' : t.clientY >= window.innerHeight / 2 ? 'bottom' : 'top'
   const scroller = onSheet ? scrollerOf(target) : null
   swipe = { x: t.clientX, y: t.clientY, t: Date.now(), seat, scroller, scrollTop: scroller?.scrollTop ?? 0 }

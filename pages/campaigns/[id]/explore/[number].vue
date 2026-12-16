@@ -16,6 +16,8 @@ const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const number = computed(() => parseInt(route.params.number as string))
 const { optionsOpen } = useTabletMode()
+// Plein écran : la barre du haut est disponible ici aussi (gestes des bandes de bord, il n'y a pas de fiches)
+const { fullscreen } = useFullscreen()
 const chapterMove = useChapterMove()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
@@ -81,6 +83,7 @@ onMounted(load)
       <button v-if="game.chapters.length && (campaign as any).currentChapter" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white" @click="optionsOpen = false; chapterMove.open()">Fin de partie de chapitre</button>
       <CampaignTools :campaign="(campaign as any)" compact play @changed="load" />
     </TabletOptionsDrawer>
+    <TabletTopBar v-if="fullscreen && campaign" :campaign="campaign" @changed="load" />
     <TabletBar :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" own-drawer />
   </div>
 </template>

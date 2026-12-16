@@ -20,7 +20,9 @@ const chapterMove = useChapterMove()
 // Le choix d'affichage est propre à l'appareil.
 const SHEETS_KEY = 'tg-explore-sheets'
 const sheets = ref(false)
-onMounted(() => { try { sheets.value = localStorage.getItem(SHEETS_KEY) === '1' } catch {} })
+// Fiches visibles par défaut ; seul un « Masquer les fiches » explicite (« 0 ») les cache : sans fiches, les gestes
+// des barres ne partent que des bandes de bord
+onMounted(() => { try { sheets.value = localStorage.getItem(SHEETS_KEY) !== '0' } catch { sheets.value = true } })
 function setSheets(on: boolean) {
   sheets.value = on
   try { localStorage.setItem(SHEETS_KEY, on ? '1' : '0') } catch {}

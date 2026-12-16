@@ -7,11 +7,15 @@ import { useTabletMode } from '~/composables/useTabletMode'
 import { PORTAL_URL } from '~/utils/portal'
 import { getGame } from '~/utils/games'
 
-const { optionsOpen } = useTabletMode()
+const { optionsOpen, topVisible } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
 const reload = () => window.location.reload()
 // Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
 const route = useRoute()
+// Recours si le geste ne passe pas : la barre du haut n'existe qu'en plein écran, dans Exploration et sur la page d'un lieu.
+// Elle se replie d'elle-même après un moment, comme quand elle vient d'un balayage.
+const topBarAvailable = computed(() => fullscreen.value && /\/campaigns\/\d+\/explore(\/|$)/.test(route.path))
+function showTopBar() { optionsOpen.value = false; topVisible.value = true }
 const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
 
 // Aides de jeu : les cartes Référence du jeu de la campagne ouverte (le jeu vient de la liste des campagnes, gardée en mémoire)
@@ -45,6 +49,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
         <slot />
         <button v-if="helpCards.length" type="button" class="option" @click="helpOpen = true; optionsOpen = false">Aides de jeu</button>
         <NuxtLink v-if="campaignLink" :to="campaignLink" class="option option-link" @click="optionsOpen = false">Campagne : chapitre, sauvegardes, automatismes</NuxtLink>
+        <button v-if="topBarAvailable" type="button" class="option" title="Fait descendre la barre du haut (dés, jeton, fin de journée, historique…)" @click="showTopBar">Afficher la barre du haut</button>
         <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
