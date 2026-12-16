@@ -3,6 +3,7 @@
 // réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit ; les valeurs ne se modifient au toucher que si le groupe a coupé des automatismes. La fiche complète est dans « Joueurs ».
 import { findCharacter, getGame, TRAITS, type GameDef, type TraitKey } from '~/utils/games'
 import { TRAIT_PAIRS } from '~/utils/rules/progression'
+import { traitLeaders } from '~/utils/rules/traitLeaders'
 import { gameIcon, type GameIconName } from '~/utils/gameIcons'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
@@ -12,8 +13,12 @@ type Gauged = { id: number; characterType: string; playerName?: string; energy: 
 // Les six caractéristiques, rangées par paires opposées : une paire par ligne
 const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
 const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
-const props = defineProps<{ characters: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
+const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
 const emit = defineEmits<{ changed: [] }>()
+
+// La valeur la plus haute du groupe pour chaque caractéristique : vert + gras + repère « ▲ » (jamais la couleur seule).
+// On compare tout le groupe affiché (team), pas seulement les deux fiches de cette colonne.
+const leaders = computed(() => traitLeaders(props.team ?? props.characters, TRAIT_PAIRS.flat() as TraitKey[]))
 
 // Une alerte par jauge : le contour de la jauge passe en rouge (2 px, plein) et un mot sobre, en pastille à fine bordure
 // pleine, dit l'état : la couleur ne porte rien seule. Le détail de la règle est dans l'infobulle (title).
@@ -113,9 +118,9 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
       <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-x-5 gap-y-0 px-1 py-0.5 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
-          <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="full(k)">
+          <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
             <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" /><template v-else>{{ short(k) }}</template></dt>
-            <dd class="text-sm font-bold">{{ c[k] ?? 0 }}</dd>
+            <dd class="text-sm font-bold" :class="leaders[k].has(c.id) ? 'text-green-300' : ''"><span v-if="leaders[k].has(c.id)" class="mr-0.5 text-xs" aria-hidden="true">▲</span>{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
           </div>
         </template>
       </dl>
