@@ -39,7 +39,8 @@ function measure() {
 watch(topVisible, (on) => { if (on) { measure(); arm() } else if (timer) clearTimeout(timer) })
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); topVisible.value = false })
 const reload = () => window.location.reload()
-const ibtn = 'w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white'
+// Même style que les boutons d'outils (CampaignTools) : pictogramme et court libellé de 12 px dessous
+const ibtn = 'min-h-[48px] min-w-[72px] px-2 shrink-0 flex flex-col items-center justify-center gap-0 bg-stone-700 hover:bg-stone-600 rounded-lg text-white text-xs font-semibold leading-tight whitespace-nowrap'
 </script>
 
 <template>
@@ -54,8 +55,8 @@ const ibtn = 'w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 h
       @pointerdown.capture="topVisible && arm()" @keydown.capture="topVisible && arm()"
   >
     <div class="flex flex-nowrap items-center gap-2 px-2 py-1 overflow-x-auto">
-      <button type="button" :class="ibtn" aria-label="Rafraîchir la page" title="Rafraîchir la page (équivalent de F5)" @click="reload"><PictoIcon name="refresh" /></button>
-      <button v-if="fsSupported" type="button" :class="ibtn" aria-label="Quitter le plein écran" title="Quitter le plein écran" @click="toggleFullscreen"><PictoIcon name="fullscreen-exit" /></button>
+      <button type="button" :class="ibtn" aria-label="Rafraîchir la page" title="Rafraîchir la page (équivalent de F5)" @click="reload"><PictoIcon name="refresh" small />Rafraîchir</button>
+      <button v-if="fsSupported" type="button" :class="ibtn" aria-label="Quitter le plein écran" title="Quitter le plein écran" @click="toggleFullscreen"><PictoIcon name="fullscreen-exit" small />Quitter</button>
       <CampaignTools :campaign="campaign" :location-names="locationNames" compact play bar @changed="emit('changed')" />
     </div>
   </header>

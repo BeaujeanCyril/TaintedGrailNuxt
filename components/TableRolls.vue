@@ -62,10 +62,10 @@ onBeforeUnmount(() => {
 
 <template>
   <template v-if="!display && icons">
-    <!-- Pictogrammes seuls : le nom reste dans aria-label et title -->
-    <button type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" aria-label="Lancer le jeton" title="Lancer le jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')"><PictoIcon name="token" /></button>
-    <button type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :aria-label="characters?.length ? 'Lancer le D6 (choisir la caractéristique)' : 'Lancer le D6'" title="Lancer le D6" @click="rollD6"><PictoIcon name="d6" /></button>
-    <button v-if="guardianDie" type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" aria-label="Lancer le dé Gardien" title="Lancer le dé Gardien : N, E, S, W, X (reste sur place) ou face blanche (disparaît)" @click="roll('guardian')"><PictoIcon name="guardian" /></button>
+    <!-- Pictogramme et court libellé ; le nom complet reste dans aria-label et title -->
+    <button type="button" class="min-h-[48px] min-w-[72px] px-2 shrink-0 flex flex-col items-center justify-center gap-0 bg-stone-700 hover:bg-stone-600 rounded-lg text-white text-xs font-semibold leading-tight whitespace-nowrap" aria-label="Lancer le jeton" title="Lancer le jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')"><PictoIcon name="token" small />Jeton</button>
+    <button type="button" class="min-h-[48px] min-w-[72px] px-2 shrink-0 flex flex-col items-center justify-center gap-0 bg-stone-700 hover:bg-stone-600 rounded-lg text-white text-xs font-semibold leading-tight whitespace-nowrap" :aria-label="characters?.length ? 'Lancer le D6 (choisir la caractéristique)' : 'Lancer le D6'" title="Lancer le D6" @click="rollD6"><PictoIcon name="d6" small />D6</button>
+    <button v-if="guardianDie" type="button" class="min-h-[48px] min-w-[72px] px-2 shrink-0 flex flex-col items-center justify-center gap-0 bg-stone-700 hover:bg-stone-600 rounded-lg text-white text-xs font-semibold leading-tight whitespace-nowrap" aria-label="Lancer le dé Gardien" title="Lancer le dé Gardien : N, E, S, W, X (reste sur place) ou face blanche (disparaît)" @click="roll('guardian')"><PictoIcon name="guardian" small />Dé Gardien</button>
     <p v-if="last" class="sr-only" role="status">Dernier lancer : {{ name(last) }}</p>
     <p v-if="error" class="shrink-0 text-red-300 text-sm" role="alert">{{ error }}</p>
     <Teleport to="body">
