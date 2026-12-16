@@ -160,7 +160,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           </template>
           <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm' : 'text-xs text-right leading-tight'" :title="g.extra"><template v-if="big">{{ g.extra }}</template><template v-else>{{ g.extraShort }}<span class="sr-only"> ({{ g.extra }})</span></template></dd>
           <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" :class="big ? '' : 'justify-end'" role="status">
-            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'text-sm leading-[18px]' : 'text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'text-sm leading-4' : 'text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
           <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
