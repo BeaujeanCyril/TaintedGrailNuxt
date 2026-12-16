@@ -104,25 +104,51 @@ const spokenEntry = computed(() => {
     }
   }
   if (hasRealConditions.value && checks.length) parts.push('Avant de choisir, vérifiez.')
-  parts.push(...checks)
-  const offered = choices.value.filter(e => e.text || e.outcomes.some(o => o.req))
-  if (offered.length) parts.push(offered.length > 1 ? 'Vos choix.' : 'Votre choix.')
-  offered.forEach((e, i) => {
-    const label = sentence(e.text)
-    parts.push((offered.length > 1 ? `Choix ${i + 1}. ` : '') + label)
-    for (const o of e.outcomes) {
-      const req = sentence(o.req)
-      if (req && req !== label) parts.push(req)
-    }
-  })
+  parts.push(...checks, spokenOptions.value)
   return parts.filter(Boolean).join(' ')
 })
-const canRead = computed(() => speech.supported.value && (isEntry.value || !!props.modal || isBookVerse.value) && spokenEntry.value.length > 0)
+// La liste des choix, dite en une phrase : « Différents choix s'offrent à vous. Vous pouvez : A, ou B, ou C. »
+// Chaque choix est son intitulé, suivi de son prérequis si le réglage le demande (coupé par défaut : c'est la
+// part « règles », hors du récit) ; son résultat n'est jamais dit avant d'être choisi. Un choix sans intitulé
+// n'a que son prérequis pour se nommer : il est alors toujours dit.
+const bare = (text: string | null | undefined) => speakableGameText(text).replace(/[\s.,;:–-]+$/, '')
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+const spokenOptions = computed(() => {
+  const items: string[] = []
+  for (const e of choices.value) {
+    const label = bare(e.text)
+    const reqs = e.outcomes.map(o => bare(o.req)).filter(r => r && r !== label)
+    const item = [label, ...(speech.readReqs.value || !label ? reqs.map(lower) : [])].filter(Boolean).join(', ')
+    if (item) items.push(item)
+  }
+  if (!items.length) return ''
+  return items.length === 1 ? `Un seul choix s'offre à vous : ${items[0]}.` : `Différents choix s'offrent à vous. Vous pouvez : ${items.join(', ou ')}.`
+})
+// Ce qu'il faut vérifier avant de choisir fait partie de la liste : ces conditions mènent ailleurs elles aussi
+const spokenChoices = computed(() => {
+  const checks: string[] = []
+  for (const e of conditions.value) {
+    // Une suite sans exigence n'est dite que si son intitulé porte une condition (pas un simple « Continuer. »)
+    if (isPlainStep(e) && (!e.text || isBareContinue(e.text))) continue
+    const said = sentence(e.text)
+    if (said) checks.push(said)
+    for (const o of e.outcomes) {
+      const req = sentence(o.req)
+      if (req && req !== said) checks.push(req)
+    }
+  }
+  return [checks.length ? 'Avant de choisir, vérifiez.' : '', ...checks, spokenOptions.value].filter(Boolean).join(' ')
+})
+const canReadText = computed(() => (isEntry.value || !!props.modal || isBookVerse.value) && spokenEntry.value.length > 0)
+const canReadChoices = computed(() => spokenOptions.value.length > 0)
+const canRead = computed(() => speech.supported.value && (canReadText.value || canReadChoices.value))
 const readLabel = computed(() => isBookVerse.value ? '▶ Lire l\'entrée' : props.modal ? '▶ Lire le texte' : '▶ Lire la description')
-function toggleReading() {
-  if (speech.speaking.value) return speech.stop()
-  readAloud.value = true
-  speech.speak(spokenEntry.value)
+const reading = ref<'text' | 'choices' | null>(null) // ce que la voix est en train de dire
+function toggleReading(what: 'text' | 'choices') {
+  if (speech.speaking.value && reading.value === what) return speech.stop()
+  reading.value = what
+  if (what === 'text') readAloud.value = true
+  speech.speak(what === 'text' ? spokenEntry.value : spokenChoices.value)
 }
 
 // Fil de la lecture sur place : les versets ouverts, et celui qu'on regarde
@@ -399,13 +425,23 @@ watch(() => [props.game, props.location, currentId.value], async () => {
       <!-- Essai : lecture par la voix de l'appareil, avec le choix de la voix et de la vitesse (gardé sur l'appareil) -->
       <div v-if="canRead" class="mb-3 flex flex-wrap items-center gap-2">
         <button
+            v-if="canReadText"
             type="button"
             class="min-h-[44px] px-4 rounded-lg text-sm font-semibold border"
-            :class="speech.speaking.value ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
-            :aria-pressed="speech.speaking.value"
+            :class="speech.speaking.value && reading === 'text' ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
+            :aria-pressed="speech.speaking.value && reading === 'text'"
             title="Lecture par la voix de l'appareil"
-            @click="toggleReading"
-        >{{ speech.speaking.value ? '■ Arrêter la lecture' : readLabel }}</button>
+            @click="toggleReading('text')"
+        >{{ speech.speaking.value && reading === 'text' ? '■ Arrêter la lecture' : readLabel }}</button>
+        <button
+            v-if="canReadChoices"
+            type="button"
+            class="min-h-[44px] px-4 rounded-lg text-sm font-semibold border"
+            :class="speech.speaking.value && reading === 'choices' ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
+            :aria-pressed="speech.speaking.value && reading === 'choices'"
+            title="La voix de l'appareil énumère les choix offerts, sans leur résultat"
+            @click="toggleReading('choices')"
+        >{{ speech.speaking.value && reading === 'choices' ? '■ Arrêter la lecture' : '▶ Lire les choix' }}</button>
         <select
             v-if="speech.voices.value.length > 1"
             class="min-h-[44px] max-w-[16rem] px-2 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200"
@@ -426,6 +462,10 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         >
           <option v-for="r in SPEECH_RATES" :key="r.value" :value="r.value">{{ r.label }}</option>
         </select>
+        <label v-if="canReadChoices" class="min-h-[44px] px-2 flex items-center gap-2 text-sm text-stone-200 cursor-pointer" title="Coupé : la voix ne dit que l'intitulé des choix">
+          <input type="checkbox" class="w-5 h-5 accent-amber-500" :checked="speech.readReqs.value" @change="speech.setReadReqs(($event.target as HTMLInputElement).checked)" />
+          Lire aussi les prérequis des choix
+        </label>
       </div>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />

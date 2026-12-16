@@ -12,6 +12,7 @@ export const SPEECH_RATES = [
 
 const VOICE_KEY = 'tg-speech-voice'
 const RATE_KEY = 'tg-speech-rate'
+const REQS_KEY = 'tg-speech-reqs'
 const REGIONS: Record<string, string> = { fr: 'France', ca: 'Canada', be: 'Belgique', ch: 'Suisse', lu: 'Luxembourg' }
 
 function stored(key: string): string | null {
@@ -35,6 +36,7 @@ export function useSpeech(lang = 'fr-FR') {
   const voices = ref<SpeechVoice[]>([]) // voix françaises de cet appareil, les meilleures d'abord
   const voiceName = ref('') // nom de la voix retenue
   const rate = ref(1)
+  const readReqs = ref(false) // dire aussi les prérequis des choix : coupé par défaut, ils sortent du récit
   let available: SpeechSynthesisVoice[] = []
   let voice: SpeechSynthesisVoice | null = null
   let run = 0 // numéro de la lecture en cours : une file abandonnée ne doit plus rien changer
@@ -112,6 +114,10 @@ export function useSpeech(lang = 'fr-FR') {
     store(VOICE_KEY, found.name)
     restartIfSpeaking()
   }
+  function setReadReqs(value: boolean) {
+    readReqs.value = value
+    store(REQS_KEY, value ? '1' : '0')
+  }
   function setRate(value: number) {
     if (!SPEECH_RATES.some(r => r.value === value)) return
     rate.value = value
@@ -123,6 +129,7 @@ export function useSpeech(lang = 'fr-FR') {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return
     const keptRate = Number(stored(RATE_KEY))
     if (SPEECH_RATES.some(r => r.value === keptRate)) rate.value = keptRate
+    readReqs.value = stored(REQS_KEY) === '1'
     pickVoice()
     // les voix arrivent souvent après coup
     window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice)
@@ -133,5 +140,5 @@ export function useSpeech(lang = 'fr-FR') {
     stop()
   })
 
-  return { supported, speaking, voices, voiceName, rate, speak, stop, setVoice, setRate }
+  return { supported, speaking, voices, voiceName, rate, readReqs, speak, stop, setVoice, setRate, setReadReqs }
 }
