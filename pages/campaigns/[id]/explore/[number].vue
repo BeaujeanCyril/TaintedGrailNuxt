@@ -19,6 +19,7 @@ const { tablet, optionsOpen } = useTabletMode()
 const chapterMove = useChapterMove()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
+const removalOpen = ref(false) // volet « Lieu retiré de la partie ? », ouvert depuis la ligne d'outils
 // Les noms des personnages de la campagne ressortent dans la fiche et le journal
 provideNameHighlights(() => campaign.value)
 // Un statut ou une carte Secret cités disent s'ils sont détenus
@@ -54,7 +55,7 @@ onMounted(load)
       </div>
     </header>
 
-    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4 max-w-4xl" :class="tablet ? 'py-4' : 'py-8'">
+    <main v-if="campaign && !isNaN(number)" class="container mx-auto px-4" :class="tablet ? 'py-4 max-w-4xl xl:max-w-[1100px]' : 'py-8 max-w-4xl'">
       <div v-if="replacedBy" class="mb-6 p-4 bg-red-900/30 border border-red-700 rounded-xl flex flex-wrap items-center justify-between gap-3">
         <p class="text-red-200">
           <span class="font-semibold">Lieu retiré.</span>
@@ -66,16 +67,20 @@ onMounted(load)
             class="min-h-[44px] px-4 flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
         >Aller au lieu {{ replacedBy }}</NuxtLink>
       </div>
-      <!-- Retirer ce lieu de la partie, ou le remettre en jeu : sur le lieu lui-même -->
-      <details v-if="game.hasReplacements && number !== BOOK_OF_SECRETS" class="mb-4" :open="!!replacedBy">
-        <summary class="min-h-[44px] inline-flex items-center px-3 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200 cursor-pointer">Lieu retiré de la partie ?</summary>
-        <div class="mt-2 p-3 bg-stone-800/60 border border-stone-700 rounded-lg">
-          <CampaignLocationRemoval :campaign-id="campaignId" :number="number" :replacements="campaign.replacements" @changed="load" />
-        </div>
-      </details>
-
-      <!-- Chapitre et partie en cours, et « Fin de partie de chapitre » ; écoute aussi les cartes de chapitre citées dans les textes -->
-      <ChapterMoveHost :campaign-id="campaignId" bar />
+      <!-- Une seule ligne d'outils : lieu retiré de la partie ?, chapitre et partie en cours, « Fin de partie de chapitre » -->
+      <div class="mb-3 px-3 py-1 flex flex-wrap items-center gap-2 bg-stone-800/60 border border-stone-700 rounded-xl">
+        <!-- Retirer ce lieu de la partie, ou le remettre en jeu : sur le lieu lui-même -->
+        <button
+            v-if="game.hasReplacements && number !== BOOK_OF_SECRETS" type="button"
+            class="min-h-[44px] px-3 bg-stone-800 hover:bg-stone-700 border border-stone-500 rounded-lg text-sm text-stone-200"
+            :aria-expanded="removalOpen || !!replacedBy" @click="removalOpen = !removalOpen"
+        >{{ removalOpen || replacedBy ? '▾' : '▸' }} Lieu retiré de la partie ?</button>
+        <!-- Chapitre et partie en cours ; écoute aussi les cartes de chapitre citées dans les textes -->
+        <ChapterMoveHost :campaign-id="campaignId" bar inline />
+      </div>
+      <div v-if="game.hasReplacements && number !== BOOK_OF_SECRETS && (removalOpen || replacedBy)" class="mb-3 p-3 bg-stone-800/60 border border-stone-700 rounded-lg">
+        <CampaignLocationRemoval :campaign-id="campaignId" :number="number" :replacements="campaign.replacements" @changed="load" />
+      </div>
       <!-- Le Livre des Secrets n'est pas un lieu : pas de fiche ni d'illustration -->
       <GameLocationCard v-if="number !== BOOK_OF_SECRETS" :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />

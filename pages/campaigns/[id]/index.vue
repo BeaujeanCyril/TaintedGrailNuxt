@@ -112,8 +112,8 @@ onUnmounted(() => {
 
         <!-- ÉQUIPE : ce qu'on fait pendant la partie, puis les personnages -->
         <section aria-label="Équipe">
-          <div v-if="campaign.characters.length" class="mb-5 p-3 bg-stone-800/60 border border-stone-700 rounded-xl">
-            <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-stone-300">Pendant la partie</h2>
+          <div v-if="campaign.characters.length" class="p-3 bg-stone-800/60 border border-stone-700 rounded-xl" :class="tablet ? 'mb-3 !py-2' : 'mb-5'">
+            <h2 :class="tablet ? 'sr-only' : 'mb-2 text-sm font-semibold uppercase tracking-wide text-stone-300'">Pendant la partie</h2>
             <CampaignTools play :campaign="(campaign as any)" @changed="loadCampaign" />
           </div>
 

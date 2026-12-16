@@ -7,7 +7,7 @@ import { useCampaignSync } from '~/composables/useCampaignSync'
 import { chapterMoveFromEvent } from '~/utils/gameText'
 import { getGame, chapterPlace } from '~/utils/games'
 
-const props = defineProps<{ campaignId: number; bar?: boolean }>()
+const props = defineProps<{ campaignId: number; bar?: boolean; inline?: boolean }>()
 const { request, open, close } = useChapterMove()
 const campaign = ref<any | null>(null)
 const showEnd = ref(false)
@@ -46,8 +46,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="bar && campaign && game.chapters.length" class="mb-4 px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-stone-800/60 border border-stone-700 rounded-xl">
-    <p class="text-stone-200">Vous jouez : <strong class="text-white">{{ chapterPlace(campaign.currentChapter, campaign.chapterPart) }}</strong></p>
+  <div v-if="bar && campaign && game.chapters.length" :class="inline ? 'flex flex-wrap items-center gap-2 flex-1 min-w-0 justify-between' : 'mb-4 px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-stone-800/60 border border-stone-700 rounded-xl'">
+    <p class="text-stone-200 text-sm">Vous jouez : <strong class="text-white">{{ chapterPlace(campaign.currentChapter, campaign.chapterPart) }}</strong></p>
     <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-400 rounded-lg font-semibold" @click="open()">Fin de partie de chapitre</button>
   </div>
   <ChapterPartModal

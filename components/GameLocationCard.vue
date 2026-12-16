@@ -4,6 +4,7 @@
 import { getGame } from '~/utils/games'
 import { gameLinkFromClick, renderGameText } from '~/utils/gameText'
 import type { VerseTarget } from '~/utils/journal'
+import { useTabletMode } from '~/composables/useTabletMode'
 
 interface GameLocation {
   game: string
@@ -31,6 +32,9 @@ function openLink(event: Event) {
 const location = ref<GameLocation | null>(null)
 const opened = ref<Record<string, boolean>>({})
 const zoomed = ref(false) // illustration affichée en grand
+const { tablet } = useTabletMode()
+const banner = computed(() => tablet.value && !expanded.value) // tablette : bandeau d'environ 120 px, un toucher déplie la fiche
+const expanded = ref(false)
 const labels = computed(() => getGame(props.game).labels)
 
 const sections = computed(() => {
@@ -52,6 +56,7 @@ const TONES: Record<string, string> = {
 async function load() {
   opened.value = {}
   zoomed.value = false
+  expanded.value = false
   try {
     location.value = await $fetch<GameLocation>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
   } catch {
@@ -63,7 +68,16 @@ watch(() => [props.game, props.number], load, { immediate: true })
 </script>
 
 <template>
-  <div v-if="location" class="mb-6 bg-stone-800/60 border border-stone-700 rounded-xl overflow-hidden md:flex">
+  <!-- Tablette : bandeau compact (vignette, numéro, nom) pour laisser le texte et les choix à l'écran -->
+  <div v-if="location && banner" class="mb-3 bg-stone-800/60 border border-stone-700 rounded-xl overflow-hidden flex items-center gap-3 min-h-[88px]">
+    <img v-if="location.image" :src="`/content/${location.image}.jpg`" :alt="`Illustration du lieu ${location.number}`" loading="lazy" class="h-[88px] w-28 flex-shrink-0 object-cover" />
+    <div class="flex-1 min-w-0 py-2">
+      <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
+      <h2 class="text-lg font-bold text-white truncate">{{ location.name }}</h2>
+    </div>
+    <button type="button" class="min-h-[44px] px-4 mr-3 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm" :aria-expanded="false" @click="expanded = true">▸ Agrandir la fiche</button>
+  </div>
+  <div v-else-if="location" class="mb-6 bg-stone-800/60 border border-stone-700 rounded-xl overflow-hidden md:flex">
     <button
         v-if="location.image"
         type="button"
@@ -86,8 +100,13 @@ watch(() => [props.game, props.number], load, { immediate: true })
         @close="zoomed = false"
     />
     <div class="p-4 flex-1 min-w-0">
-      <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
-      <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <p class="text-xs uppercase tracking-wide text-stone-400">Lieu {{ location.number }}</p>
+          <h2 class="text-xl font-bold text-white mb-3">{{ location.name }}</h2>
+        </div>
+        <button v-if="tablet" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 border border-stone-500 rounded-lg text-sm" :aria-expanded="true" @click="expanded = false">▾ Réduire</button>
+      </div>
       <p v-if="!sections.length" class="text-sm text-stone-400">Ni menhir ni rêve dans ce lieu.</p>
       <div v-for="s in sections" :key="s.key" class="mb-2 border rounded-lg" :class="TONES[s.tone]">
         <button
