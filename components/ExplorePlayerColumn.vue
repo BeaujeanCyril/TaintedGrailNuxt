@@ -142,7 +142,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </span>
       </div>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0 rounded bg-black/30 border-2" :class="[big ? 'min-h-[36px]' : 'min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-col justify-center min-h-[36px]' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
                Hors plein écran : le libellé est écrit comme avant. -->
           <template v-if="big">
@@ -152,11 +152,11 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
             </div>
           </template>
           <template v-else>
-            <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
+            <dt class="col-span-2 flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
             <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm leading-none font-normal opacity-80">/{{ g.max }}</span></dd>
           </template>
-          <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm' : 'text-xs'">{{ g.extra }}</dd>
-          <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" role="status">
+          <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm' : 'col-span-2 text-xs'">{{ g.extra }}</dd>
+          <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" :class="big ? '' : 'justify-end'" role="status">
             <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'text-sm leading-[18px]' : 'text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
