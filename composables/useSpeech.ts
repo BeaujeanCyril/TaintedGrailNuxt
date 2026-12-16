@@ -13,6 +13,7 @@ export const SPEECH_RATES = [
 const VOICE_KEY = 'tg-speech-voice'
 const RATE_KEY = 'tg-speech-rate'
 const REQS_KEY = 'tg-speech-reqs'
+const AVAILABLE_KEY = 'tg-speech-available'
 const REGIONS: Record<string, string> = { fr: 'France', ca: 'Canada', be: 'Belgique', ch: 'Suisse', lu: 'Luxembourg' }
 
 function stored(key: string): string | null {
@@ -37,6 +38,7 @@ export function useSpeech(lang = 'fr-FR') {
   const voiceName = ref('') // nom de la voix retenue
   const rate = ref(1)
   const readReqs = ref(false) // dire aussi les prérequis des choix : coupé par défaut, ils sortent du récit
+  const onlyAvailable = ref(true) // ne lire que les choix que les verdicts ne jugent pas impossibles : coché par défaut
   let available: SpeechSynthesisVoice[] = []
   let voice: SpeechSynthesisVoice | null = null
   let run = 0 // numéro de la lecture en cours : une file abandonnée ne doit plus rien changer
@@ -118,6 +120,10 @@ export function useSpeech(lang = 'fr-FR') {
     readReqs.value = value
     store(REQS_KEY, value ? '1' : '0')
   }
+  function setOnlyAvailable(value: boolean) {
+    onlyAvailable.value = value
+    store(AVAILABLE_KEY, value ? '1' : '0')
+  }
   function setRate(value: number) {
     if (!SPEECH_RATES.some(r => r.value === value)) return
     rate.value = value
@@ -130,6 +136,7 @@ export function useSpeech(lang = 'fr-FR') {
     const keptRate = Number(stored(RATE_KEY))
     if (SPEECH_RATES.some(r => r.value === keptRate)) rate.value = keptRate
     readReqs.value = stored(REQS_KEY) === '1'
+    onlyAvailable.value = stored(AVAILABLE_KEY) !== '0'
     pickVoice()
     // les voix arrivent souvent après coup
     window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice)
@@ -140,5 +147,5 @@ export function useSpeech(lang = 'fr-FR') {
     stop()
   })
 
-  return { supported, speaking, voices, voiceName, rate, readReqs, speak, stop, setVoice, setRate, setReadReqs }
+  return { supported, speaking, voices, voiceName, rate, readReqs, onlyAvailable, speak, stop, setVoice, setRate, setReadReqs, setOnlyAvailable }
 }

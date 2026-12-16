@@ -5,6 +5,7 @@
 import { renderGameText, speakableGameText } from '~/utils/gameText'
 import { BOOK_OF_SECRETS, isBookLocation, type VerseTarget } from '~/utils/journal'
 import { judgeRequirement, type Judgement } from '~/utils/verdicts'
+import { choiceState, spokenChoicesSentence } from '~/utils/spokenChoices'
 
 interface Outcome {
   req: string | null
@@ -133,17 +134,15 @@ const spokenEntry = computed(() => {
 // n'a que son prérequis pour se nommer : il est alors toujours dit.
 const bare = (text: string | null | undefined) => speakableGameText(text).replace(/[\s.,;:–-]+$/, '')
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
-const spokenOptions = computed(() => {
-  const items: string[] = []
-  for (const e of choices.value) {
-    const label = bare(e.text)
-    const reqs = e.outcomes.map(o => bare(o.req)).filter(r => r && r !== label)
-    const item = [label, ...(speech.readReqs.value || !label ? reqs.map(lower) : [])].filter(Boolean).join(', ')
-    if (item) items.push(item)
-  }
-  if (!items.length) return ''
-  return items.length === 1 ? `Un seul choix s'offre à vous : ${items[0]}.` : `Différents choix s'offrent à vous. Vous pouvez : ${items.join(', ou ')}.`
-})
+const spokenOptions = computed(() => spokenChoicesSentence(
+  choices.value.map((e, i) => ({
+    label: bare(e.text),
+    reqs: e.outcomes.map(o => bare(o.req)).filter(r => r && r !== bare(e.text)).map(lower),
+    // Sans verdict (verdicts coupés, ou pas encore calculés) : state null, tous les choix sont lus comme avant
+    state: choiceState(e.outcomes.map((_, j) => verdicts.value.get(`1-${i}-${j}`)?.state))
+  })),
+  { readReqs: speech.readReqs.value, onlyAvailable: speech.onlyAvailable.value }
+))
 // Ce qu'il faut vérifier avant de choisir fait partie de la liste : ces conditions mènent ailleurs elles aussi
 const spokenChoices = computed(() => {
   const checks: string[] = []
@@ -485,6 +484,10 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         <label v-if="canReadChoices" class="min-h-[44px] px-2 flex items-center gap-2 text-sm text-stone-200 cursor-pointer" title="Coupé : la voix ne dit que l'intitulé des choix">
           <input type="checkbox" class="w-5 h-5 accent-amber-500" :checked="speech.readReqs.value" @change="speech.setReadReqs(($event.target as HTMLInputElement).checked)" />
           Lire aussi les prérequis des choix
+        </label>
+        <label v-if="canReadChoices && holdings?.verdicts" class="min-h-[44px] px-2 flex items-center gap-2 text-sm text-stone-200 cursor-pointer" title="Coché : la voix ne lit pas les choix jugés impossibles pour l'instant, et dit combien elle en laisse. Tout reste affiché à l'écran.">
+          <input type="checkbox" class="w-5 h-5 accent-amber-500" :checked="speech.onlyAvailable.value" @change="speech.setOnlyAvailable(($event.target as HTMLInputElement).checked)" />
+          Ne lire que les choix disponibles
         </label>
       </div>
       <label v-if="holdings?.verdicts && (conditions.length || choices.length)" class="mb-3 min-h-[44px] px-2 inline-flex items-center gap-2 text-sm text-stone-200 cursor-pointer" title="Sous chaque choix, dit si les prérequis sont remplis. Le texte reste affiché tel quel.">
