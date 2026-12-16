@@ -41,7 +41,7 @@ useEscape(() => emit('close'))
             v-if="props.revealed && props.image"
             :src="`/content/${props.image}.jpg`"
             :alt="`Illustration : ${props.name}`"
-            class="mb-3 mx-auto rounded-lg object-contain max-w-full max-h-[44dvh]"
+            class="mb-3 mx-auto rounded-lg object-contain max-w-full max-h-[64dvh]"
         />
         <div class="flex flex-wrap gap-2">
           <NuxtLink
