@@ -160,8 +160,8 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       </dl>
       <!-- Ressources : pictogrammes et valeurs, sans libellé écrit ; une valeur à 0 reste là, atténuée -->
       <ul v-if="resources.length" class="grid gap-x-0.5 gap-y-0.5 px-0.5 py-0.5 rounded bg-black/30" :class="resources.length === 4 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ressources">
-        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5" :class="[big ? 'min-h-[28px]' : 'min-h-[22px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
-          <ResourceIcon :name="r.key" class="w-[18px] h-[18px] flex-shrink-0" />
+        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5" :class="[big ? 'min-h-[30px]' : 'min-h-[22px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
+          <ResourceIcon :name="r.key" class="flex-shrink-0" :class="big ? 'w-[24px] h-[24px]' : 'w-[20px] h-[20px]'" />
           <span class="font-bold text-base leading-none">{{ c[r.key] ?? 0 }}</span>
           <span class="sr-only">{{ r.label }}</span>
         </li>
