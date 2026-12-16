@@ -142,18 +142,18 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </span>
       </div>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0.5 rounded bg-black/30 border-2" :class="['min-h-[44px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0 rounded bg-black/30 border-2" :class="[big ? 'min-h-[36px]' : 'min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
                Hors plein écran : le libellé est écrit comme avant. -->
           <template v-if="big">
             <div class="flex items-center gap-1.5">
               <dt class="flex-shrink-0"><GameIcon :name="g.icon" :label="g.label" class="!w-7 !h-7" /></dt>
-              <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-base font-normal opacity-80">/{{ g.max }}</span></dd>
+              <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-base leading-none font-normal opacity-80">/{{ g.max }}</span></dd>
             </div>
           </template>
           <template v-else>
             <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
-            <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
+            <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm leading-none font-normal opacity-80">/{{ g.max }}</span></dd>
           </template>
           <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm' : 'text-xs'">{{ g.extra }}</dd>
           <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" role="status">
