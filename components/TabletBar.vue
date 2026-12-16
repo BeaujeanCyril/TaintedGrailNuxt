@@ -60,11 +60,17 @@ const tabs = computed(() => [
 <template>
   <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous -->
   <div v-if="!hidden" class="tablet-bar-space" aria-hidden="true" />
-  <TabletOptionsDrawer v-if="!ownDrawer && !hidden" />
+  <!-- Le volet reste disponible en plein écran : le bouton flottant « Options » l'ouvre -->
+  <TabletOptionsDrawer v-if="!ownDrawer" />
   <!-- Plein écran : plus de barre, seulement l'autre vue et le bouton qui la ramène -->
   <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Plein écran">
     <!-- Boutons propres à l'écran (par exemple « Afficher les fiches ») -->
     <slot name="full" />
+    <!-- Ce que la barre cachée emporte avec elle (outils de jeu, chapitre, historique) reste à portée -->
+    <button type="button" class="min-h-[44px] px-4 flex items-center gap-2 rounded-lg bg-stone-900 border-2 text-white font-semibold shadow-lg" :class="optionsOpen ? 'border-white underline' : 'border-stone-400'" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h2m4 0h10M4 18h10m4 0h2M14 4v4M6 10v4M14 16v4" /></svg>
+      Options
+    </button>
     <NuxtLink v-for="o in others" :key="o.to" :to="o.to" class="min-h-[44px] px-4 flex items-center rounded-lg bg-stone-900 border-2 border-white text-white font-semibold shadow-lg">{{ o.label }}</NuxtLink>
     <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" aria-pressed="true" @click="setFull(false)">Quitter le plein écran</button>
   </div>

@@ -15,7 +15,8 @@ interface Campaign {
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const number = computed(() => parseInt(route.params.number as string))
-const { tablet } = useTabletMode()
+const { tablet, optionsOpen } = useTabletMode()
+const chapterMove = useChapterMove()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
 // Les noms des personnages de la campagne ressortent dans la fiche et le journal
@@ -79,6 +80,11 @@ onMounted(load)
       <GameLocationCard v-if="number !== BOOK_OF_SECRETS" :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />
     </main>
-    <TabletBar v-if="tablet" :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" />
+    <!-- Volet Options de la tablette : les outils de jeu restent à portée pendant la lecture, y compris en plein écran -->
+    <TabletOptionsDrawer v-if="tablet && campaign">
+      <button v-if="game.chapters.length && (campaign as any).currentChapter" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white" @click="optionsOpen = false; chapterMove.open()">Fin de partie de chapitre</button>
+      <CampaignTools :campaign="(campaign as any)" compact play @changed="load" />
+    </TabletOptionsDrawer>
+    <TabletBar v-if="tablet" :campaign-id="campaignId" :active="number === BOOK_OF_SECRETS ? 'secrets' : 'explore'" own-drawer />
   </div>
 </template>

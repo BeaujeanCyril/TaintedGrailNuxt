@@ -10,7 +10,9 @@ const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
-const { tablet, barHidden } = useTabletMode()
+const { tablet, barHidden, optionsOpen } = useTabletMode()
+// « Fin de partie de chapitre » : la fenêtre est tenue par le plateau (ChapterMoveHost)
+const chapterMove = useChapterMove()
 // Fiches réduites des personnages sur les côtés du plateau : deux à gauche, deux à droite.
 // Le choix d'affichage est propre à l'appareil.
 const SHEETS_KEY = 'tg-explore-sheets'
@@ -96,6 +98,7 @@ async function open() {
                 <p v-if="openError" class="text-red-300 text-sm">{{ openError }}</p>
               </form>
               <button v-if="team.length" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white" :aria-pressed="sheets" @click="setSheets(!sheets)">{{ sheetsLabel }}</button>
+              <button v-if="game.chapters.length && (campaign as any).currentChapter" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white" @click="optionsOpen = false; chapterMove.open()">Fin de partie de chapitre</button>
             <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
             </template>
           </BoardGrid>

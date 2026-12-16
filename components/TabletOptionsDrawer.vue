@@ -5,11 +5,17 @@
 import { useFullscreen } from '~/composables/useFullscreen'
 import { useTabletMode } from '~/composables/useTabletMode'
 
-const { optionsOpen, setTablet } = useTabletMode()
+const { optionsOpen, setTablet, barHidden, setBarHidden } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
 // Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
 const route = useRoute()
 const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
+
+// Barre du bas cachée (plein écran de l'appli) : la ramener, et quitter le plein écran du navigateur avec
+async function showBar() {
+  setBarHidden(false)
+  if (supported.value && fullscreen.value) await toggleFullscreen()
+}
 
 useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
 </script>
@@ -28,7 +34,8 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
       <div class="options-list">
         <slot />
         <NuxtLink v-if="campaignLink" :to="campaignLink" class="option option-link" @click="optionsOpen = false">Campagne : chapitre, sauvegardes, automatismes</NuxtLink>
-        <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
+        <button v-if="barHidden" type="button" class="option" @click="showBar">Quitter le plein écran : ramener la barre du bas</button>
+        <button v-else-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
         <button type="button" class="option" @click="optionsOpen = false; setTablet(false)">Revenir à la vue classique</button>
