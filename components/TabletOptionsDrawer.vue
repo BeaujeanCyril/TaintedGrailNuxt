@@ -49,6 +49,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
         <button type="button" class="option" title="Recharger la page (équivalent de F5)" @click="reload">Rafraîchir la page</button>
+        <InstallApp />
         <NuxtLink to="/diagnostic" class="option option-link" title="Résolution, densité et zone utile de cet écran" @click="optionsOpen = false">Diagnostic de l'écran</NuxtLink>
         <NuxtLink to="/" class="option option-link" @click="optionsOpen = false">Changer de campagne</NuxtLink>
         <!-- Lien normal : on quitte l'appli sans se déconnecter -->

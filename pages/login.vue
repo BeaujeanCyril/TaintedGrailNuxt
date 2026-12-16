@@ -83,6 +83,8 @@ async function submit() {
 
       <p v-if="error" class="mt-3 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">{{ error }}</p>
 
+      <InstallApp class="mt-4" />
+
       <details class="mt-6 border-t border-stone-700 pt-4">
         <summary class="cursor-pointer min-h-[44px] flex items-center text-sm text-stone-400">Accès de secours par mot de passe (temporaire)</summary>
         <form class="mt-2" @submit.prevent="submit">
