@@ -106,7 +106,12 @@ useEscape(() => emit('close'))
                 <span class="text-sm text-stone-300">{{ c.food.from < 1 ? 'pas de nourriture' : c.eatUseful ? 'mange 1 nourriture' : "mange 1 nourriture (n'y gagnerait rien)" }}</span>
               </label>
               <p class="text-sm text-stone-200">
-                Énergie {{ delta(c.energy) }}<template v-if="c.exhausted"> (épuisé)</template> · Santé {{ delta(c.health) }} · Terreur {{ delta(c.terror) }} · Nourriture {{ delta(c.food) }}
+                <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span class="inline-flex items-center gap-1"><StatIcon name="energy" label="Énergie" />{{ delta(c.energy) }}<template v-if="c.exhausted"> (épuisé)</template></span>
+                  <span class="inline-flex items-center gap-1"><StatIcon name="health" label="Santé" />{{ delta(c.health) }}</span>
+                  <span class="inline-flex items-center gap-1"><StatIcon name="terror" label="Terreur" />{{ delta(c.terror) }}</span>
+                  <span class="inline-flex items-center gap-1"><StatIcon name="food" label="Nourriture" />{{ delta(c.food) }}</span>
+                </span>
               </p>
             </li>
           </ul>
@@ -139,14 +144,19 @@ useEscape(() => emit('close'))
             <p v-if="!dawn.menhirs.length" class="mb-2 text-sm text-stone-300">Aucun menhir actif.</p>
             <ul class="mb-3 space-y-1 text-sm">
               <li v-for="m in dawn.menhirs" :key="m.id">
-                Menhir{{ m.location ? ` du lieu ${m.location}` : '' }} :
+                <StatIcon name="menhir" label="Menhir" />{{ m.location ? ` lieu ${m.location}` : '' }} :
                 <strong v-if="m.extinguished">il s'éteint, le Wyrd recouvre les lieux qu'il éclairait</strong>
                 <template v-else>cadran {{ m.from }} → {{ m.to }}<template v-if="m.to === 0"> (dernière journée)</template></template>
               </li>
             </ul>
             <ul class="mb-3 space-y-1 text-sm">
               <li v-for="c in dawn.characters" :key="c.id" class="p-2 rounded-lg border-2 border-stone-300 bg-stone-700">
-                <strong>{{ c.name }} est sous le Wyrd</strong> (lieu {{ c.from }}) : Santé {{ delta(c.health) }}, Terreur {{ delta(c.terror) }}<template v-if="c.energy && c.energy.from !== c.energy.to">, Énergie {{ delta(c.energy) }} (elle suit la santé)</template>.
+                <strong>{{ c.name }} est sous le Wyrd</strong> (lieu {{ c.from }}) :
+                <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1 align-middle">
+                  <span class="inline-flex items-center gap-1"><StatIcon name="health" label="Santé" />{{ delta(c.health) }}</span>
+                  <span class="inline-flex items-center gap-1"><StatIcon name="terror" label="Terreur" />{{ delta(c.terror) }}</span>
+                  <span v-if="c.energy && c.energy.from !== c.energy.to" class="inline-flex items-center gap-1"><StatIcon name="energy" label="Énergie" />{{ delta(c.energy) }} (elle suit la santé)</span>
+                </span>.
                 <template v-if="c.movedTo !== null"> Déplacé vers le lieu {{ c.movedTo }}.</template>
                 <template v-else> Plus aucun menhir actif : il reste sur place.</template>
               </li>
