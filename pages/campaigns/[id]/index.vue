@@ -115,11 +115,8 @@ onUnmounted(() => {
 
         <!-- ÉQUIPE : ce qu'on fait pendant la partie, puis les personnages -->
         <section aria-label="Équipe">
-          <div v-if="campaign.characters.length" class="p-3 bg-stone-800/60 border border-stone-700 rounded-xl mb-3 !py-2">
-            <h2 class="sr-only">Pendant la partie</h2>
-            <CampaignTools play :campaign="(campaign as any)" @changed="loadCampaign" />
-          </div>
-
+          <!-- Les outils de la partie (fin de journée, actions et dons, gains et pertes, lancers, historique) sont dans la
+               barre du haut d'Exploration (plein écran) et dans le volet Options : plus de rangée en double ici -->
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-xl font-bold text-amber-400">Personnages ({{ campaign.characters.length }}/{{ MAX_CHARACTERS }})</h2>
             <div class="flex flex-wrap items-center gap-2">
@@ -184,6 +181,10 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <TabletBar :campaign-id="campaignId" active="save" />
+    <!-- Volet Options : les outils de la partie y restent à portée depuis cette page -->
+    <TabletOptionsDrawer v-if="campaign">
+      <CampaignTools :campaign="(campaign as any)" compact play @changed="loadCampaign" />
+    </TabletOptionsDrawer>
+    <TabletBar :campaign-id="campaignId" active="save" :own-drawer="!!campaign" />
   </div>
 </template>

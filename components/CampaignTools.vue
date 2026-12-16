@@ -29,7 +29,8 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
 
 <template>
   <div v-if="campaign.characters.length" class="flex gap-2" :class="bar ? 'items-center' : compact ? 'flex-col' : 'flex-wrap items-start'">
-    <button v-if="on('day') && bar" type="button" :class="barTool" aria-label="Fin de journée" :title="campaign.dayPhase === 'dusk' ? 'Fin de journée : aube à faire' : 'Fin de journée'" @click="open = 'day'"><PictoIcon name="day" small />Fin de journée</button>
+    <!-- Au crépuscule validé, le libellé dit l'étape à faire (même ligne, la barre ne grandit pas) ; bordure blanche en plus, jamais la couleur seule -->
+    <button v-if="on('day') && bar" type="button" :class="[barTool, campaign.dayPhase === 'dusk' ? 'border-2 border-white' : '']" :aria-label="campaign.dayPhase === 'dusk' ? 'Fin de journée : aube à faire' : 'Fin de journée'" :title="campaign.dayPhase === 'dusk' ? 'Fin de journée : aube à faire' : 'Fin de journée'" @click="open = 'day'"><PictoIcon name="day" small />{{ campaign.dayPhase === 'dusk' ? 'Aube à faire' : 'Fin de journée' }}</button>
     <button v-else-if="on('day')" type="button" :class="tool" @click="open = 'day'">
       Fin de journée<template v-if="campaign.dayPhase === 'dusk'"> : aube à faire</template>
     </button>

@@ -27,6 +27,8 @@ function setSheets(on: boolean) {
 }
 const sheetsLabel = computed(() => (sheets.value ? 'Masquer les fiches' : 'Afficher les fiches'))
 const team = computed(() => (campaign.value?.characters ?? []) as any[])
+// Fiche complète d'un personnage (volet), ouverte en touchant le nom de sa fiche réduite
+const sheetId = ref<number | null>(null)
 const openNumber = ref('')
 const openError = ref('')
 import { BOOK_OF_SECRETS } from '~/utils/journal'
@@ -55,7 +57,7 @@ async function open() {
         </p>
         <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
         <div class="flex items-stretch gap-2">
-          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" />
+          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" @open-sheet="sheetId = $event" />
           <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="fullscreen ? 'h-[calc(100dvh-1rem)] min-h-[360px]' : 'h-[calc(100dvh-4.5rem-2px)] min-h-[360px]'" @changed="reload">
             <template #toolbar>
               <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
@@ -74,10 +76,11 @@ async function open() {
             <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
             </template>
           </BoardGrid>
-          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" />
+          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" :replacements="campaign.replacements" :location-names="gameLocations" @changed="reload" @open-sheet="sheetId = $event" />
         </div>
       </template>
     </main>
+    <CampaignCharacterSheetDrawer v-if="campaign && sheetId !== null" :campaign="(campaign as any)" :character-id="sheetId" :above-bar="!fullscreen" @close="sheetId = null" @changed="reload" />
     <!-- La barre se superpose au plateau et se cache d'elle-même : la mise en page ne bouge jamais. Un balayage de bas en haut la rappelle -->
     <!-- Barre du haut : plein écran seulement, descend d'un balayage de haut en bas sur une fiche du haut -->
     <TabletTopBar v-if="fullscreen && campaign" :campaign="campaign" :location-names="gameLocations" @changed="reload" />

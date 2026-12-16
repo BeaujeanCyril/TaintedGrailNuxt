@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Colonne étroite au bord du plateau d'Exploration : jusqu'à deux personnages l'un sous l'autre,
-// réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit ; les valeurs ne se modifient au toucher que si le groupe a coupé des automatismes. La fiche complète est dans « Joueurs ».
+// réduits à leur nom, leurs trois jauges et leurs caractéristiques. On lit ; les valeurs ne se modifient au toucher que si le groupe a coupé des automatismes. Toucher le nom ouvre la fiche complète du personnage (volet), la même que dans « Joueurs ».
 import { findCharacter, getGame, resolveLocation, TRAITS, type GameDef, type TraitKey, type ResourceKey } from '~/utils/games'
 import { TRAIT_PAIRS } from '~/utils/rules/progression'
 import { traitLeaders } from '~/utils/rules/traitLeaders'
@@ -15,7 +15,7 @@ type Gauged = { id: number; characterType: string; playerName?: string; energy: 
 const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
 const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
 const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null; reserveBar?: boolean; replacements?: { fromNumber: number; toNumber: number }[]; locationNames?: Record<number, { name?: string }> }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; 'open-sheet': [id: number] }>()
 // Plein écran du navigateur : seulement là, on gagne assez de hauteur pour retirer les libellés et agrandir le contenu.
 // Hors plein écran, la présentation compacte d'avant (libellés écrits, petites tailles) reste.
 const { fullscreen: big } = useFullscreen()
@@ -121,6 +121,8 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
     >
       <!-- Nom et lieu actuel : sur la même ligne si la place le permet, sinon le lieu passe dessous. La police du nom ne change jamais.
            Sans lieu, un repère invisible garde la même mise en page. -->
+      <!-- Toute l'en-tête (nom, lieu, joueur) se touche pour ouvrir la fiche complète ; un balayage ne vaut pas un toucher -->
+      <button type="button" class="block w-full text-left rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Ouvrir la fiche de ${c.characterType}`" title="Ouvrir la fiche complète" @click="emit('open-sheet', c.id)">
       <div class="flex flex-wrap items-center gap-x-1.5">
         <h3 class="font-bold leading-tight break-words" :class="big ? 'text-xl' : 'text-base'">{{ c.characterType }}</h3>
         <span
@@ -141,6 +143,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           Séparé
         </span>
       </div>
+      </button>
       <dl class="flex flex-col gap-1">
         <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-col justify-center min-h-[36px]' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
