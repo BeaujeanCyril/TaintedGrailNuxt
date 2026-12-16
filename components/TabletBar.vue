@@ -18,9 +18,10 @@ const HIDE_AFTER_MS = 2500
 // Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
 // finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
 const REVEAL_GUARD_MS = 400
-// Gestes de rappel, en plein écran : un balayage vertical (≥ 50 px, surtout droit, en moins de 700 ms) qui part d'une
-// fiche de personnage. De bas en haut sur une fiche de la moitié basse de l'écran : la barre du bas revient.
-// De haut en bas sur une fiche de la moitié haute : la barre du haut descend (TabletTopBar).
+// Gestes de la barre du bas et de la barre du haut, en plein écran : un balayage vertical (≥ 50 px, surtout droit,
+// en moins de 700 ms) qui part d'une fiche de personnage ou d'une des deux barres. Le sens décide, l'état de la barre aussi.
+//  - moitié basse (fiche du bas ou barre du bas) : de bas en haut montre la barre du bas, de haut en bas la cache
+//  - moitié haute (fiche du haut ou barre du haut) : de haut en bas montre la barre du haut, de bas en haut la cache
 const SWIPE_PX = 50
 const SWIPE_MAX_MS = 700
 // Le repli et le balayage ne valent qu'en plein écran du navigateur ; en dehors, la barre reste toujours
@@ -55,32 +56,58 @@ watch(optionsOpen, wake)
 function keepAwake() {
   if (autoHide.value && !barHidden.value) armTimer()
 }
-// Les fiches ne sont pas le plateau : leurs touchers ne servent qu'à toucher une valeur, aucun geste du plateau n'est concerné
-let swipe: { x: number; y: number; t: number; seat: 'top' | 'bottom' } | null = null
-function onTouchBegin(e: TouchEvent) {
-  const t = e.touches[0]
-  const onSheet = e.touches.length === 1 && (e.target as Element | null)?.closest?.('[data-player-column]')
-  swipe = onSheet ? { x: t.clientX, y: t.clientY, t: Date.now(), seat: t.clientY >= window.innerHeight / 2 ? 'bottom' : 'top' } : null
+// Les fiches et les barres ne sont pas le plateau : aucun geste du plateau n'est concerné
+type Seat = 'bottom' | 'top'
+let swipe: { x: number; y: number; t: number; seat: Seat; scroller: HTMLElement | null; scrollTop: number } | null = null
+// La fiche défile-t-elle vraiment ? (contenu plus haut que la fiche) : on suit son défilement pour ne pas le prendre pour un balayage
+function scrollerOf(el: Element): HTMLElement | null {
+  for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
+    const h = n as HTMLElement
+    if (h.scrollHeight > h.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(h).overflowY)) return h
+    if (h.hasAttribute('data-player-column')) break
+  }
+  return null
 }
+function onTouchBegin(e: TouchEvent) {
+  swipe = null
+  if (e.touches.length !== 1) return
+  const t = e.touches[0]
+  const target = e.target as Element | null
+  if (!target?.closest) return
+  const inBottomBar = !!target.closest('nav.tablet-bar')
+  const inTopBar = !!target.closest('header.tablet-top')
+  const onSheet = !!target.closest('[data-player-column]')
+  if (!inBottomBar && !inTopBar && !onSheet) return
+  const seat: Seat = inBottomBar ? 'bottom' : inTopBar ? 'top' : t.clientY >= window.innerHeight / 2 ? 'bottom' : 'top'
+  const scroller = onSheet ? scrollerOf(target) : null
+  swipe = { x: t.clientX, y: t.clientY, t: Date.now(), seat, scroller, scrollTop: scroller?.scrollTop ?? 0 }
+}
+function hideBottom() { if (!optionsOpen.value) barHidden.value = true }
 function onTouchTrack(e: TouchEvent) {
   if (!swipe) return
   if (e.touches.length !== 1) { swipe = null; return }
+  if (swipe.scroller && swipe.scroller.scrollTop !== swipe.scrollTop) { swipe = null; return }
   const t = e.touches[0]
-  const dy = swipe.seat === 'bottom' ? swipe.y - t.clientY : t.clientY - swipe.y
+  const up = swipe.y - t.clientY // > 0 : vers le haut
   const dx = Math.abs(t.clientX - swipe.x)
   if (Date.now() - swipe.t > SWIPE_MAX_MS) { swipe = null; return }
-  if (dy >= SWIPE_PX) {
-    if (dy > 1.5 * dx) { if (swipe.seat === 'bottom') wake(); else topVisible.value = true }
-    swipe = null
+  if (Math.abs(up) < SWIPE_PX) return
+  if (Math.abs(up) > 1.5 * dx) {
+    if (swipe.seat === 'bottom') { if (up > 0) { if (barHidden.value) wake() } else if (!barHidden.value) hideBottom() }
+    else if (up < 0) { if (!topVisible.value) topVisible.value = true } else if (topVisible.value) topVisible.value = false
   }
+  swipe = null
 }
 function onTouchStop() { swipe = null }
-// Recours au clavier : flèche haut = barre du bas, flèche bas = barre du haut, hors d'un champ de saisie
+// Recours au clavier, hors d'un champ de saisie. Flèche haut : cache la barre du haut si elle est visible, sinon
+// montre la barre du bas. Flèche bas : cache la barre du bas si elle est visible, sinon montre la barre du haut.
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
   const el = e.target as HTMLElement | null
   if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
-  if (e.key === 'ArrowUp') { if (barHidden.value) wake() } else topVisible.value = true
+  if (e.key === 'ArrowUp') { if (topVisible.value) topVisible.value = false; else if (barHidden.value) wake() }
+  else if (!barHidden.value) hideBottom()
+  else topVisible.value = true
 }
 // Le clic qui termine le toucher de réveil est avalé : il tombait sur un onglet apparu sous le doigt
 function onNavClick(e: Event) {
