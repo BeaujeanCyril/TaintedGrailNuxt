@@ -10,16 +10,20 @@ const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'se
 const { optionsOpen, barHidden } = useTabletMode()
 
 // Dans Exploration seulement, la barre se cache d'elle-même après un moment sans y toucher. Elle ne revient
-// plus par un toucher n'importe où (le plateau et les fiches ne la réveillent jamais) : seule une bande dédiée
-// au bas de l'écran la rappelle, d'un balayage vers le haut ou d'un simple toucher. Ailleurs elle reste toujours
+// pas par un simple toucher : seul un vrai geste la rappelle, un balayage de bas en haut qui part du bas de
+// l'écran. Rien n'est affiché ni réservé pour cela et aucun toucher n'est capturé : le geste est seulement
+// écouté (écouteurs passifs), le plateau reçoit ses touchers comme d'habitude. Ailleurs la barre reste toujours
 // visible. Le plein écran du navigateur, lui, est pris à l'ouverture de la campagne et ne dépend pas de cette barre.
 const HIDE_AFTER_MS = 2500
 // Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
 // finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
 const REVEAL_GUARD_MS = 400
-// Bande de rappel : balayage d'au moins 24 px vers le haut, ou toucher qui ne bouge presque pas
-const SWIPE_UP_PX = 24
-const TAP_SLOP_PX = 10
+// Geste de rappel : le toucher commence dans les 40 px du bas de la fenêtre (hors les 6 derniers pixels, réservés
+// au geste du système), monte d'au moins 50 px, surtout à la verticale, et assez vite
+const EDGE_ZONE_PX = 40
+const EDGE_SYSTEM_PX = 6
+const SWIPE_UP_PX = 50
+const SWIPE_MAX_MS = 700
 const autoHide = computed(() => props.active === 'explore')
 const hidden = computed(() => autoHide.value && barHidden.value)
 const guarded = ref(false)
@@ -49,23 +53,33 @@ watch(optionsOpen, wake)
 function keepAwake() {
   if (autoHide.value && !barHidden.value) armTimer()
 }
-// Bande de rappel, hors du plateau : un balayage vers le haut ou un toucher fait revenir la barre
-let stripStart: { x: number; y: number } | null = null
-function onStripDown(e: PointerEvent) {
-  stripStart = { x: e.clientX, y: e.clientY }
-  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+// Un pan de plateau commencé dans les 40 px du bas et poussé vers le haut réveille aussi la barre : c'est accepté
+let swipe: { x: number; y: number; t: number } | null = null
+function onTouchBegin(e: TouchEvent) {
+  const t = e.touches[0]
+  const fromBottom = window.innerHeight - t.clientY
+  swipe = e.touches.length === 1 && fromBottom <= EDGE_ZONE_PX && fromBottom >= EDGE_SYSTEM_PX
+    ? { x: t.clientX, y: t.clientY, t: Date.now() } : null
 }
-function onStripMove(e: PointerEvent) {
-  if (stripStart && stripStart.y - e.clientY >= SWIPE_UP_PX) { stripStart = null; wake() }
+function onTouchTrack(e: TouchEvent) {
+  if (!swipe) return
+  if (e.touches.length !== 1) { swipe = null; return }
+  const t = e.touches[0]
+  const dy = swipe.y - t.clientY
+  const dx = Math.abs(t.clientX - swipe.x)
+  if (Date.now() - swipe.t > SWIPE_MAX_MS) { swipe = null; return }
+  if (dy >= SWIPE_UP_PX) {
+    if (dy > 1.5 * dx) wake()
+    swipe = null
+  }
 }
-function onStripUp(e: PointerEvent) {
-  const s = stripStart
-  stripStart = null
-  if (s && Math.abs(e.clientX - s.x) <= TAP_SLOP_PX && Math.abs(e.clientY - s.y) <= TAP_SLOP_PX) wake()
-}
-// Clavier ou lecteur d'écran : le « clic » sans pointeur (detail 0) fait aussi revenir la barre
-function onStripClick(e: MouseEvent) {
-  if (e.detail === 0) wake()
+function onTouchStop() { swipe = null }
+// Recours au clavier : flèche haut, hors d'un champ de saisie
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'ArrowUp' || !barHidden.value) return
+  const el = e.target as HTMLElement | null
+  if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+  wake()
 }
 // Le clic qui termine le toucher de réveil est avalé : il tombait sur un onglet apparu sous le doigt
 function onNavClick(e: Event) {
@@ -89,11 +103,24 @@ onMounted(() => {
   window.addEventListener('touchstart', onTouchStart, { passive: true })
   window.addEventListener('touchend', onTouchEnd, { passive: true })
   barHidden.value = false
-  if (autoHide.value) armTimer()
+  if (autoHide.value) {
+    // Passifs et en capture : on ne bloque rien, le toucher atteint le plateau normalement
+    window.addEventListener('touchstart', onTouchBegin, { passive: true, capture: true })
+    window.addEventListener('touchmove', onTouchTrack, { passive: true, capture: true })
+    window.addEventListener('touchend', onTouchStop, { passive: true, capture: true })
+    window.addEventListener('touchcancel', onTouchStop, { passive: true, capture: true })
+    window.addEventListener('keydown', onKey)
+    armTimer()
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('touchstart', onTouchStart)
   window.removeEventListener('touchend', onTouchEnd)
+  window.removeEventListener('touchstart', onTouchBegin, { capture: true })
+  window.removeEventListener('touchmove', onTouchTrack, { capture: true })
+  window.removeEventListener('touchend', onTouchStop, { capture: true })
+  window.removeEventListener('touchcancel', onTouchStop, { capture: true })
+  window.removeEventListener('keydown', onKey)
   if (hideTimer) clearTimeout(hideTimer)
   if (guardTimer) clearTimeout(guardTimer)
   barHidden.value = false
@@ -118,17 +145,6 @@ const tabs = computed(() => [
   <!-- Le volet reste disponible en plein écran : le bouton « Options » de la barre l'ouvre -->
   <TabletOptionsDrawer v-if="!ownDrawer" />
   <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
-  <!-- Bande de rappel, hors du plateau (le plateau s'arrête au-dessus) : visible seulement quand la barre est cachée -->
-  <button
-      v-if="hidden"
-      type="button"
-      class="bar-handle fixed inset-x-0 z-40 mx-auto flex flex-col items-center justify-center text-xs font-semibold text-stone-200"
-      aria-label="Afficher la barre de navigation (balayer vers le haut ou toucher)"
-      @pointerdown="onStripDown" @pointermove="onStripMove" @pointerup="onStripUp" @pointercancel="stripStart = null" @click="onStripClick"
-  >
-    <span class="bar-handle-line" aria-hidden="true" />
-    <span>Barre ▲</span>
-  </button>
   <nav
       @pointerdown.capture="keepAwake" @keydown.capture="keepAwake"
       class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]"
@@ -172,8 +188,6 @@ const tabs = computed(() => [
 .tablet-bar { padding-bottom: env(safe-area-inset-bottom); transition: transform 0.25s ease, visibility 0s linear 0s; }
 /* Cachée : sortie sous l'écran, puis hors du toucher et de la lecture d'écran (aucune zone fantôme) */
 .tablet-bar.bar-hidden { transform: translateY(110%); visibility: hidden; transition: transform 0.25s ease, visibility 0s linear 0.25s; }
-.bar-handle { bottom: 8px; height: 28px; width: 12rem; touch-action: none; background: rgba(28, 25, 23, 0.85); border: 1px solid rgb(168 162 158); border-radius: 0.75rem 0.75rem 0 0; }
-.bar-handle-line { display: block; width: 3rem; height: 4px; border-radius: 2px; background: rgb(214 211 209); margin-bottom: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .tablet-bar, .tablet-bar.bar-hidden { transition: none; }
 }
