@@ -4,6 +4,7 @@
 // propres réglages ; le plein écran et le retour à la vue classique y sont toujours.
 import { useFullscreen } from '~/composables/useFullscreen'
 import { useTabletMode } from '~/composables/useTabletMode'
+import { PORTAL_URL } from '~/utils/portal'
 
 const { optionsOpen, setTablet, barHidden, setBarHidden } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
@@ -39,6 +40,8 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
         <button type="button" class="option" @click="optionsOpen = false; setTablet(false)">Revenir à la vue classique</button>
+        <!-- Lien normal : on quitte l'appli sans se déconnecter -->
+        <a :href="PORTAL_URL" class="option option-link">← Retour au portail Cyrion Games</a>
         <AccountBadge class="mt-2" />
       </div>
     </div>

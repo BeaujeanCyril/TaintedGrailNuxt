@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PORTAL_URL } from '~/utils/portal'
 import { GAMES, getGame, describeCharacter, selectableCharacters, MIN_CHARACTERS, MAX_CHARACTERS, type GameId } from '~/utils/games'
 
 interface Campaign {
@@ -189,7 +190,7 @@ onMounted(loadCampaigns)
               class="ml-auto min-h-[44px] px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center"
           >Administration</NuxtLink>
           <a
-              href="https://cyriongames.fr"
+              :href="PORTAL_URL"
               class="px-4 py-2 text-sm text-stone-400 hover:text-white hover:bg-stone-700 rounded-lg transition-colors flex items-center gap-2 min-h-[44px]"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
