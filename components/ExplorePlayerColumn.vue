@@ -88,30 +88,30 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 </script>
 
 <template>
-  <div class="shrink-0 w-28 flex flex-col gap-2">
+  <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
+       elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
+  <div class="shrink-0 w-28 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
     <article
         v-for="c in characters" :key="c.id"
-        class="flex-1 min-h-0 flex flex-col gap-1 p-2 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-hidden"
+        class="flex-1 min-h-0 flex flex-col gap-1 p-1.5 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
-      <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}</h3>
-      <p v-if="c.playerName" class="text-xs text-white/80 truncate">{{ c.playerName }}</p>
-      <dl class="flex-1 min-h-0 mt-1 flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="flex-1 min-h-0 flex flex-col justify-center px-2 py-1 rounded bg-black/30">
+      <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}<span v-if="c.playerName" class="block text-xs font-normal text-white/80 truncate">{{ c.playerName }}</span></h3>
+      <dl class="flex flex-col gap-1">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-2 py-0.5 rounded bg-black/30 min-h-[44px]">
           <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
-          <dd class="text-3xl font-bold leading-none">
-            <button v-if="editable" type="button" class="w-full min-h-[44px] text-left underline decoration-dotted underline-offset-4" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></button>
-            <template v-else>{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></template>
-          </dd>
+          <dd class="text-2xl font-bold leading-tight" :class="editable ? 'underline decoration-dotted underline-offset-4' : ''">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
           <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
-          <dd v-if="g.alerts.length" class="flex flex-wrap gap-1" role="status">
+          <dd v-if="g.alerts.length" class="flex flex-wrap gap-1 pb-0.5" role="status">
             <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center gap-1 px-1.5 rounded-full border-white/70 bg-black/40 text-xs font-semibold text-white/90" :class="x.cls" :title="x.hint"><span aria-hidden="true">!</span>{{ x.word }}</span>
           </dd>
+          <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
+          <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
         </div>
       </dl>
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
-      <dl v-if="game.hasTraits" class="mt-1 grid grid-cols-2 gap-x-5 gap-y-0.5 px-1 py-1 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
+      <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-x-5 gap-y-0 px-1 py-0.5 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
           <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="full(k)">
             <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" /><template v-else>{{ short(k) }}</template></dt>
