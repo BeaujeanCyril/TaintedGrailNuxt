@@ -7,7 +7,7 @@ import { BOOK_OF_SECRETS, isBookLocation, type VerseTarget } from '~/utils/journ
 import { judgeRequirement, type Judgement } from '~/utils/verdicts'
 import { choiceState, spokenChoicesSentence } from '~/utils/spokenChoices'
 import { bandOf, findDiceRolls, type DiceResult } from '~/utils/dice'
-import { findStatusGains, isContinueText } from '~/utils/rules/statusGains'
+import { findStatusGains, findOutcomeGains, isContinueText } from '~/utils/rules/statusGains'
 
 interface Outcome {
   req: string | null
@@ -54,11 +54,18 @@ const rich = (text: string | null | undefined, context?: string) => renderGameTe
 // qui reste tel quel ; rien n'est masqué ni bloqué. Le réglage est par appareil.
 const verdictSetting = useVerdictSetting()
 // Boutons « Cocher » sous un gain de statut sans condition (utils/rules/statusGains.ts). Le texte reste tel quel ; rien ne se coche seul.
-// Texte narratif et simples suites : le gain est certain. Issue d'un choix sans prérequis : le joueur a choisi. Le reste (prérequis,
-// combat, test) n'est pas proposé.
+// Texte narratif et simples suites : le gain est certain. Issue d'un choix sans prérequis : le joueur a choisi. Le reste est proposé
 const gainsIn = (text: string | null | undefined, context = '') => findStatusGains(text, holdings.value, context)
+// Le prérequis de l'issue décide (findOutcomeGains) : rempli = bouton, non rempli = rien, indécidable = « Cocher quand même ».
 const gainsOfOutcome = (e: Element, o: Outcome, context: string) =>
-  !o.req && o.res && (isContinueText(e.text) || e.type === 2) ? gainsIn(o.res, context) : []
+  o.res
+    ? findOutcomeGains(
+        o.res,
+        // Une condition à une seule issue porte son exigence dans son propre texte (comme pour les verdicts)
+        o.req || (e.type === 1 && e.outcomes.length === 1 && !isContinueText(e.text) ? e.text : null),
+        isContinueText(e.text) || e.type === 2, holdings.value, props.location, context
+      )
+    : []
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)

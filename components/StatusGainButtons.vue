@@ -37,9 +37,9 @@ async function apply(g: StatusGain, index: number, check: boolean) {
           type="button"
           class="min-h-[44px] px-4 rounded-lg border border-amber-500 bg-stone-800 hover:bg-stone-700 text-sm font-semibold text-amber-100 disabled:opacity-60"
           :disabled="busy !== null"
-          :title="`Coche cette partie sur la feuille de statuts de la campagne. Le texte du jeu reste tel quel.`"
+          :title="g.sure ? 'Coche cette partie sur la feuille de statuts de la campagne. Le texte du jeu reste tel quel.' : 'Le texte pose une condition que l\'appli ne peut pas trancher : coche seulement si elle est remplie. Le texte du jeu reste tel quel.'"
           @click="apply(g, i, true)"
-      >☐ Cocher : {{ gainLabel(g) }}</button>
+      >☐ {{ g.sure ? 'Cocher' : 'Cocher quand même' }} : {{ gainLabel(g) }}</button>
       <template v-else>
         <span class="min-h-[44px] px-4 inline-flex items-center rounded-lg border-2 border-solid border-stone-300 bg-black/30 text-sm font-semibold text-stone-100">✓ Coché : {{ gainLabel(g) }}</span>
         <button

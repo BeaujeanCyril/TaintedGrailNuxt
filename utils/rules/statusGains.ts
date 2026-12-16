@@ -1,8 +1,11 @@
 // Gains de statut écrits dans le texte d'un verset : « Gagnez la 3e partie du statut « Pictes » ».
 // L'appli propose un bouton « Cocher » sous le texte, qui reste affiché tel quel ; elle ne coche jamais seule.
-// Ne propose que les gains sans condition dans la phrase : texte narratif, « Continuer », choix du joueur.
-// Les gains qui dépendent d'un combat, d'un paiement, d'un test ou d'un « si » restent au joueur.
+// sure = le texte annonce le gain sans condition dans sa phrase. Sinon (« si », « lorsque », « quel que soit »), le gain est
+// seulement proposé (« Cocher quand même ») : c'est le joueur qui sait si la condition est remplie.
+// Un gain cité d'une façon que le module ne sait pas lire (« A ou B », « une partie », « toutes ») n'a pas de bouton :
+// le joueur passe par l'onglet Statuts.
 // Tainted Grail seulement (le Journal d'exploration de Kings of Ruin n'a pas ces tournures).
+import { judgeRequirement } from '../verdicts'
 import { findAtoms, findStatus, knownStatusNames, type Holdings, type StatusAtom } from '../requirements'
 
 export interface StatusGain {
@@ -10,6 +13,7 @@ export interface StatusGain {
   name: string // nom du statut dans l'appli
   boxes: number[] // cases à cocher (1 à checkboxCount)
   total: number // nombre de cases du statut
+  sure: boolean // gain sans condition dans sa phrase ; faux = proposé seulement
 }
 
 const GAIN_VERB = /\b(?:gagn(?:ez|er|e|ons)|cochez|obtenez)\b/i
@@ -53,7 +57,7 @@ export function findStatusGains(text: string | null | undefined, holdings: Holdi
     if (!status || status.id === undefined) return
     const { start, end } = sentenceAround(text, a.from, a.to)
     const sentence = text.slice(start, end)
-    if (CONDITION.test(plain(sentence).normalize('NFC').replace(IDEM, ''))) return
+    const sure = !CONDITION.test(plain(sentence).normalize('NFC').replace(IDEM, ''))
     const before = text.slice(start, a.from)
     if (!GAIN_VERB.test(before)) return
     let boxes: number[]
@@ -62,9 +66,26 @@ export function findStatusGains(text: string | null | undefined, holdings: Holdi
     else return
     if (boxes.some(b => b < 1 || b > status.checkboxCount)) return
     if (out.some(g => g.statusId === status.id && g.boxes.join() === boxes.join())) return
-    out.push({ statusId: status.id, name: status.name, boxes, total: status.checkboxCount })
+    out.push({ statusId: status.id, name: status.name, boxes, total: status.checkboxCount, sure })
   })
   return out
+}
+
+// Gains écrits dans le résultat d'une issue. Le prérequis de l'issue décide :
+//   - rempli (ok) : le gain est proposé comme pour un « Continuer » ;
+//   - non rempli (ko) : pas de bouton, ce n'est pas l'issue qui s'applique ;
+//   - non tranchable (combat, test, texte non reconnu) : « Cocher quand même ».
+// sureBase : l'issue n'a pas de prérequis et suit un « Continuer » ou un choix du joueur.
+export function findOutcomeGains(res: string | null | undefined, req: string | null | undefined, sureBase: boolean, holdings: Holdings | null, location: number | null, context = ''): StatusGain[] {
+  const gains = findStatusGains(res, holdings, context)
+  if (!gains.length) return []
+  let sure = sureBase
+  if (req) {
+    const state = judgeRequirement({ req }, holdings, location)?.state ?? 'unknown'
+    if (state === 'ko') return []
+    sure = state === 'ok'
+  }
+  return gains.map(g => ({ ...g, sure: g.sure && sure }))
 }
 
 export const ordinalPart = (n: number) => (n === 1 ? '1re' : `${n}e`)
