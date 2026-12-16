@@ -53,7 +53,7 @@ async function open() {
         <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
         <div class="flex items-stretch gap-2">
           <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" @changed="reload" />
-          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="'h-[calc(100dvh-1rem)] min-h-[360px]'" @changed="reload">
+          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="'h-[calc(100dvh-3.5rem)] min-h-[360px]'" @changed="reload">
             <template #toolbar>
               <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
                 <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
@@ -75,7 +75,7 @@ async function open() {
         </div>
       </template>
     </main>
-    <!-- La barre se superpose au plateau et se cache d'elle-même : la mise en page ne bouge jamais -->
+    <!-- La barre se superpose au bas de la page et se cache d'elle-même : la mise en page ne bouge jamais. Le plateau s'arrête 2,5 rem plus haut : cette bande est celle de la poignée de rappel -->
     <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" overlay />
   </div>
 </template>

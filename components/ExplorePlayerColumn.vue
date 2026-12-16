@@ -90,7 +90,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 <template>
   <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
        elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
-  <div class="shrink-0 w-28 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
+  <div class="shrink-0 w-28 self-start flex flex-col gap-1 h-[calc(100dvh-3.5rem)] min-h-[360px]">
     <article
         v-for="c in characters" :key="c.id"
         class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
