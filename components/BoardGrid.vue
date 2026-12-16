@@ -367,6 +367,7 @@ onMounted(() => {
 
 // Passages entre cartes posées côte à côte (information seulement : le voyage a ses propres contrôles).
 // Chaque paire n'est comptée qu'une fois : par son côté droit (E) et son côté bas (S).
+// Les marques des passages verticaux sont repoussées vers le bord droit : le nom du lieu et les pions occupent la gauche.
 interface Passage { key: string; state: PassageState; axis: 'h' | 'v'; left: number; top: number; a: number; b: number }
 const passages = computed<Passage[]>(() => {
   if (!showPassages.value) return []
@@ -382,7 +383,7 @@ const passages = computed<Passage[]>(() => {
       const row = t.y - bounds.value.minY
       list.push(d.key === 'E'
         ? { key: `${t.number}-E`, state, axis: 'h', left: (col + 1) * cell.value.w, top: (row + 0.5) * cell.value.h, a: t.number, b: other.number }
-        : { key: `${t.number}-S`, state, axis: 'v', left: (col + 0.5) * cell.value.w, top: (row + 1) * cell.value.h, a: t.number, b: other.number })
+        : { key: `${t.number}-S`, state, axis: 'v', left: (col + 0.9) * cell.value.w, top: (row + 1) * cell.value.h, a: t.number, b: other.number })
     }
   }
   return list
