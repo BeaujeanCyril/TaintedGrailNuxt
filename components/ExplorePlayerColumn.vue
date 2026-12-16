@@ -145,7 +145,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       </div>
       </button>
       <dl class="flex flex-col gap-0.5">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-wrap items-center content-center gap-x-1 gap-y-0.5 min-h-[36px]' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
+        <div v-for="g in gauges(c)" :key="g.label" class="relative px-1.5 py-0 rounded bg-black/30 border-2" :data-big="big" :class="[big ? 'flex flex-wrap items-center content-center gap-x-1 gap-y-0.5 min-h-[36px] !px-1' : 'grid grid-cols-[auto_1fr] items-center gap-x-1 min-h-[40px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.
                Hors plein écran : le libellé est écrit comme avant. -->
           <template v-if="big">
@@ -161,7 +161,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           <dd v-if="g.extra" class="opacity-90" :class="big ? 'text-sm basis-full' : 'text-xs text-right leading-tight'" :title="g.extra"><template v-if="big">{{ g.extra }}</template><template v-else>{{ g.extraShort }}<span class="sr-only"> ({{ g.extra }})</span></template></dd>
           <!-- Plein écran : les pastilles se placent à droite de la valeur (« 0/6 Épuisé ») quand elles tiennent, sinon elles passent dessous -->
           <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" :class="big ? 'contents' : 'justify-end'" role="status">
-            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'px-1 text-sm leading-4' : 'px-1.5 text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center rounded-full border border-solid border-white/70 bg-black/40 font-semibold text-white/90" :class="big ? 'px-[3px] text-sm leading-4' : 'px-1.5 text-xs leading-4'" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
           <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
