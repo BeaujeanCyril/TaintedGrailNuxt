@@ -13,7 +13,7 @@ type Gauged = { id: number; characterType: string; playerName?: string; energy: 
 // Les six caractéristiques, rangées par paires opposées : une paire par ligne
 const short = (k: TraitKey) => TRAITS.find(t => t.key === k)?.short ?? k
 const full = (k: TraitKey) => TRAITS.find(t => t.key === k)?.label ?? k
-const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null }>()
+const props = defineProps<{ characters: Gauged[]; team?: Gauged[]; game: GameDef; states?: boolean; campaign?: { id: number; game: string; options?: unknown } | null; reserveBar?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 
 // La valeur la plus haute du groupe pour chaque caractéristique : vert + gras + repère « ▲ » (jamais la couleur seule).
@@ -95,7 +95,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 <template>
   <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
        elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
-  <div class="shrink-0 w-32 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
+  <div class="shrink-0 w-32 self-start flex flex-col gap-1 min-h-[360px]" :class="reserveBar ? 'h-[calc(100dvh-4.5rem-2px)]' : 'h-[calc(100dvh-1rem)]'">
     <article
         v-for="c in characters" :key="c.id"
         class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"

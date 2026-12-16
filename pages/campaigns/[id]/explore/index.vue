@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// Plein écran du navigateur : la barre se replie d'elle-même et se superpose au plateau ; sinon elle est toujours
+// visible et le plateau comme les fiches lui laissent sa place
+const { fullscreen } = useFullscreen()
 // Espace Exploration : la partie en cours. Le plateau n'y montre que les lieux éclairés par un
 // menhir actif (dans les jeux qui ont la règle du Wyrd), puis l'accès direct à un lieu par son numéro.
 import { getGame, resolveLocation } from '~/utils/games'
@@ -52,8 +55,8 @@ async function open() {
         </p>
         <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
         <div class="flex items-stretch gap-2">
-          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" @changed="reload" />
-          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="'h-[calc(100dvh-1rem)] min-h-[360px]'" @changed="reload">
+          <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" @changed="reload" />
+          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="fullscreen ? 'h-[calc(100dvh-1rem)] min-h-[360px]' : 'h-[calc(100dvh-4.5rem-2px)] min-h-[360px]'" @changed="reload">
             <template #toolbar>
               <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
                 <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
@@ -71,12 +74,12 @@ async function open() {
             <CampaignTools :campaign="campaign" :location-names="gameLocations" compact @changed="reload" />
             </template>
           </BoardGrid>
-          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" @changed="reload" />
+          <ExplorePlayerColumn v-if="sheets && team.length > 2" :characters="team.slice(2, 4)" :team="team" :game="game" :states="automationOn(campaign, 'states')" :campaign="campaign" :reserve-bar="!fullscreen" @changed="reload" />
         </div>
       </template>
     </main>
     <!-- La barre se superpose au plateau et se cache d'elle-même : la mise en page ne bouge jamais. Un balayage de bas en haut la rappelle -->
-    <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" overlay />
+    <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" :overlay="fullscreen" />
   </div>
 </template>
 

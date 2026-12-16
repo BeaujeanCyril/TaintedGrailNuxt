@@ -13,7 +13,7 @@ const { optionsOpen, barHidden } = useTabletMode()
 // pas par un simple toucher : seul un vrai geste la rappelle, un balayage de bas en haut qui part du bas de
 // l'écran. Rien n'est affiché ni réservé pour cela et aucun toucher n'est capturé : le geste est seulement
 // écouté (écouteurs passifs), le plateau reçoit ses touchers comme d'habitude. Ailleurs la barre reste toujours
-// visible. Le plein écran du navigateur, lui, est pris à l'ouverture de la campagne et ne dépend pas de cette barre.
+// visible, de même qu'hors plein écran du navigateur (pris à l'ouverture de la campagne).
 const HIDE_AFTER_MS = 2500
 // Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
 // finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
@@ -24,7 +24,10 @@ const EDGE_ZONE_PX = 40
 const EDGE_SYSTEM_PX = 6
 const SWIPE_UP_PX = 50
 const SWIPE_MAX_MS = 700
-const autoHide = computed(() => props.active === 'explore')
+// Le repli et le balayage ne valent qu'en plein écran du navigateur ; en dehors, la barre reste toujours
+// visible, comme sur les autres pages. L'état suit le plein écran en direct (entrée ou sortie, sans rechargement).
+const { fullscreen } = useFullscreen()
+const autoHide = computed(() => props.active === 'explore' && fullscreen.value)
 const hidden = computed(() => autoHide.value && barHidden.value)
 const guarded = ref(false)
 let hideTimer: ReturnType<typeof setTimeout> | null = null
@@ -99,23 +102,17 @@ const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
   if (!tabs.value[i]) return false
   navigateTo(tabs.value[i].to)
 })
-onMounted(() => {
-  window.addEventListener('touchstart', onTouchStart, { passive: true })
-  window.addEventListener('touchend', onTouchEnd, { passive: true })
-  barHidden.value = false
-  if (autoHide.value) {
-    // Passifs et en capture : on ne bloque rien, le toucher atteint le plateau normalement
-    window.addEventListener('touchstart', onTouchBegin, { passive: true, capture: true })
-    window.addEventListener('touchmove', onTouchTrack, { passive: true, capture: true })
-    window.addEventListener('touchend', onTouchStop, { passive: true, capture: true })
-    window.addEventListener('touchcancel', onTouchStop, { passive: true, capture: true })
-    window.addEventListener('keydown', onKey)
-    armTimer()
-  }
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('touchstart', onTouchStart)
-  window.removeEventListener('touchend', onTouchEnd)
+// Écouteurs du balayage de rappel : posés seulement quand le repli automatique est actif (plein écran, Exploration)
+function enableAutoHide() {
+  // Passifs et en capture : on ne bloque rien, le toucher atteint le plateau normalement
+  window.addEventListener('touchstart', onTouchBegin, { passive: true, capture: true })
+  window.addEventListener('touchmove', onTouchTrack, { passive: true, capture: true })
+  window.addEventListener('touchend', onTouchStop, { passive: true, capture: true })
+  window.addEventListener('touchcancel', onTouchStop, { passive: true, capture: true })
+  window.addEventListener('keydown', onKey)
+  armTimer()
+}
+function disableAutoHide() {
   window.removeEventListener('touchstart', onTouchBegin, { capture: true })
   window.removeEventListener('touchmove', onTouchTrack, { capture: true })
   window.removeEventListener('touchend', onTouchStop, { capture: true })
@@ -123,7 +120,22 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   if (hideTimer) clearTimeout(hideTimer)
   if (guardTimer) clearTimeout(guardTimer)
+  hideTimer = guardTimer = null
+  swipe = null
+  guarded.value = false
   barHidden.value = false
+}
+watch(autoHide, (on) => { if (on) enableAutoHide(); else disableAutoHide() })
+onMounted(() => {
+  window.addEventListener('touchstart', onTouchStart, { passive: true })
+  window.addEventListener('touchend', onTouchEnd, { passive: true })
+  barHidden.value = false
+  if (autoHide.value) enableAutoHide()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('touchstart', onTouchStart)
+  window.removeEventListener('touchend', onTouchEnd)
+  disableAutoHide()
 })
 
 const tabs = computed(() => [
