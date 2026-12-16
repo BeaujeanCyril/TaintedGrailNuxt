@@ -18,6 +18,9 @@ const props = defineProps<{
   saving: boolean
   error: string
   position: 'bottom' | 'top'
+  zeroMode: boolean
+  hasMeasuredBackup: boolean
+  zeroBusy: boolean
 }>()
 const emit = defineEmits<{
   zoom: [value: number]
@@ -27,6 +30,9 @@ const emit = defineEmits<{
   cancel: []
   close: []
   move: []
+  zeroMode: [on: boolean]
+  zeroSave: []
+  zeroRestore: []
 }>()
 
 useEscape(() => emit('close'))
@@ -92,6 +98,29 @@ const fmt = (n: number) => n.toFixed(1).replace('.', ',')
           </div>
           <p v-else class="text-stone-300">Cette carte n'a aucune voisine face visible : rien à régler par côté.</p>
         </template>
+      </div>
+
+      <!-- Repartir de zéro : ignorer les mesures (cet appareil), puis, si on veut, le retirer pour le jeu avec sauvegarde -->
+      <div class="mt-1 pt-1 border-t border-stone-700">
+        <button
+            type="button" role="switch" :aria-checked="zeroMode"
+            class="min-h-[44px] w-full flex items-center gap-2 px-3 rounded-lg bg-stone-700 hover:bg-stone-600 text-left"
+            :class="zeroMode ? 'border-2 border-white font-semibold' : 'border-2 border-transparent'"
+            @click="emit('zeroMode', !zeroMode)"
+        >
+          <span class="flex-1 min-w-0">Repartir de zéro : ignorer les recouvrements mesurés</span>
+          <span class="font-semibold">{{ zeroMode ? 'Activé' : 'Désactivé' }}</span>
+        </button>
+        <p v-if="zeroMode" class="mt-1 font-semibold text-amber-300">Mode de test : mesures ignorées (cet appareil seulement, rien n'est effacé).</p>
+        <div class="mt-1 flex flex-wrap items-center gap-2">
+          <button v-if="!hasMeasuredBackup" type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg disabled:opacity-40" :disabled="zeroBusy" @click="emit('zeroSave')">
+            Enregistrer ce départ de zéro pour le jeu
+          </button>
+          <button v-else type="button" class="min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg disabled:opacity-40" :disabled="zeroBusy" @click="emit('zeroRestore')">
+            Restaurer les mesures d'origine
+          </button>
+          <span v-if="hasMeasuredBackup" class="text-xs text-stone-300">Les mesures d'origine sont conservées en sauvegarde.</span>
+        </div>
       </div>
 
       <p v-if="error" class="mt-1 text-red-300" role="alert">{{ error }}</p>

@@ -20,6 +20,7 @@ import { useTabletMode } from '~/composables/useTabletMode'
 import { automationOn } from '~/utils/automation'
 import TabletOptionsDrawer from '~/components/TabletOptionsDrawer.vue'
 import { useCardZoom, CARD_ZOOM_MIN, CARD_ZOOM_MAX } from '~/composables/useCardZoom'
+import { useCardZeroMode } from '~/composables/useCardZeroMode'
 
 type Pending =
   | { kind: 'place'; number: number }
@@ -55,6 +56,9 @@ const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card',
 const game = computed(() => getGame(props.campaign.game))
 const { optionsOpen } = useTabletMode()
 const { zoom: cardZoom, setZoom: setCardZoom } = useCardZoom()
+const { zeroMode, setZeroMode } = useCardZeroMode()
+const hasMeasuredBackup = ref(false)
+const zeroBusy = ref(false)
 // Réglage de l'alignement en direct : aperçu (brouillon) par-dessus la valeur enregistrée pour le jeu
 const alignOpen = ref(false)
 const alignTile = ref<number | null>(null)
@@ -67,7 +71,8 @@ const savedBleed = ref<number | null>(null)
 const savedOverlaps = ref<Overlaps | null>(null)
 const baseBleed = computed(() => savedBleed.value ?? props.cardBleed ?? game.value.cardBleed)
 const bleedFraction = computed(() => bleedDraft.value ?? baseBleed.value)
-const baseOverlaps = computed(() => savedOverlaps.value ?? props.overlaps)
+// Mode « repartir de zéro » : aucune bande mesurée, seulement la coupe du jeu et les réglages à la main
+const baseOverlaps = computed<Overlaps | undefined>(() => zeroMode.value ? {} : (savedOverlaps.value ?? props.overlaps))
 const liveOverlaps = computed(() => mergeOverlaps(baseOverlaps.value, overlapDraft.value))
 const bleed = computed(() => Math.round(IMAGE_W * bleedFraction.value))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
@@ -142,6 +147,7 @@ function closeAlign() {
 }
 function openAlign() {
   alignOpen.value = true
+  refreshBackupFlag()
   optionsOpen.value = false
   managing.value = false
   selected.value = null
@@ -714,6 +720,37 @@ function closeExplore() {
   selected.value = null
 }
 
+async function refreshBackupFlag() {
+  try {
+    const s = await $fetch<{ hasMeasuredBackup?: boolean }>('/api/game-settings', { query: { game: props.campaign.game } })
+    hasMeasuredBackup.value = !!s.hasMeasuredBackup
+  } catch { /* indicateur seulement */ }
+}
+async function zeroAction(action: 'reset' | 'restore') {
+  if (zeroBusy.value) return
+  const reset = action === 'reset'
+  const ok = await ask(reset
+    ? { title: 'Enregistrer ce départ de zéro', text: `Les recouvrements mesurés seront retirés de « ${game.value.title} » pour toutes les campagnes. Une sauvegarde est conservée et restaurable.`, confirm: 'Retirer les mesures' }
+    : { title: 'Restaurer les mesures d\'origine', text: 'Les mesures d\'origine reviennent exactement comme avant. Les mesures et réglages enregistrés depuis le départ de zéro sont remplacés.', confirm: 'Restaurer' })
+  if (!ok) return
+  zeroBusy.value = true
+  alignError.value = ''
+  try {
+    await $fetch('/api/game-settings-zero', { method: 'POST', body: { game: props.campaign.game, action } })
+    const s = await $fetch<{ cardBleed: number; overlaps: Overlaps; hasMeasuredBackup?: boolean }>('/api/game-settings', { query: { game: props.campaign.game } })
+    savedOverlaps.value = s.overlaps ?? {}
+    savedBleed.value = s.cardBleed
+    hasMeasuredBackup.value = !!s.hasMeasuredBackup
+    bleedDraft.value = null
+    overlapDraft.value = {}
+    setZeroMode(false)
+  } catch (e: any) {
+    alignError.value = e?.data?.statusMessage || e?.statusMessage || 'Action impossible'
+  } finally {
+    zeroBusy.value = false
+  }
+}
+
 async function saveAlign() {
   if (!alignDirty.value || alignSaving.value) return
   if (!await ask({ title: 'Enregistrer pour le jeu', text: `Ces valeurs seront utilisées par toutes les campagnes de « ${game.value.title} ».`, confirm: 'Enregistrer' })) return
@@ -837,14 +874,21 @@ watch(() => props.links, resetLinkForm)
         :saving="alignSaving"
         :error="alignError"
         :position="alignPosition"
+        :zero-mode="zeroMode"
+        :has-measured-backup="hasMeasuredBackup"
+        :zero-busy="zeroBusy"
         @zoom="setCardZoom"
         @bleed="setBleedPercent"
         @side="nudgeSide"
         @save="saveAlign"
         @cancel="cancelAlign"
+        @zero-mode="setZeroMode"
+        @zero-save="zeroAction('reset')"
+        @zero-restore="zeroAction('restore')"
         @close="closeAlign"
         @move="alignPosition = alignPosition === 'bottom' ? 'top' : 'bottom'"
     />
+    <p v-if="zeroMode" class="mb-2 px-2 py-1 border-2 border-white rounded-lg text-amber-300 text-sm font-semibold" role="status">Mode de test : mesures ignorées (réglage dans Options › Régler l'alignement des cartes)</p>
     <!-- Ce qu'on est en train de faire reste sur la page, même quand la barre est dans le volet -->
     <p v-if="pending" class="mb-2 flex items-center gap-2 text-amber-300 text-sm">
       {{ pendingLabel }}
