@@ -28,14 +28,17 @@ export function cropFor(number: number, neighbors: Partial<Record<Direction, num
   return crop
 }
 
-// Place l'image dans sa case : la partie gardée remplit exactement la case
-export function cropStyle(crop: Crop) {
+// Place l'image dans sa case : la partie gardée remplit exactement la case.
+// zoom (1 par défaut) : grossit l'image autour du centre de la case, le débordement est rogné par la case
+export function cropStyle(crop: Crop, zoom = 1) {
   const w = 1 - crop.W - crop.E
   const h = 1 - crop.N - crop.S
+  const left = (-crop.W / w) * 100
+  const top = (-crop.N / h) * 100
   return {
-    left: `${(-crop.W / w) * 100}%`,
-    top: `${(-crop.N / h) * 100}%`,
-    width: `${(1 / w) * 100}%`,
-    height: `${(1 / h) * 100}%`
+    left: `${50 - (50 - left) * zoom}%`,
+    top: `${50 - (50 - top) * zoom}%`,
+    width: `${(1 / w) * 100 * zoom}%`,
+    height: `${(1 / h) * 100 * zoom}%`
   }
 }

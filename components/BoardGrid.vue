@@ -16,6 +16,7 @@ import type { BoardCampaign, BoardLinks, BoardTile, GameLocationInfo } from '~/c
 import { useTabletMode } from '~/composables/useTabletMode'
 import { automationOn } from '~/utils/automation'
 import TabletOptionsDrawer from '~/components/TabletOptionsDrawer.vue'
+import { useCardZoom, CARD_ZOOM_MIN, CARD_ZOOM_MAX } from '~/composables/useCardZoom'
 
 type Pending =
   | { kind: 'place'; number: number }
@@ -50,6 +51,7 @@ const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card',
 
 const game = computed(() => getGame(props.campaign.game))
 const { optionsOpen } = useTabletMode()
+const { zoom: cardZoom, setZoom: setCardZoom } = useCardZoom()
 const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
 const tiles = computed(() => props.campaign.boardTiles)
@@ -75,7 +77,7 @@ function imageBox(tile: BoardTile) {
     const other = tileAt.value.get(`${tile.x + d.dx},${tile.y + d.dy}`)
     if (other?.revealed) neighbors[d.key] = other.number
   }
-  return cropStyle(cropFor(tile.number, neighbors, props.overlaps, props.cardBleed ?? game.value.cardBleed))
+  return cropStyle(cropFor(tile.number, neighbors, props.overlaps, props.cardBleed ?? game.value.cardBleed), cardZoom.value / 100)
 }
 
 // ----- étendue de la grille : les cartes posées, une marge libre autour, au moins 3 x 3 -----
@@ -652,6 +654,14 @@ watch(() => props.links, resetLinkForm)
       <button type="button" class="tool" @click="center">Recentrer</button>
       <button type="button" class="tool" :class="showNames ? 'tool-on' : ''" :aria-pressed="showNames" title="Afficher ou cacher le nom des lieux" @click="toggleFlag('names')">Noms</button>
       <button type="button" class="tool" :class="showNumbers ? 'tool-on' : ''" :aria-pressed="showNumbers" title="Afficher ou cacher le numéro et les symboles des lieux" @click="toggleFlag('numbers')">Numéros et symboles</button>
+      <!-- Zoom des illustrations : rattrape un léger décalage entre cartes voisines (réglage de cet appareil) -->
+      <div class="flex items-center gap-2" role="group" aria-label="Zoom des cartes">
+        <span class="text-sm text-stone-300 flex-1">Zoom des cartes</span>
+        <button type="button" class="tool !w-11 text-center" :disabled="cardZoom <= CARD_ZOOM_MIN" aria-label="Zoom des cartes : moins" @click="setCardZoom(cardZoom - 1)">−</button>
+        <output class="min-w-[3.5rem] text-center font-semibold" aria-live="polite">{{ cardZoom }} %</output>
+        <button type="button" class="tool !w-11 text-center" :disabled="cardZoom >= CARD_ZOOM_MAX" aria-label="Zoom des cartes : plus" @click="setCardZoom(cardZoom + 1)">+</button>
+      </div>
+      <button v-if="cardZoom !== 100" type="button" class="tool" @click="setCardZoom(100)">Rétablir le zoom des cartes (100 %)</button>
         </div>
       </details>
       <!-- Le volet de gestion prend la place du volet Options : on ne les empile pas -->
