@@ -84,6 +84,38 @@ const verdicts = computed(() => {
   })))
   return out
 })
+// « Noter pour revenir » sous un choix fermé pour l'instant : la ligne est ajoutée aux notes du groupe sur le lieu
+// (onglet Notes). Seulement quand on lit depuis un lieu : le Livre des Secrets lu seul n'a pas de lieu où noter.
+const lineNotes = ref('')
+const noteBusy = ref<string | null>(null)
+const noteFailed = ref<string | null>(null)
+const canNote = computed(() => !isBookLocation(props.location) && props.location !== BOOK_OF_SECRETS && !!holdings.value?.verdicts)
+const hasClosed = computed(() => [...verdicts.value.values()].some(v => v.state === 'ko'))
+async function loadLineNotes() {
+  try {
+    lineNotes.value = (await $fetch<{ notes: string }>(`/api/campaigns/${props.campaignId}/location-notes`, { query: { location: props.location } })).notes
+  } catch { lineNotes.value = '' }
+}
+watch([() => props.location, hasClosed, canNote], () => { if (hasClosed.value && canNote.value) loadLineNotes() }, { immediate: true })
+function closedLine(g: number, i: number, j: number): string {
+  const e = (g === 0 ? conditions.value : choices.value)[i]
+  const o = e.outcomes[j]
+  const label = bare(g === 1 ? e.text : (o.req || e.text)).slice(0, 140)
+  const reason = (verdicts.value.get(`${g}-${i}-${j}`)?.lines.filter(l => l.state === 'ko').map(l => l.text.replace(/[\s.]+$/, '')) ?? []).join(' ; ')
+  const v = verse.value
+  const from = !v ? '' : inBook.value ? ` (vu à l'entrée ${v.number} du Livre des Secrets)` : v.number === v.entryNumber ? ' (vu à l\'arrivée sur le lieu)' : ` (vu à l'entrée ${v.number})`
+  return `Lieu ${props.location}, ${label || 'choix'} : ${reason || 'condition non remplie'}${from}`
+}
+const isNoted = (g: number, i: number, j: number) => lineNotes.value.split(/\r?\n/).map(l => l.trim()).includes(closedLine(g, i, j))
+async function noteLater(g: number, i: number, j: number) {
+  const key = `${g}-${i}-${j}`
+  noteBusy.value = key
+  noteFailed.value = null
+  try {
+    const res = await $fetch<{ notes: string }>(`/api/campaigns/${props.campaignId}/location-notes`, { method: 'POST', body: { location: props.location, line: closedLine(g, i, j) } })
+    lineNotes.value = res.notes
+  } catch { noteFailed.value = key } finally { noteBusy.value = null }
+}
 // Jets de dé demandés par le texte (utils/dice.ts) : un bloc d'aide sous la consigne, et l'issue qui correspond au
 // résultat mise en avant. Le texte reste tel quel et toutes les issues restent cliquables. Comme les verdicts,
 // l'aide suppose que la partie connaît ses personnages (donc pas pour Kings of Ruin pour l'instant).
@@ -576,6 +608,11 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             </button>
             <p v-if="diceHits.has(`${g}-${i}-${j}`)" class="mt-1 text-sm font-bold text-emerald-200">✓ Issue correspondante au jet</p>
             <VerdictLine v-if="verdicts.get(`${g}-${i}-${j}`)" :judgement="verdicts.get(`${g}-${i}-${j}`)!" />
+            <NoteForLater
+                v-if="canNote && verdicts.get(`${g}-${i}-${j}`)?.state === 'ko'"
+                :noted="isNoted(g, i, j)" :busy="noteBusy === `${g}-${i}-${j}`" :failed="noteFailed === `${g}-${i}-${j}`"
+                @note="noteLater(g, i, j)"
+            />
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
               <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res, `${bodyText}\n${e.text ?? ''}\n${o.req ?? ''}`)" />
               <button
