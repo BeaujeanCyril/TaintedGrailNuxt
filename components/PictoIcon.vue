@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Pictogrammes sobres de la barre du haut : reconnaissables à leur forme, jamais à leur couleur.
 // L'élément qui les porte donne le nom accessible (aria-label et title).
-defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guardian' | 'token' | 'actions' | 'gains'; small?: boolean }>()
+defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guardian' | 'token' | 'actions' | 'gains' | 'day' | 'history'; small?: boolean }>()
 </script>
 
 <template>
@@ -42,6 +42,18 @@ defineProps<{ name: 'refresh' | 'fullscreen' | 'fullscreen-exit' | 'd6' | 'guard
     <!-- Actions et dons : éclair -->
     <template v-else-if="name === 'actions'">
       <path d="M13.5 2.5L5 13.5h6.2L10 21.5l9-11.5h-6.4z" />
+    </template>
+    <!-- Fin de journée : soleil qui se lève ou se couche sur l'horizon, avec ses rayons -->
+    <template v-else-if="name === 'day'">
+      <path d="M3 18h18" />
+      <path d="M7 18a5 5 0 0 1 10 0" />
+      <path d="M12 6.5V9M4.6 11.2l1.8 1.5M19.4 11.2l-1.8 1.5" />
+      <path d="M8.5 21h7" />
+    </template>
+    <!-- Historique : horloge dont la flèche circulaire revient en arrière -->
+    <template v-else-if="name === 'history'">
+      <path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v5h5" />
+      <path d="M12 7.5V12l3 2" />
     </template>
     <!-- Gains et pertes : plus et moins dans un cadre arrondi, séparés par une diagonale -->
     <template v-else>

@@ -16,7 +16,7 @@ const props = defineProps<{
   }
   locationNames?: Record<number, { name: string }>
   compact?: boolean // volet étroit (mode tablette) : boutons en colonne
-  bar?: boolean // barre du haut : seulement Actions et dons, Gains et pertes et lancers, en ligne
+  bar?: boolean // barre du haut : Fin de journée, Actions et dons, Gains et pertes, lancers et Historique, en ligne
   play?: boolean // seulement les outils de partie : cadrans et automatismes sont rangés ailleurs par l'écran
 }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -29,7 +29,8 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
 
 <template>
   <div v-if="campaign.characters.length" class="flex gap-2" :class="bar ? 'items-center' : compact ? 'flex-col' : 'flex-wrap items-start'">
-    <button v-if="on('day') && !bar" type="button" :class="tool" @click="open = 'day'">
+    <button v-if="on('day') && bar" type="button" :class="barTool" aria-label="Fin de journée" :title="campaign.dayPhase === 'dusk' ? 'Fin de journée : aube à faire' : 'Fin de journée'" @click="open = 'day'"><PictoIcon name="day" small />Fin de journée</button>
+    <button v-else-if="on('day')" type="button" :class="tool" @click="open = 'day'">
       Fin de journée<template v-if="campaign.dayPhase === 'dusk'"> : aube à faire</template>
     </button>
     <!-- Barre du haut : pictogramme et court libellé, côte à côte avec les pictogrammes seuls des lancers -->
@@ -43,7 +44,8 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
       <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     </div>
     <TableRolls v-else :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
-    <button v-if="!bar" type="button" :class="tool" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'">Historique</button>
+    <button v-if="bar" type="button" :class="barTool" aria-label="Historique" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'"><PictoIcon name="history" small />Historique</button>
+    <button v-else type="button" :class="tool" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'">Historique</button>
     <CampaignDials v-if="!play && !bar && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
     <CampaignAutomation v-if="!play && !bar" :campaign="campaign" @changed="emit('changed')" />
 
