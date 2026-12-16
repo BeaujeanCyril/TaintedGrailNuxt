@@ -1,7 +1,7 @@
 // Zoom des illustrations de cartes du plateau (réglage d'appareil) : 100 % = le rognage calculé,
-// au-dessus on rogne un peu plus (la carte paraît plus grande dans sa case), au-dessous un peu moins.
+// au-dessus on rogne un peu plus (la carte paraît plus grande dans sa case), au-dessous de 100 % l image ne remplirait plus la case (on ne descend donc pas).
 // Sert à rattraper un léger décalage entre cartes voisines, sans toucher au réglage de l'administration.
-export const CARD_ZOOM_MIN = 90
+export const CARD_ZOOM_MIN = 100
 export const CARD_ZOOM_MAX = 110
 const KEY = 'tg-card-zoom'
 
