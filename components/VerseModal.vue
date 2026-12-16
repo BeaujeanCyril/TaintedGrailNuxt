@@ -6,8 +6,9 @@ import type { VerseTarget } from '~/utils/journal'
 
 // location : le lieu d'où l'on vient (« de ce lieu » s'y rapporte). syncLocation : lieu annoncé à l'écran du groupe.
 // endLabel : libellé d'une issue « Fin de l'exploration » ; la page qui ouvre la fenêtre décide de la suite (end).
-defineProps<{ game: string; location: number; start: VerseTarget; syncLocation?: number | null; endLabel?: string }>()
-const emit = defineEmits<{ close: []; end: [] }>()
+// restartLabel : s'il est donné, la même issue propose aussi de revenir à l'entrée du lieu (restart).
+defineProps<{ game: string; location: number; start: VerseTarget; syncLocation?: number | null; endLabel?: string; restartLabel?: string }>()
+const emit = defineEmits<{ close: []; end: []; restart: [] }>()
 
 const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
@@ -33,8 +34,10 @@ useEscape(() => emit('close'))
             :start="start"
             :sync-location="syncLocation"
             :end-label="endLabel"
+            :restart-label="restartLabel"
             @close="emit('close')"
             @end="emit('end')"
+            @restart="emit('restart')"
         />
       </div>
     </div>

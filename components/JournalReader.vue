@@ -35,9 +35,9 @@ interface Verse {
 // vers un autre lieu du plateau la referme pour y aller. syncLocation : lieu annoncé à l'écran du groupe.
 const props = defineProps<{
   campaignId: number; game: string; location: number; trail?: boolean
-  modal?: boolean; start?: VerseTarget; syncLocation?: number | null; endLabel?: string
+  modal?: boolean; start?: VerseTarget; syncLocation?: number | null; endLabel?: string; restartLabel?: string
 }>()
-const emit = defineEmits<{ close: []; end: [] }>()
+const emit = defineEmits<{ close: []; end: []; restart: [] }>()
 // Fil en mémoire (page Secrets et fenêtre) plutôt que dans l'adresse
 const inMemory = computed(() => !!props.trail || !!props.modal)
 // Les noms des personnages de la campagne ressortent dans le texte
@@ -123,6 +123,20 @@ function closeBookEntry() {
 async function endFromBookEntry() {
   bookEntry.value = null
   await navigateTo(`/campaigns/${props.campaignId}/explore`)
+}
+// L'exploration est finie, mais on veut souvent lire une autre entrée du même lieu : retour à son verset d'entrée
+const RESTART_LABEL = '↺ Autre entrée de ce lieu'
+// Proposé à côté de « Retour au plateau » : dans le journal d'un lieu, ou dans une fenêtre ouverte depuis lui
+const canRestart = computed(() => props.modal ? !!props.restartLabel : !props.trail && !isBook.value)
+async function restart() {
+  if (props.modal) return emit('restart')
+  bookEntry.value = null
+  speech.stop()
+  picked.value = null
+  if (currentId.value) return void await navigateTo(exploreLink(props.location))
+  // Déjà sur l'entrée du lieu : on la retrouve telle qu'à l'arrivée
+  publish(verse.value?.id ?? null)
+  top.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function exploreLink(location: number, verseId?: number) {
@@ -403,11 +417,25 @@ watch(() => [props.game, props.location, currentId.value], async () => {
                   class="mt-2 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
                   @click="follow(o)"
               >{{ followLabel(o) }}</button>
+              <button
+                  v-if="canRestart && endsExploration(o)"
+                  type="button"
+                  class="mt-2 ml-2 min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-400 rounded-lg font-semibold"
+                  title="Revient à l'entrée du lieu, pour y explorer autre chose"
+                  @click="restart"
+              >{{ restartLabel || RESTART_LABEL }}</button>
             </div>
           </div>
         </div>
       </div>
-      <p v-if="!conditions.length && !choices.length" class="text-stone-400 text-sm">Fin de ce verset.</p>
+      <template v-if="!conditions.length && !choices.length">
+        <p class="text-stone-400 text-sm">Fin de ce verset.</p>
+        <!-- Verset sans suite dans le journal d'un lieu : on repart vers le plateau ou vers une autre entrée -->
+        <div v-if="!modal && !trail && !isBook" class="mt-2 flex flex-wrap gap-2">
+          <NuxtLink :to="`/campaigns/${campaignId}/explore`" class="min-h-[44px] px-4 flex items-center bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold">Retour au plateau</NuxtLink>
+          <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-400 rounded-lg font-semibold" title="Revient à l'entrée du lieu, pour y explorer autre chose" @click="restart">{{ RESTART_LABEL }}</button>
+        </div>
+      </template>
     </template>
     <VerseModal
         v-if="bookEntry"
@@ -416,8 +444,10 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         :start="bookEntry"
         :sync-location="location"
         end-label="Retour au plateau"
+        :restart-label="RESTART_LABEL"
         @close="closeBookEntry"
         @end="endFromBookEntry"
+        @restart="restart"
     />
   </section>
 </template>
