@@ -20,10 +20,6 @@ model Campaign {
   // Chapitre en cours (libelle : "1", "3A"...) et chapitres termines, dans l'ordre
   currentChapter  String?
   chapterHistory  String           @default("")
-  // Anciennes colonnes, plus lues : precurseurs et gardiens sont dans CampaignMarker (plusieurs possibles)
-  precursorLocation Int?
-  guardianLocation  Int?
-  guardianName      String?
   // Ce que le lecteur est en train de lire, pour l'ecran du groupe (lieu, et verset GameVerse.id)
   readingLocation   Int?
   readingVerse      Int?
