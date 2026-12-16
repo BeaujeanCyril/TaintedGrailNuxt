@@ -19,9 +19,8 @@ const props = defineProps<{
   play?: boolean // seulement les outils de partie : cadrans et automatismes sont rangés ailleurs par l'écran
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const open = ref<'day' | 'group' | 'reward' | 'help' | 'history' | null>(null)
+const open = ref<'day' | 'group' | 'reward' | 'history' | null>(null)
 const game = computed(() => getGame(props.campaign.game))
-const helpCards = computed(() => game.value.helpCards)
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
 const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}`)
 </script>
@@ -39,8 +38,6 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     </div>
     <TableRolls v-else :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     <button type="button" :class="tool" title="Ce qui a changé sur les personnages, avec annulation" @click="open = 'history'">Historique</button>
-    <button v-if="helpCards.length" type="button" :class="tool" @click="open = 'help'">Aides de jeu</button>
-    <NuxtLink to="/diagnostic" :class="[tool, 'inline-flex items-center justify-center']" title="Résolution, densité et zone utile de cet écran">Diagnostic de l'écran</NuxtLink>
     <CampaignDials v-if="!play && on('dials')" :campaign-id="campaign.id" :dials="campaign.dials ?? []" @changed="emit('changed')" />
     <CampaignAutomation v-if="!play" :campaign="campaign" @changed="emit('changed')" />
 
@@ -58,7 +55,6 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
         @changed="emit('changed')" @close="open = null"
     />
     <HistoryPanel v-if="open === 'history'" :campaign-id="campaign.id" @changed="emit('changed')" @close="open = null" />
-    <HelpCards v-if="open === 'help'" :cards="helpCards" @close="open = null" />
     <DayCycleModal v-if="open === 'day' && on('day')" :campaign-id="campaign.id" :phase="campaign.dayPhase" @changed="emit('changed')" @close="open = null" />
   </div>
 </template>

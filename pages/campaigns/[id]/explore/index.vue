@@ -10,7 +10,7 @@ const route = useRoute()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
-const { barHidden, optionsOpen } = useTabletMode()
+const { optionsOpen } = useTabletMode()
 // « Fin de partie de chapitre » : la fenêtre est tenue par le plateau (ChapterMoveHost)
 const chapterMove = useChapterMove()
 // Fiches réduites des personnages sur les côtés du plateau : deux à gauche, deux à droite.
@@ -42,7 +42,7 @@ async function open() {
 
 <template>
   <div class="min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white">
-    <main class="mx-auto" :class="barHidden ? 'p-2' : 'px-4 py-3'">
+    <main class="mx-auto p-2">
       <p v-if="loading" class="text-stone-400">Chargement…</p>
       <template v-else-if="campaign">
         <p v-if="!campaign.boardTiles.length" class="text-stone-400 text-sm mb-2">
@@ -53,7 +53,7 @@ async function open() {
         <!-- Le plateau, entre les fiches réduites : deux personnages à gauche, deux à droite -->
         <div class="flex items-stretch gap-2">
           <ExplorePlayerColumn v-if="sheets && team.length" :characters="team.slice(0, 2)" :game="game" :states="automationOn(campaign, 'states')" />
-          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="barHidden ? 'h-[calc(100dvh-1rem)] min-h-[360px]' : 'h-[calc(100dvh-6rem)] min-h-[360px]'" @changed="reload">
+          <BoardGrid class="flex-1 min-w-0" :campaign="campaign" :game-locations="gameLocations" :links="links" :card-bleed="cardBleed" :overlaps="overlaps" :wyrd="automationOn(campaign, 'wyrd')" editable :height-class="'h-[calc(100dvh-1rem)] min-h-[360px]'" @changed="reload">
             <template #toolbar>
               <form class="pb-2 mb-1 border-b border-stone-700 flex flex-col gap-2" @submit.prevent="open">
                 <label for="open-number-tablet" class="text-sm text-stone-300">Ouvrir le lieu</label>
@@ -75,11 +75,8 @@ async function open() {
         </div>
       </template>
     </main>
-    <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign">
-      <template #full>
-        <button v-if="team.length" type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" :aria-pressed="sheets" @click="setSheets(!sheets)">{{ sheetsLabel }}</button>
-      </template>
-    </TabletBar>
+    <!-- La barre se superpose au plateau et se cache d'elle-même : la mise en page ne bouge jamais -->
+    <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" overlay />
   </div>
 </template>
 

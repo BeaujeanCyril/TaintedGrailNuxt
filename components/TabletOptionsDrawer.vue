@@ -5,17 +5,26 @@
 import { useFullscreen } from '~/composables/useFullscreen'
 import { useTabletMode } from '~/composables/useTabletMode'
 import { PORTAL_URL } from '~/utils/portal'
+import { getGame } from '~/utils/games'
 
-const { optionsOpen, barHidden, setBarHidden } = useTabletMode()
+const { optionsOpen } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
 // Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
 const route = useRoute()
 const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
 
-// Barre du bas cachée (Exploration seulement) : la ramener
-function showBar() {
-  setBarHidden(false)
-}
+// Aides de jeu : les cartes Référence du jeu de la campagne ouverte (le jeu vient de la liste des campagnes, gardée en mémoire)
+const campaignGames = useState<Record<string, string>>('campaign-games', () => ({}))
+const campaignId = computed(() => String(route.params.id ?? ''))
+onMounted(async () => {
+  if (!/^\d+$/.test(campaignId.value) || campaignGames.value[campaignId.value]) return
+  try {
+    const rows = await $fetch<{ id: number; game: string }[]>('/api/campaigns')
+    campaignGames.value = Object.fromEntries(rows.map(r => [String(r.id), r.game]))
+  } catch {}
+})
+const helpCards = computed(() => getGame(campaignGames.value[campaignId.value]).helpCards)
+const helpOpen = ref(false)
 
 useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
 </script>
@@ -33,11 +42,12 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
     <div class="flex-1 overflow-y-auto p-4">
       <div class="options-list">
         <slot />
+        <button v-if="helpCards.length" type="button" class="option" @click="helpOpen = true; optionsOpen = false">Aides de jeu</button>
         <NuxtLink v-if="campaignLink" :to="campaignLink" class="option option-link" @click="optionsOpen = false">Campagne : chapitre, sauvegardes, automatismes</NuxtLink>
-        <button v-if="barHidden" type="button" class="option" @click="showBar">Afficher la barre</button>
         <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
+        <NuxtLink to="/diagnostic" class="option option-link" title="Résolution, densité et zone utile de cet écran" @click="optionsOpen = false">Diagnostic de l'écran</NuxtLink>
         <NuxtLink to="/" class="option option-link" @click="optionsOpen = false">Changer de campagne</NuxtLink>
         <!-- Lien normal : on quitte l'appli sans se déconnecter -->
         <a :href="PORTAL_URL" class="option option-link">← Retour au portail Cyrion Games</a>
@@ -45,6 +55,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
       </div>
     </div>
   </aside>
+  <HelpCards v-if="helpOpen" :cards="helpCards" @close="helpOpen = false" />
 </template>
 
 <style scoped>

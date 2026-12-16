@@ -174,6 +174,13 @@ const lit = computed(() => litLocations(tiles.value, props.campaign.menhirs, eff
 // et à l'aube les lieux hors de portée sont défaussés. Exception : si le dernier menhir s'éteint,
 // les derniers lieux restent en jeu et on peut continuer à s'en servir (au prix d'une perte à
 // chaque aube). Sans aucun menhir actif, on montre donc les lieux, marqués « Sous le Wyrd ».
+// Lieux de la campagne qui portent des notes (texte libre ou entrées relevées) : déjà chargés avec la campagne
+const notedLocations = computed(() => new Set(
+  props.campaign.locations
+    .filter(l => (l.notes ?? '').trim() || (l.entries ?? []).length)
+    .map(l => l.number)
+))
+const hasNotes = (number: number) => notedLocations.value.has(number)
 const noMenhir = computed(() => lit.value.size === 0)
 // Des effets de jeu font sortir de la portée des menhirs (Menhir Rudimentaire, entrée du journal
 // qui ajoute un lieu, règles « Lieux hors de portée » des autres boîtes) : on peut donc ressortir
@@ -856,6 +863,11 @@ watch(() => props.links, resetLinkForm)
                   <template v-if="showNames">{{ ' ' + locationName(c.tile.number) }}</template>
                 </p>
                 <p class="flex flex-wrap items-center gap-1">
+                  <!-- Des notes du groupe sont liées à ce lieu : icône et mot, jamais la couleur seule -->
+                  <span v-if="hasNotes(c.tile.number)" class="inline-flex items-center gap-1 h-5 px-1 rounded bg-black/70 border border-white/60 text-xs font-semibold text-white leading-none" title="Ce lieu a des notes">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.4-9.4a2 2 0 112.8 2.8L11.8 15H9v-2.8l8.6-8.6z" /></svg>
+                    Notes
+                  </span>
                   <BoardTileSymbols
                       :symbols="gameLocations[c.tile.number]?.symbols ?? []"
                       :labels="symbolLabels"

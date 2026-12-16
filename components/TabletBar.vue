@@ -5,27 +5,57 @@
 import { useTabletMode } from '~/composables/useTabletMode'
 
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
-const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean }>()
-const { optionsOpen, barHidden, setBarHidden } = useTabletMode()
-// La barre est toujours visible, sauf dans Exploration où un bouton précis la masque : il ne reste alors
-// des boutons flottants (l'autre vue, Options, retour de la barre). Le plein écran du navigateur, lui, est
-// pris à l'ouverture de la campagne et ne dépend pas de ce bouton.
-const canHide = computed(() => props.active === 'explore')
-const hidden = computed(() => canHide.value && barHidden.value)
-// Les vues où aller : l'autre des deux, et Exploration elle-même quand on est dans un lieu ouvert depuis elle
-const route = useRoute()
-const others = computed(() => [
-  { label: 'Exploration', to: `/campaigns/${props.campaignId}/explore` },
-  { label: 'Carte', to: `/campaigns/${props.campaignId}/table` }
-].filter(o => o.to !== route.path.replace(/\/$/, '')))
+// overlay : la barre se superpose à la page au lieu de lui réserver sa place (la page garde alors toute sa hauteur)
+const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean; overlay?: boolean }>()
+const { optionsOpen, barHidden } = useTabletMode()
+
+// Dans Exploration seulement, la barre se cache d'elle-même après un moment sans rien toucher et revient dès
+// qu'on touche l'écran. Ailleurs elle reste toujours visible. Le plein écran du navigateur, lui, est pris à
+// l'ouverture de la campagne et ne dépend pas de cette barre.
+const HIDE_AFTER_MS = 4000
+// Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
+// finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
+const REVEAL_GUARD_MS = 400
+const autoHide = computed(() => props.active === 'explore')
+const hidden = computed(() => autoHide.value && barHidden.value)
+const guarded = ref(false)
+let hideTimer: ReturnType<typeof setTimeout> | null = null
+let guardTimer: ReturnType<typeof setTimeout> | null = null
+
+function armTimer() {
+  if (hideTimer) clearTimeout(hideTimer)
+  hideTimer = setTimeout(() => {
+    // Le volet Options ouvert garde la barre : il s'arrête juste au-dessus d'elle
+    if (optionsOpen.value) return armTimer()
+    barHidden.value = true
+  }, HIDE_AFTER_MS)
+}
+function wake() {
+  if (!autoHide.value) return
+  if (barHidden.value) {
+    barHidden.value = false
+    guarded.value = true
+    if (guardTimer) clearTimeout(guardTimer)
+    guardTimer = setTimeout(() => { guarded.value = false }, REVEAL_GUARD_MS)
+  }
+  armTimer()
+}
+const WAKE_EVENTS = ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel'] as const
+watch(optionsOpen, wake)
+// Le clic qui termine le toucher de réveil est avalé : il tombait sur un onglet apparu sous le doigt
+function onNavClick(e: Event) {
+  if (!guarded.value) return
+  e.preventDefault()
+  e.stopPropagation()
+}
 // Le volet ne suit pas d'un écran à l'autre
 onMounted(() => { optionsOpen.value = false })
 
 // Glisser le doigt de côté passe à l'onglet voisin de la barre. Écouté sur toute la fenêtre ;
 // le plateau, les fenêtres et les champs de saisie gardent leurs propres gestes (voir useSwipe).
 const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
-  // Barre cachée : on reste entre Exploration et Carte
-  if (hidden.value) return false
+  // Le toucher qui vient de faire revenir la barre n'est pas un geste de navigation
+  if (guarded.value) return false
   const i = tabs.value.findIndex(t => t.key === props.active) + (direction === 'next' ? 1 : -1)
   if (!tabs.value[i]) return false
   navigateTo(tabs.value[i].to)
@@ -33,10 +63,19 @@ const { onTouchStart, onTouchEnd } = useSwipe((direction) => {
 onMounted(() => {
   window.addEventListener('touchstart', onTouchStart, { passive: true })
   window.addEventListener('touchend', onTouchEnd, { passive: true })
+  barHidden.value = false
+  if (autoHide.value) {
+    WAKE_EVENTS.forEach(e => window.addEventListener(e, wake, { passive: true, capture: true }))
+    armTimer()
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('touchstart', onTouchStart)
   window.removeEventListener('touchend', onTouchEnd)
+  WAKE_EVENTS.forEach(e => window.removeEventListener(e, wake, { capture: true }))
+  if (hideTimer) clearTimeout(hideTimer)
+  if (guardTimer) clearTimeout(guardTimer)
+  barHidden.value = false
 })
 
 const tabs = computed(() => [
@@ -53,24 +92,19 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous -->
-  <div v-if="!hidden" class="tablet-bar-space" aria-hidden="true" />
-  <!-- Le volet reste disponible en plein écran : le bouton flottant « Options » l'ouvre -->
+  <!-- Réserve la place de la barre en bas de la page, pour que rien ne reste dessous (sauf si elle se superpose) -->
+  <div v-if="!overlay" class="tablet-bar-space" aria-hidden="true" />
+  <!-- Le volet reste disponible en plein écran : le bouton « Options » de la barre l'ouvre -->
   <TabletOptionsDrawer v-if="!ownDrawer" />
-  <!-- Plein écran : plus de barre, seulement l'autre vue et le bouton qui la ramène -->
-  <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Barre masquée">
-    <!-- Boutons propres à l'écran (par exemple « Afficher les fiches ») -->
-    <slot name="full" />
-    <!-- Ce que la barre cachée emporte avec elle (outils de jeu, chapitre, historique) reste à portée -->
-    <button type="button" class="min-h-[44px] px-4 flex items-center gap-2 rounded-lg bg-stone-900 border-2 text-white font-semibold shadow-lg" :class="optionsOpen ? 'border-white font-bold' : 'border-stone-400'" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h2m4 0h10M4 18h10m4 0h2M14 4v4M6 10v4M14 16v4" /></svg>
-      Options
-    </button>
-    <NuxtLink v-for="o in others" :key="o.to" :to="o.to" class="min-h-[44px] px-4 flex items-center rounded-lg bg-stone-900 border-2 border-white text-white font-semibold shadow-lg">{{ o.label }}</NuxtLink>
-    <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" @click="setBarHidden(false)">Afficher la barre</button>
-  </div>
   <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
-  <nav v-if="!hidden" class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Navigation de la campagne">
+  <nav
+      class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]"
+      @click.capture="onNavClick"
+      :class="{ 'bar-hidden': hidden }"
+      :aria-hidden="hidden ? 'true' : undefined"
+      :inert="hidden"
+      aria-label="Navigation de la campagne"
+  >
     <!-- Écran étroit : les entrées gardent une largeur lisible (texte 12 px) et la barre défile de côté -->
     <ul class="flex overflow-x-auto">
       <li v-for="t in tabs" :key="t.key" class="flex-1 min-w-[76px]">
@@ -96,19 +130,17 @@ const tabs = computed(() => [
           Options
         </button>
       </li>
-      <li v-if="canHide" class="flex-1 min-w-[76px]">
-        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4 border-transparent text-stone-300" title="Cache cette barre : il ne reste que l'autre vue et le bouton pour la ramener" @click="setBarHidden(true)">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-          <span class="text-center leading-tight">Masquer la barre</span>
-        </button>
-      </li>
     </ul>
   </nav>
 </template>
 
 <style scoped>
 /* 3.5rem de barre, 2px de filet, et l'encoche basse des tablettes sans bouton */
-.full-buttons { bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
-.tablet-bar { padding-bottom: env(safe-area-inset-bottom); }
+.tablet-bar { padding-bottom: env(safe-area-inset-bottom); transition: transform 0.25s ease, visibility 0s linear 0s; }
+/* Cachée : sortie sous l'écran, puis hors du toucher et de la lecture d'écran (aucune zone fantôme) */
+.tablet-bar.bar-hidden { transform: translateY(110%); visibility: hidden; transition: transform 0.25s ease, visibility 0s linear 0.25s; }
+@media (prefers-reduced-motion: reduce) {
+  .tablet-bar, .tablet-bar.bar-hidden { transition: none; }
+}
 .tablet-bar-space { height: calc(3.5rem + 2px + env(safe-area-inset-bottom)); flex: none; }
 </style>

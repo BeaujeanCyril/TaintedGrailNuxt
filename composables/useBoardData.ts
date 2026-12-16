@@ -11,7 +11,7 @@ export interface BoardCampaign {
   game: string
   characters: { id: number; characterType: string; playerName: string; locationNumber: number | null; support?: string | null }[]
   menhirs: { id: number; intensity: number | null; locationNumber: number | null }[]
-  locations: { id: number; number: number; name: string }[]
+  locations: { id: number; number: number; name: string; notes?: string | null; entries?: unknown[] }[]
   replacements: { id?: number; fromNumber: number; toNumber: number }[]
   boardTiles: BoardTile[]
   markers?: { id: number; kind: string; name: string | null; locationNumber: number | null }[]
