@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PORTAL_URL } from '~/utils/portal'
+import { enterFullscreen } from '~/composables/useFullscreen'
 import { GAMES, getGame, describeCharacter, selectableCharacters, MIN_CHARACTERS, MAX_CHARACTERS, type GameId } from '~/utils/games'
 
 interface Campaign {
@@ -123,7 +124,8 @@ async function saveCampaign() {
           characters: team.value.map(m => ({ characterType: m.characterType, playerName: m.playerName.trim(), support: m.support ?? null }))
         }
       })
-      // Rediriger vers la nouvelle campagne
+      // Rediriger vers la nouvelle campagne (plein écran tenté : le geste du clic peut être expiré, sans gravité)
+      enterFullscreen()
       navigateTo(`/campaigns/${newCampaign.id}`)
       return
     }
@@ -158,6 +160,8 @@ async function deleteCampaign() {
 
 // Naviguer vers une campagne
 function goToCampaign(campaign: Campaign) {
+  // Le clic est le geste exigé par le navigateur : la campagne s'ouvre en plein écran, qui tient ensuite d'une page à l'autre
+  enterFullscreen()
   navigateTo(`/campaigns/${campaign.id}`)
 }
 

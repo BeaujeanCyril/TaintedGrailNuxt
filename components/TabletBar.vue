@@ -7,10 +7,10 @@ import { useTabletMode } from '~/composables/useTabletMode'
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
 const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean }>()
 const { optionsOpen, barHidden, setBarHidden } = useTabletMode()
-const { fullscreen, supported, toggleFullscreen } = useFullscreen()
-// Plein écran : sur Exploration et Carte, la barre peut disparaître. Il ne reste alors que deux boutons
-// flottants, l'autre vue et le retour de la barre. Le choix tient d'une vue à l'autre et d'une visite à l'autre.
-const canHide = computed(() => props.active === 'explore' || props.active === 'table')
+// La barre est toujours visible, sauf dans Exploration où un bouton précis la masque : il ne reste alors
+// des boutons flottants (l'autre vue, Options, retour de la barre). Le plein écran du navigateur, lui, est
+// pris à l'ouverture de la campagne et ne dépend pas de ce bouton.
+const canHide = computed(() => props.active === 'explore')
 const hidden = computed(() => canHide.value && barHidden.value)
 // Les vues où aller : l'autre des deux, et Exploration elle-même quand on est dans un lieu ouvert depuis elle
 const route = useRoute()
@@ -18,11 +18,6 @@ const others = computed(() => [
   { label: 'Exploration', to: `/campaigns/${props.campaignId}/explore` },
   { label: 'Carte', to: `/campaigns/${props.campaignId}/table` }
 ].filter(o => o.to !== route.path.replace(/\/$/, '')))
-// Le plein écran du navigateur suit quand l'appareil le permet (il exige un geste : ce bouton en est un)
-async function setFull(on: boolean) {
-  setBarHidden(on)
-  if (supported.value && fullscreen.value !== on) await toggleFullscreen()
-}
 // Le volet ne suit pas d'un écran à l'autre
 onMounted(() => { optionsOpen.value = false })
 
@@ -63,7 +58,7 @@ const tabs = computed(() => [
   <!-- Le volet reste disponible en plein écran : le bouton flottant « Options » l'ouvre -->
   <TabletOptionsDrawer v-if="!ownDrawer" />
   <!-- Plein écran : plus de barre, seulement l'autre vue et le bouton qui la ramène -->
-  <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Plein écran">
+  <div v-if="hidden" class="full-buttons fixed right-2 z-40 flex gap-2" role="group" aria-label="Barre masquée">
     <!-- Boutons propres à l'écran (par exemple « Afficher les fiches ») -->
     <slot name="full" />
     <!-- Ce que la barre cachée emporte avec elle (outils de jeu, chapitre, historique) reste à portée -->
@@ -72,7 +67,7 @@ const tabs = computed(() => [
       Options
     </button>
     <NuxtLink v-for="o in others" :key="o.to" :to="o.to" class="min-h-[44px] px-4 flex items-center rounded-lg bg-stone-900 border-2 border-white text-white font-semibold shadow-lg">{{ o.label }}</NuxtLink>
-    <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" aria-pressed="true" @click="setFull(false)">Quitter le plein écran</button>
+    <button type="button" class="min-h-[44px] px-4 rounded-lg bg-stone-900 border-2 border-stone-400 text-white font-semibold shadow-lg" @click="setBarHidden(false)">Afficher la barre</button>
   </div>
   <!-- La page Campagne (chapitre, sauvegardes, automatismes) se trouve dans le volet Options -->
   <nav v-if="!hidden" class="tablet-bar fixed bottom-0 inset-x-0 z-40 bg-stone-900 border-t-2 border-amber-700 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]" aria-label="Navigation de la campagne">
@@ -102,9 +97,9 @@ const tabs = computed(() => [
         </button>
       </li>
       <li v-if="canHide" class="flex-1 min-w-[76px]">
-        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4 border-transparent text-stone-300" aria-pressed="false" title="Cache cette barre : il ne reste que l'autre vue et le bouton pour revenir" @click="setFull(true)">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-          Plein écran
+        <button type="button" class="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold border-t-4 border-transparent text-stone-300" title="Cache cette barre : il ne reste que l'autre vue et le bouton pour la ramener" @click="setBarHidden(true)">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          <span class="text-center leading-tight">Masquer la barre</span>
         </button>
       </li>
     </ul>

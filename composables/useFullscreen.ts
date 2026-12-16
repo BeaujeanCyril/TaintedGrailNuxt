@@ -10,6 +10,16 @@ function current(): Element | null {
   return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
 }
 
+// Entrer en plein écran, sans jamais en sortir : appelé dans le geste d'un clic (ouverture d'une campagne).
+// Refus ou absence de support : silencieux, le bouton « Plein écran » reste disponible.
+export async function enterFullscreen() {
+  if (typeof document === 'undefined' || current()) return
+  const el = document.documentElement as FsEl
+  try {
+    await (el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.())
+  } catch {}
+}
+
 export function useFullscreen() {
   const fullscreen = ref(false)
   const supported = ref(true) // faux sur iPhone, où le navigateur ne sait pas faire

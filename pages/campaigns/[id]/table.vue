@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Carte (ancien « Écran du groupe ») : ce que la table regarde pendant que le lecteur lit.
 // C'est l'onglet « Carte », le carnet de la carte : tous les lieux posés depuis
-// le début, sans tenir compte du Wyrd, et modifiables, sauf en mode affichage (l'onglet Exploration, lui, montre la partie en cours).
+// le début, sans tenir compte du Wyrd. C'est de la CONSULTATION : on n'y pose, ne déplace, n'explore rien
+// (cela se fait dans l'onglet Exploration, qui montre la partie en cours).
 // On y voit le plateau et l'illustration du lieu en cours, jamais les textes du journal.
 import { getGame, resolveLocation } from '~/utils/games'
 import { BOOK_OF_SECRETS } from '~/utils/journal'
 import { useBoardData } from '~/composables/useBoardData'
 import { useFullscreen } from '~/composables/useFullscreen'
-import { useTabletMode } from '~/composables/useTabletMode'
 
 type View = 'board' | 'scene' | 'both'
 const VIEWS: { key: View; label: string }[] = [
@@ -21,8 +21,8 @@ const campaignId = computed(() => parseInt(route.params.id as string))
 const { campaign, gameLocations, links, loading, reload, cardBleed, overlaps } = useBoardData(campaignId)
 const game = computed(() => getGame(campaign.value?.game))
 
-const view = ref<View>('both')
-const { displayMode } = useTabletMode()
+// Par défaut le plateau seul ; « Lieu en cours » reste au choix, pour l'écran du PC à côté de la tablette
+const view = ref<View>('board')
 const { fullscreen, toggleFullscreen } = useFullscreen()
 const card = ref<{ image: string; lang: string | null } | null>(null) // carte du verset en cours
 
@@ -54,7 +54,7 @@ const boardShown = computed(() => !loading.value && !!campaign.value?.boardTiles
 
 function setView(v: View) {
   view.value = v
-  try { localStorage.setItem('tg-table-view', v) } catch {}
+  try { localStorage.setItem('tg-table-view-2', v) } catch {}
 }
 
 // La carte de rencontre du verset en cours, s'il en a une (le texte du verset n'est pas gardé)
@@ -71,7 +71,7 @@ watch(() => campaign.value?.readingVerse, async (verseId) => {
 
 onMounted(() => {
   try {
-    const saved = localStorage.getItem('tg-table-view')
+    const saved = localStorage.getItem('tg-table-view-2')
     if (saved && VIEWS.some(v => v.key === saved)) view.value = saved as View
   } catch {}
 })
@@ -105,7 +105,6 @@ onMounted(() => {
             :links="links"
             :card-bleed="cardBleed"
             :overlaps="overlaps"
-            :editable="!displayMode"
             fill
             @changed="reload"
             :height-class="fullscreen ? 'h-[calc(100dvh-4.75rem)]' : 'h-[calc(100dvh-15.5rem)] min-h-[420px]'"
@@ -116,7 +115,7 @@ onMounted(() => {
         </BoardGrid>
       </section>
 
-      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center min-h-0 overflow-y-auto pt-11">
+      <section v-if="view !== 'board'" class="min-w-0 flex flex-col items-center min-h-0 overflow-y-auto pt-2">
         <template v-if="scene">
           <p class="text-stone-400 text-sm uppercase tracking-wide">Lieu {{ scene.number }}</p>
           <h2 class="text-3xl font-bold text-amber-400 text-center mb-3">{{ scene.name }}</h2>
