@@ -7,7 +7,7 @@ import { useTabletMode } from '~/composables/useTabletMode'
 // ownDrawer : l'écran fournit lui-même le volet Options (il y met ses réglages)
 // overlay : la barre se superpose à la page au lieu de lui réserver sa place (la page garde alors toute sa hauteur)
 const props = defineProps<{ campaignId: number; active: 'save' | 'explore' | 'secrets' | 'notes' | 'statuses' | 'campaign' | 'table'; ownDrawer?: boolean; overlay?: boolean }>()
-const { optionsOpen, barHidden } = useTabletMode()
+const { optionsOpen, barHidden, topVisible } = useTabletMode()
 
 // Dans Exploration seulement, la barre se cache d'elle-même après un moment sans y toucher. Elle ne revient
 // pas par un simple toucher : seul un vrai geste la rappelle, un balayage de bas en haut qui part du bas de
@@ -18,11 +18,10 @@ const HIDE_AFTER_MS = 2500
 // Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
 // finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
 const REVEAL_GUARD_MS = 400
-// Geste de rappel : le toucher commence dans les 40 px du bas de la fenêtre (hors les 6 derniers pixels, réservés
-// au geste du système), monte d'au moins 50 px, surtout à la verticale, et assez vite
-const EDGE_ZONE_PX = 40
-const EDGE_SYSTEM_PX = 6
-const SWIPE_UP_PX = 50
+// Gestes de rappel, en plein écran : un balayage vertical (≥ 50 px, surtout droit, en moins de 700 ms) qui part d'une
+// fiche de personnage. De bas en haut sur une fiche de la moitié basse de l'écran : la barre du bas revient.
+// De haut en bas sur une fiche de la moitié haute : la barre du haut descend (TabletTopBar).
+const SWIPE_PX = 50
 const SWIPE_MAX_MS = 700
 // Le repli et le balayage ne valent qu'en plein écran du navigateur ; en dehors, la barre reste toujours
 // visible, comme sur les autres pages. L'état suit le plein écran en direct (entrée ou sortie, sans rechargement).
@@ -56,33 +55,32 @@ watch(optionsOpen, wake)
 function keepAwake() {
   if (autoHide.value && !barHidden.value) armTimer()
 }
-// Un pan de plateau commencé dans les 40 px du bas et poussé vers le haut réveille aussi la barre : c'est accepté
-let swipe: { x: number; y: number; t: number } | null = null
+// Les fiches ne sont pas le plateau : leurs touchers ne servent qu'à toucher une valeur, aucun geste du plateau n'est concerné
+let swipe: { x: number; y: number; t: number; seat: 'top' | 'bottom' } | null = null
 function onTouchBegin(e: TouchEvent) {
   const t = e.touches[0]
-  const fromBottom = window.innerHeight - t.clientY
-  swipe = e.touches.length === 1 && fromBottom <= EDGE_ZONE_PX && fromBottom >= EDGE_SYSTEM_PX
-    ? { x: t.clientX, y: t.clientY, t: Date.now() } : null
+  const onSheet = e.touches.length === 1 && (e.target as Element | null)?.closest?.('[data-player-column]')
+  swipe = onSheet ? { x: t.clientX, y: t.clientY, t: Date.now(), seat: t.clientY >= window.innerHeight / 2 ? 'bottom' : 'top' } : null
 }
 function onTouchTrack(e: TouchEvent) {
   if (!swipe) return
   if (e.touches.length !== 1) { swipe = null; return }
   const t = e.touches[0]
-  const dy = swipe.y - t.clientY
+  const dy = swipe.seat === 'bottom' ? swipe.y - t.clientY : t.clientY - swipe.y
   const dx = Math.abs(t.clientX - swipe.x)
   if (Date.now() - swipe.t > SWIPE_MAX_MS) { swipe = null; return }
-  if (dy >= SWIPE_UP_PX) {
-    if (dy > 1.5 * dx) wake()
+  if (dy >= SWIPE_PX) {
+    if (dy > 1.5 * dx) { if (swipe.seat === 'bottom') wake(); else topVisible.value = true }
     swipe = null
   }
 }
 function onTouchStop() { swipe = null }
-// Recours au clavier : flèche haut, hors d'un champ de saisie
+// Recours au clavier : flèche haut = barre du bas, flèche bas = barre du haut, hors d'un champ de saisie
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'ArrowUp' || !barHidden.value) return
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
   const el = e.target as HTMLElement | null
   if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
-  wake()
+  if (e.key === 'ArrowUp') { if (barHidden.value) wake() } else topVisible.value = true
 }
 // Le clic qui termine le toucher de réveil est avalé : il tombait sur un onglet apparu sous le doigt
 function onNavClick(e: Event) {
@@ -124,6 +122,7 @@ function disableAutoHide() {
   swipe = null
   guarded.value = false
   barHidden.value = false
+  topVisible.value = false
 }
 watch(autoHide, (on) => { if (on) enableAutoHide(); else disableAutoHide() })
 onMounted(() => {

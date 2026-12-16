@@ -79,6 +79,8 @@ async function open() {
       </template>
     </main>
     <!-- La barre se superpose au plateau et se cache d'elle-même : la mise en page ne bouge jamais. Un balayage de bas en haut la rappelle -->
+    <!-- Barre du haut : plein écran seulement, descend d'un balayage de haut en bas sur une fiche du haut -->
+    <TabletTopBar v-if="fullscreen && campaign" :campaign="campaign" :location-names="gameLocations" @changed="reload" />
     <TabletBar :campaign-id="campaignId" active="explore" :own-drawer="!!campaign" :overlay="fullscreen" />
   </div>
 </template>

@@ -1,0 +1,71 @@
+<script setup lang="ts">
+// Barre du haut d'Exploration, en plein écran seulement : elle descend d'un balayage de haut en bas parti d'une
+// fiche de personnage de la moitié haute de l'écran (voir TabletBar), puis se replie d'elle-même après un moment
+// sans y toucher. Elle reste tant qu'un de ses panneaux est ouvert. Elle réutilise les outils existants :
+// Actions et dons, Gains et pertes, jeton et dé (CampaignTools en mode barre), plein écran.
+import { useTabletMode } from '~/composables/useTabletMode'
+import { useFullscreen } from '~/composables/useFullscreen'
+
+defineProps<{ campaign: any; locationNames?: Record<number, { name: string }> }>()
+const emit = defineEmits<{ changed: [] }>()
+const { topVisible, optionsOpen } = useTabletMode()
+const { toggleFullscreen } = useFullscreen()
+
+const HIDE_AFTER_MS = 2500
+const el = ref<HTMLElement | null>(null)
+let timer: ReturnType<typeof setTimeout> | null = null
+
+// Un panneau ou un résultat de lancer ouvert (élément fixe dans la barre) la garde affichée
+function hasOpenPanel() {
+  return !!el.value?.querySelector('.fixed, [role="dialog"]')
+}
+function arm() {
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (optionsOpen.value || hasOpenPanel()) return arm()
+    topVisible.value = false
+  }, HIDE_AFTER_MS)
+}
+// La barre ne recouvre pas les fiches : elle s'arrête entre les deux colonnes, pour qu'on puisse encore balayer dessus
+const insets = ref({ left: '0px', right: '0px' })
+function measure() {
+  const cols = [...document.querySelectorAll('[data-player-column]')].map(c => c.getBoundingClientRect())
+  const mid = window.innerWidth / 2
+  const left = Math.max(0, ...cols.filter(r => r.right <= mid).map(r => r.right))
+  const right = Math.max(0, ...cols.filter(r => r.left > mid).map(r => window.innerWidth - r.left))
+  insets.value = { left: `${Math.round(left)}px`, right: `${Math.round(right)}px` }
+}
+watch(topVisible, (on) => { if (on) { measure(); arm() } else if (timer) clearTimeout(timer) })
+onBeforeUnmount(() => { if (timer) clearTimeout(timer); topVisible.value = false })
+const reload = () => window.location.reload()
+const btn = 'min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white whitespace-nowrap'
+</script>
+
+<template>
+  <header
+      ref="el"
+      class="tablet-top fixed top-0 z-40 bg-stone-900 border-b-2 border-amber-700 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
+      :class="{ 'top-hidden': !topVisible }"
+      :style="insets"
+      :aria-hidden="topVisible ? undefined : 'true'"
+      :inert="!topVisible"
+      aria-label="Outils de la partie"
+      @pointerdown.capture="topVisible && arm()" @keydown.capture="topVisible && arm()"
+  >
+    <div class="flex items-center gap-2 px-2 py-1 overflow-x-auto">
+      <button type="button" :class="btn" title="Recharger la page (équivalent de F5)" @click="reload">Rafraîchir la page</button>
+      <button type="button" :class="btn" @click="toggleFullscreen">Quitter le plein écran</button>
+      <CampaignTools :campaign="campaign" :location-names="locationNames" compact play bar @changed="emit('changed')" />
+    </div>
+  </header>
+</template>
+
+<style scoped>
+.tablet-top { transition: transform 0.25s ease, visibility 0s linear 0s; }
+/* Cachée : remontée hors de l'écran puis retirée du toucher et de la lecture d'écran. Le transform n'existe que
+   cachée : visible, il ne devient pas le repère des fenêtres fixes que la barre ouvre. */
+.tablet-top.top-hidden { transform: translateY(-110%); visibility: hidden; transition: transform 0.25s ease, visibility 0s linear 0.25s; }
+@media (prefers-reduced-motion: reduce) {
+  .tablet-top, .tablet-top.top-hidden { transition: none; }
+}
+</style>

@@ -9,5 +9,9 @@ export function useTabletMode() {
   // (voir TabletBar) et revient au toucher. Etat passager, jamais gardé : à l'arrivée sur une page elle est visible.
   const barHidden = useState('tablet-bar-hidden', () => false)
 
-  return { optionsOpen, barHidden }
+  // Barre du haut (Exploration, plein écran) : cachée tant qu'un balayage de haut en bas n'est pas parti d'une fiche
+  // de personnage du haut ; elle se replie d'elle-même (voir TabletTopBar). Etat passager, jamais gardé.
+  const topVisible = useState('tablet-top-visible', () => false)
+
+  return { optionsOpen, barHidden, topVisible }
 }

@@ -9,6 +9,7 @@ import { getGame } from '~/utils/games'
 
 const { optionsOpen } = useTabletMode()
 const { fullscreen, supported, toggleFullscreen } = useFullscreen()
+const reload = () => window.location.reload()
 // Chapitre, sauvegardes et automatismes : la page Campagne, rangée ici plutôt que dans la barre
 const route = useRoute()
 const campaignLink = computed(() => (/^\d+$/.test(String(route.params.id ?? '')) ? `/campaigns/${route.params.id}/campaign` : null))
@@ -47,6 +48,7 @@ useEscape(() => { optionsOpen.value = false }, () => optionsOpen.value)
         <button v-if="supported" type="button" class="option" :aria-pressed="fullscreen" @click="toggleFullscreen">
           {{ fullscreen ? 'Quitter le plein écran' : 'Plein écran' }}
         </button>
+        <button type="button" class="option" title="Recharger la page (équivalent de F5)" @click="reload">Rafraîchir la page</button>
         <NuxtLink to="/diagnostic" class="option option-link" title="Résolution, densité et zone utile de cet écran" @click="optionsOpen = false">Diagnostic de l'écran</NuxtLink>
         <NuxtLink to="/" class="option option-link" @click="optionsOpen = false">Changer de campagne</NuxtLink>
         <!-- Lien normal : on quitte l'appli sans se déconnecter -->
