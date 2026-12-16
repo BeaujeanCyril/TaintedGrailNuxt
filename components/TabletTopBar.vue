@@ -38,7 +38,7 @@ function measure() {
 watch(topVisible, (on) => { if (on) { measure(); arm() } else if (timer) clearTimeout(timer) })
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); topVisible.value = false })
 const reload = () => window.location.reload()
-const btn = 'min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-sm text-white whitespace-nowrap'
+const ibtn = 'w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white'
 </script>
 
 <template>
@@ -52,9 +52,9 @@ const btn = 'min-h-[44px] px-3 bg-stone-700 hover:bg-stone-600 rounded-lg text-s
       aria-label="Outils de la partie"
       @pointerdown.capture="topVisible && arm()" @keydown.capture="topVisible && arm()"
   >
-    <div class="flex items-center gap-2 px-2 py-1 overflow-x-auto">
-      <button type="button" :class="btn" title="Recharger la page (équivalent de F5)" @click="reload">Rafraîchir la page</button>
-      <button type="button" :class="btn" @click="toggleFullscreen">Quitter le plein écran</button>
+    <div class="flex flex-nowrap items-center gap-2 px-2 py-1 overflow-x-auto">
+      <button type="button" :class="ibtn" aria-label="Rafraîchir la page" title="Rafraîchir la page (équivalent de F5)" @click="reload"><PictoIcon name="refresh" /></button>
+      <button type="button" :class="ibtn" aria-label="Quitter le plein écran" title="Quitter le plein écran" @click="toggleFullscreen"><PictoIcon name="fullscreen-exit" /></button>
       <CampaignTools :campaign="campaign" :location-names="locationNames" compact play bar @changed="emit('changed')" />
     </div>
   </header>

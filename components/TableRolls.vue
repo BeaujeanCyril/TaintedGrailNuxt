@@ -9,7 +9,7 @@ import { TRAITS, type TraitKey } from '~/utils/games'
 // display : l'écran ne fait qu'afficher les lancers des autres (écran du groupe, lecture d'un lieu)
 // guardianDie : le jeu a des gardiens, le bouton du dé Gardien est proposé
 // characters : pour « D6 + caractéristique » (jeux à caractéristiques) ; absent = D6 seul
-const props = defineProps<{ campaignId: number; compact?: boolean; display?: boolean; guardianDie?: boolean; characters?: { id: number; characterType: string }[] }>()
+const props = defineProps<{ campaignId: number; compact?: boolean; display?: boolean; guardianDie?: boolean; characters?: { id: number; characterType: string }[]; icons?: boolean }>()
 interface Bonus { trait: string; label: string; value: number; name: string; best: boolean }
 // Ce que le journal demande d'ajouter au D6 : aucune caractéristique, ou une, et de qui
 const trait = ref<TraitKey | ''>('')
@@ -22,6 +22,9 @@ const shown = ref<Roll | null>(null)
 const last = ref<Roll | null>(null) // reste affiché en petit une fois le grand résultat refermé
 const name = (r: Roll) => (r.kind === 'd6' ? (r.bonus ? `D6 ${r.result} + ${r.bonus.value} (${source(r.bonus)}) = ${r.total}` : `D6 = ${r.result}`) : r.kind === 'guardian' ? `dé Gardien = ${face(r).mark} (${face(r).meaning})` : `jeton = ${r.result === 'grail' ? 'Graal' : 'Crâne'}`)
 const error = ref('')
+// Mode pictogrammes (barre du haut) : le pictogramme du dé ouvre le choix de la caractéristique quand le jeu en a
+const rollOpen = ref(false)
+function rollD6() { if (props.characters?.length) rollOpen.value = true; else roll('d6') }
 let timer: ReturnType<typeof setTimeout> | null = null
 function show(roll: Roll) {
   if (shown.value?.id === roll.id) return
@@ -58,7 +61,34 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <template v-if="!display">
+  <template v-if="!display && icons">
+    <!-- Pictogrammes seuls : le nom reste dans aria-label et title -->
+    <button type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" aria-label="Lancer le jeton" title="Lancer le jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')"><PictoIcon name="token" /></button>
+    <button type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :aria-label="characters?.length ? 'Lancer le D6 (choisir la caractéristique)' : 'Lancer le D6'" title="Lancer le D6" @click="rollD6"><PictoIcon name="d6" /></button>
+    <button v-if="guardianDie" type="button" class="w-12 h-12 shrink-0 flex items-center justify-center bg-stone-700 hover:bg-stone-600 rounded-lg text-white" aria-label="Lancer le dé Gardien" title="Lancer le dé Gardien : N, E, S, W, X (reste sur place) ou face blanche (disparaît)" @click="roll('guardian')"><PictoIcon name="guardian" /></button>
+    <p v-if="last" class="sr-only" role="status">Dernier lancer : {{ name(last) }}</p>
+    <p v-if="error" class="shrink-0 text-red-300 text-sm" role="alert">{{ error }}</p>
+    <Teleport to="body">
+      <div v-if="rollOpen" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Lancer le D6" @click.self="rollOpen = false" @keydown.esc="rollOpen = false">
+        <div class="w-full max-w-sm bg-stone-800 border border-stone-600 rounded-xl p-4 flex flex-col gap-3 text-white">
+          <h2 class="text-lg font-bold text-amber-400">Lancer le D6</h2>
+          <select v-model="trait" class="min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg text-white" aria-label="Caractéristique ajoutée au D6">
+            <option value="">D6 seul</option>
+            <option v-for="t in TRAITS" :key="t.key" :value="t.key">+ {{ t.label }}</option>
+          </select>
+          <select v-if="trait" v-model="who" class="min-h-[44px] px-2 bg-stone-700 border border-stone-600 rounded-lg text-white" aria-label="De quel personnage">
+            <option value="best">du meilleur</option>
+            <option v-for="c in characters" :key="c.id" :value="c.id">de {{ c.characterType }}</option>
+          </select>
+          <div class="flex gap-2">
+            <button type="button" class="flex-1 min-h-[48px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="rollOpen = false">Annuler</button>
+            <button type="button" class="flex-1 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="rollOpen = false; roll('d6')">Lancer le D6{{ trait ? ' + caractéristique' : '' }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+  </template>
+  <template v-else-if="!display">
     <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="compact ? 'px-3 text-sm' : 'px-4'" title="Jeton : Graal d'un côté, Crâne de l'autre" @click="roll('token')">Lancer le jeton</button>
     <button type="button" class="min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white" :class="compact ? 'px-3 text-sm' : 'px-4'" @click="roll('d6')">Lancer le D6{{ trait ? ' + caractéristique' : '' }}</button>
     <template v-if="characters?.length">

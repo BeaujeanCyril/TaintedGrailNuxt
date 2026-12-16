@@ -23,7 +23,7 @@ const emit = defineEmits<{ changed: [] }>()
 const open = ref<'day' | 'group' | 'reward' | 'history' | null>(null)
 const game = computed(() => getGame(props.campaign.game))
 const on = (key: Parameters<typeof automationOn>[1]) => automationOn(props.campaign, key)
-const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}`)
+const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounded-lg text-white ${props.compact ? 'px-3 text-sm' : 'px-4'}${props.bar ? ' whitespace-nowrap shrink-0' : ''}`)
 </script>
 
 <template>
@@ -33,7 +33,8 @@ const tool = computed(() => `min-h-[44px] bg-stone-700 hover:bg-stone-600 rounde
     </button>
     <button v-if="on('group')" type="button" :class="tool" @click="open = 'group'">Actions et dons</button>
     <button v-if="on('reward')" type="button" :class="tool" @click="open = 'reward'">Gains et pertes</button>
-    <div v-if="play" class="flex flex-wrap items-center gap-2 p-1 border border-stone-600 rounded-lg" role="group" aria-label="Lancers">
+    <TableRolls v-if="bar" :campaign-id="campaign.id" icons :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
+    <div v-else-if="play" class="flex flex-wrap items-center gap-2 p-1 border border-stone-600 rounded-lg" role="group" aria-label="Lancers">
       <span class="px-2 text-sm text-stone-300">Lancers</span>
       <TableRolls :campaign-id="campaign.id" :compact="compact" :guardian-die="game.hasGuardians" :characters="game.hasTraits ? campaign.characters : undefined" />
     </div>
