@@ -95,32 +95,35 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 <template>
   <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
        elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
-  <div class="shrink-0 w-28 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
+  <div class="shrink-0 w-32 self-start flex flex-col gap-1 h-[calc(100dvh-1rem)] min-h-[360px]">
     <article
         v-for="c in characters" :key="c.id"
         class="flex-1 min-h-0 flex flex-col gap-1 p-1 rounded-xl border border-white/20 bg-gradient-to-br text-white overflow-y-auto"
         :class="color(c)"
         :aria-label="`${c.characterType} : énergie ${c.energy}, santé ${c.health}, terreur ${c.terror}`"
     >
-      <h3 class="font-bold text-base leading-tight break-words">{{ c.characterType }}<span v-if="c.playerName" class="block text-xs font-normal text-white/80 truncate">{{ c.playerName }}</span></h3>
+      <h3 class="font-bold text-xl leading-tight break-words">{{ c.characterType }}<span v-if="c.playerName" class="block text-sm font-normal text-white/80 truncate">{{ c.playerName }}</span></h3>
       <dl class="flex flex-col gap-1">
-        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center px-1.5 py-0.5 rounded bg-black/30 min-h-[44px] border-2" :class="g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent'">
-          <dt class="flex items-center gap-1 text-xs text-white/80"><GameIcon :name="g.icon" />{{ g.label }}</dt>
-          <dd class="text-2xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-sm font-normal opacity-80">/{{ g.max }}</span></dd>
-          <dd v-if="g.extra" class="text-xs opacity-90">{{ g.extra }}</dd>
+        <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0.5 px-1.5 py-1 rounded bg-black/30 min-h-[52px] border-2" :class="g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent'">
+          <!-- Pas de libellé écrit : l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle -->
+          <div class="flex items-center gap-1.5">
+            <dt class="flex-shrink-0"><GameIcon :name="g.icon" :label="g.label" class="!w-7 !h-7" /></dt>
+            <dd class="text-3xl font-bold leading-none">{{ g.value }}<span v-if="g.max !== null" class="text-base font-normal opacity-80">/{{ g.max }}</span></dd>
+          </div>
+          <dd v-if="g.extra" class="text-sm opacity-90">{{ g.extra }}</dd>
           <dd v-if="g.alerts.length" class="flex flex-wrap gap-x-1 gap-y-0.5" role="status">
-            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 text-xs leading-4 font-semibold text-white/90" :title="x.hint">{{ x.word }}</span>
+            <span v-for="x in g.alerts" :key="x.word" class="inline-flex items-center px-1.5 rounded-full border border-solid border-white/70 bg-black/40 text-sm leading-5 font-semibold text-white/90" :title="x.hint">{{ x.word }}</span>
           </dd>
           <!-- Toute la jauge se touche pour modifier la valeur (seulement si des automatismes sont coupés) -->
           <button v-if="editable" type="button" class="absolute inset-0 w-full h-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" :aria-label="`Modifier ${g.label} de ${c.characterType} : ${g.value}`" @click="openEdit(c, g)" />
         </div>
       </dl>
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
-      <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-x-5 gap-y-0 px-1 py-0.5 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
+      <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-x-3 gap-y-0.5 px-1.5 py-1 rounded bg-black/30 text-base" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
           <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
-            <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" /><template v-else>{{ short(k) }}</template></dt>
-            <dd class="text-sm font-bold" :class="leaders[k].has(c.id) ? 'text-green-300' : ''"><span v-if="leaders[k].has(c.id)" class="mr-0.5 text-xs" aria-hidden="true">▲</span>{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
+            <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" class="!w-6 !h-6" /><template v-else>{{ short(k) }}</template></dt>
+            <dd class="text-lg font-bold" :class="leaders[k].has(c.id) ? 'text-green-300' : ''"><span v-if="leaders[k].has(c.id)" class="mr-0.5 text-sm" aria-hidden="true">▲</span>{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
           </div>
         </template>
       </dl>
