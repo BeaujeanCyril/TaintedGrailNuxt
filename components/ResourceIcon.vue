@@ -11,11 +11,10 @@ defineProps<{ name: 'food' | 'wealth' | 'reputation' | 'experience' | 'magic' | 
       <path d="M12 8.5c-1.5-1.3-6-1.5-6 3.5 0 4 2.5 8 6 8s6-4 6-8c0-5-4.5-4.8-6-3.5z" />
       <path d="M12 8.5c0-2 .5-3.5 2.5-4.5" />
     </template>
-    <!-- Richesse : une bourse nouée -->
+    <!-- Richesse : une pièce marquée du signe € (plus parlant qu'une bourse) -->
     <template v-else-if="name === 'wealth'">
-      <path d="M9 3.5l1.5 2.5h3L15 3.5" />
-      <path d="M8.5 6.5h7" />
-      <path d="M9.5 6.5C5 9.5 4 12.5 4 15a5 5 0 0 0 5 5h6a5 5 0 0 0 5-5c0-2.5-1-5.5-5.5-8.5" />
+      <circle cx="12" cy="12" r="9.5" />
+      <text x="12" y="16.8" text-anchor="middle" font-size="13" font-weight="700" font-family="system-ui, sans-serif" fill="currentColor" stroke="none">€</text>
     </template>
     <!-- Réputation : un fanion sur sa hampe -->
     <template v-else-if="name === 'reputation'">
