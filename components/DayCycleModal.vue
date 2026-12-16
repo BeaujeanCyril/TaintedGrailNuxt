@@ -170,7 +170,7 @@ useEscape(() => emit('close'))
           <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">
             <li v-for="r in dusk?.reminders ?? []" :key="r">{{ r }}</li>
           </ul>
-          <p v-if="error" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm" role="alert">Refusé : {{ error }}</p>
+          <ToastNote :message="error" @close="error = ''" />
           <div class="flex flex-wrap gap-2">
             <button type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="busy || !dusk" @click="applyDusk">Valider le crépuscule</button>
             <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Annuler</button>
@@ -220,7 +220,7 @@ useEscape(() => emit('close'))
               <li v-for="r in dawn.reminders" :key="r">{{ r }}</li>
             </ul>
           </template>
-          <p v-if="error" class="mb-3 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm" role="alert">Refusé : {{ error }}</p>
+          <ToastNote :message="error" @close="error = ''" />
           <div class="flex flex-wrap gap-2">
             <button v-if="step === 'dawn'" type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="busy || !dawn" @click="applyDawn">Valider l'aube</button>
             <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" :class="step === 'done' ? 'flex-1' : ''" @click="emit('close')">{{ step === 'done' ? 'Fermer' : "Plus tard (l'aube restera à faire)" }}</button>

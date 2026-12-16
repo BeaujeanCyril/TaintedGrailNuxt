@@ -894,9 +894,9 @@ watch(() => props.links, resetLinkForm)
       {{ pendingLabel }}
       <button type="button" class="tool" @click="pending = null">Annuler</button>
     </p>
-    <p v-if="error" class="mb-2 p-2 bg-red-900/50 border border-red-700 rounded text-white text-sm" role="alert">Refusé : {{ error }}</p>
+    <ToastNote :message="error" @close="error = ''" />
     <!-- Dernier voyage : posé par-dessus la page (ne décale rien), disparaît seul après quelques secondes ou au toucher de « Fermer » -->
-    <div v-else-if="travelNote" class="fixed top-3 left-1/2 -translate-x-1/2 z-[45] max-w-[90vw] flex items-center gap-2 pl-3 pr-1 py-1 bg-stone-700 border border-stone-400 rounded-lg shadow-lg text-white text-sm" role="status">
+    <div v-if="travelNote && !error" class="fixed top-3 left-1/2 -translate-x-1/2 z-[45] max-w-[90vw] flex items-center gap-2 pl-3 pr-1 py-1 bg-stone-700 border border-stone-400 rounded-lg shadow-lg text-white text-sm" role="status">
       <span>{{ travelNote }}</span>
       <button type="button" class="min-h-[44px] min-w-[44px] px-2 rounded-lg bg-stone-600 hover:bg-stone-500 text-white" aria-label="Fermer ce message" @click="travelNote = ''">✕</button>
     </div>

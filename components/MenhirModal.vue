@@ -149,7 +149,7 @@ onMounted(async () => {
           <template v-if="active">Réactiver ce menhir le ramène à cette valeur : les durées ne se cumulent pas.</template>
         </p>
 
-        <p v-if="error" class="mt-2 text-sm text-red-400" role="alert">{{ error }}</p>
+        <ToastNote :message="error" @close="error = ''" />
         <div class="mt-4 flex flex-wrap gap-2">
           <button type="submit" :disabled="saving" class="flex-1 min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 rounded-lg font-semibold text-white">
             {{ active ? 'Coût payé : réactiver' : 'Coût payé : activer' }}

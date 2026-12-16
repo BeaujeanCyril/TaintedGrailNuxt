@@ -102,7 +102,7 @@ useEscape(() => emit('close'))
         </ul>
         <p v-if="ready" class="mb-2 text-xs text-stone-400">Un compteur ne descend pas sous 0 et ne dépasse pas la dernière case de sa piste.</p>
         <button type="submit" class="w-full min-h-[44px] px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded-lg font-semibold" :disabled="!ready || busy">Appliquer</button>
-        <p v-if="error" class="mt-2 p-2 rounded-lg border border-red-400 bg-red-900/40 text-sm" role="alert">Refusé : {{ error }}</p>
+        <ToastNote :message="error" @close="error = ''" />
         <p v-if="done" class="mt-2 p-2 rounded-lg border border-stone-400 bg-stone-700 text-sm" role="status">Fait : {{ done }}</p>
       </form>
     </div>
