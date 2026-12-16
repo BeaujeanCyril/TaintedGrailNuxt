@@ -2,7 +2,7 @@
 // Barre du haut d'Exploration, en plein écran seulement : elle descend d'un balayage de haut en bas parti d'une
 // fiche de personnage de la moitié haute de l'écran (voir TabletBar), puis se replie d'elle-même après un moment
 // sans y toucher. Elle reste tant qu'un panneau (fenêtre) est ouvert. Elle réutilise les outils existants :
-// Fin de journée, Actions et dons, Gains et pertes, jeton et dé, Historique, Automatismes et Cadrans (CampaignTools en mode barre, les deux derniers dans un panneau), plein écran.
+// Fin de journée, Actions et dons, Gains et pertes, jeton et dé, Historique, Réglages (cadrans et automatismes, dans un panneau ; CampaignTools en mode barre), plein écran.
 import { useTabletMode } from '~/composables/useTabletMode'
 import { useFullscreen } from '~/composables/useFullscreen'
 
