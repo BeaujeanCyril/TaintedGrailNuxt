@@ -56,7 +56,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </div>
       </dl>
       <!-- Caractéristiques (jeux qui en ont) : une paire opposée par ligne, libellés abrégés -->
-      <dl v-if="game.hasTraits" class="mt-1 grid grid-cols-2 gap-x-1 gap-y-0.5 px-1 py-1 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
+      <dl v-if="game.hasTraits" class="mt-1 grid grid-cols-2 gap-x-5 gap-y-0.5 px-1 py-1 rounded bg-black/30 text-xs" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
           <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="full(k)">
             <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" /><template v-else>{{ short(k) }}</template></dt>
