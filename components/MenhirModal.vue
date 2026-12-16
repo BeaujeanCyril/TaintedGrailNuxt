@@ -85,6 +85,8 @@ function activate() {
 useEscape(() => emit('close'))
 
 onMounted(async () => {
+  // Pas de clavier numérique qui s'ouvre tout seul et cache la fenêtre : le champ ne prend le focus qu'au toucher
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   try {
     const l = await $fetch<{ menhirCost: string | null }>(`/api/game-locations/${props.number}`, { query: { game: props.game } })
     cost.value = l.menhirCost
@@ -100,7 +102,7 @@ onMounted(async () => {
 <template>
   <Teleport to="body">
     <div
-        class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        class="fixed inset-0 z-50 bg-black/60 flex items-start justify-center p-4 pt-[4dvh]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="menhir-title"
