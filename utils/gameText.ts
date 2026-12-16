@@ -49,9 +49,27 @@ function highlightNames(html: string, names: NameHighlight[]): string {
   ).join('')
 }
 
-export function renderGameText(text: string | null | undefined, names?: NameHighlight[]): string {
+// Renvoi écrit dans une fiche de lieu : « allez à l'entrée 734 du Livre des Secrets », « … de ce lieu ».
+// Il devient un bouton (souligné, encadré, flèche ↗ devant : jamais la couleur seule) que la fiche écoute
+// par délégation de clic, voir gameLinkFromClick. Le numéro et la destination viennent du motif, pas du texte libre.
+const LINK_STYLE = 'display:inline-flex;align-items:center;gap:0.3em;min-height:44px;padding:0 0.6em;margin:0.15em 0;border:1px solid currentColor;border-radius:0.5em;background:rgba(0,0,0,0.25);font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:0.2em;cursor:pointer;text-align:left'
+const LINK_RE = /([Aa]llez à l(?:’|')entrée )<b>(\d+)<\/b>( du Livre des Secrets| de ce lieu)/g
+function linkEntries(html: string): string {
+  return html.replace(LINK_RE, (_, before: string, number: string, where: string) =>
+    `<button type="button" class="game-link" data-entry="${number}" data-book="${where.includes('Livre') ? '1' : '0'}" style="${LINK_STYLE}" title="Ouvrir cette entrée"><span aria-hidden="true">↗</span><span>${before}<b>${number}</b>${where}</span></button>`)
+}
+
+// Clic dans un texte rendu avec links : l'entrée visée, ou rien si le clic est ailleurs
+export function gameLinkFromClick(event: Event): { number: number; book: boolean } | null {
+  const el = (event.target as HTMLElement | null)?.closest?.('[data-entry]') as HTMLElement | null
+  const number = parseInt(el?.dataset.entry ?? '')
+  return el && !isNaN(number) ? { number, book: el.dataset.book === '1' } : null
+}
+
+export function renderGameText(text: string | null | undefined, names?: NameHighlight[], options?: { links?: boolean }): string {
   if (!text) return ''
-  const html = renderMarkup(names?.length ? text.normalize('NFC') : text)
+  let html = renderMarkup(names?.length || options?.links ? text.normalize('NFC') : text)
+  if (options?.links) html = linkEntries(html)
   return names?.length ? highlightNames(html, names) : html
 }
 

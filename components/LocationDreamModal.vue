@@ -2,12 +2,19 @@
 // Fenêtre ouverte depuis le symbole Rêve d'une carte : le rêve et le cauchemar du lieu.
 // Chaque texte reste fermé tant qu'on ne demande pas à le lire.
 import { getGame } from '~/utils/games'
-import { renderGameText } from '~/utils/gameText'
+import { gameLinkFromClick, renderGameText } from '~/utils/gameText'
+import type { VerseTarget } from '~/utils/journal'
 
 const props = defineProps<{ game: string; number: number; name: string }>()
 // Les noms des personnages de la campagne ressortent dans le texte
 const characterNames = useNameHighlights()
-const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value, { links: true })
+// Un renvoi du texte (« allez à l'entrée 734 du Livre des Secrets ») ouvre l'entrée dans une fenêtre
+const entry = ref<VerseTarget | null>(null)
+function openLink(event: Event) {
+  const target = gameLinkFromClick(event)
+  if (target) entry.value = target
+}
 const emit = defineEmits<{ close: [] }>()
 
 const labels = computed(() => getGame(props.game).labels)
@@ -52,9 +59,10 @@ onMounted(async () => {
         <p v-else-if="!texts.length" class="text-stone-400">Aucun texte connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
         <details v-for="t in texts" :key="t.label" class="mb-2 rounded-lg border border-indigo-800 bg-indigo-900/20">
           <summary class="min-h-[44px] px-3 flex items-center cursor-pointer font-semibold text-indigo-200">{{ t.label }} : lire</summary>
-          <div class="game-text px-3 pb-3 text-stone-100 leading-relaxed" v-html="rich(t.text)" />
+          <div class="game-text px-3 pb-3 text-stone-100 leading-relaxed" @click="openLink" v-html="rich(t.text)" />
         </details>
       </div>
     </div>
+    <VerseModal v-if="entry" :game="game" :location="number" :start="entry" @close="entry = null" @end="entry = null" />
   </Teleport>
 </template>

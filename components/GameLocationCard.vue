@@ -2,7 +2,8 @@
 // Fiche d'un lieu telle que le jeu la définit : illustration, nom, rêve, cauchemar, menhir.
 // Les textes restent cachés tant qu'on ne les demande pas : ils se lisent à un moment précis du jeu.
 import { getGame } from '~/utils/games'
-import { renderGameText } from '~/utils/gameText'
+import { gameLinkFromClick, renderGameText } from '~/utils/gameText'
+import type { VerseTarget } from '~/utils/journal'
 
 interface GameLocation {
   game: string
@@ -17,7 +18,13 @@ interface GameLocation {
 const props = defineProps<{ game: string; number: number }>()
 // Les noms des personnages de la campagne ressortent dans le texte
 const characterNames = useNameHighlights()
-const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value, { links: true })
+// Un renvoi du texte (« allez à l'entrée 734 du Livre des Secrets ») ouvre l'entrée dans une fenêtre
+const entry = ref<VerseTarget | null>(null)
+function openLink(event: Event) {
+  const target = gameLinkFromClick(event)
+  if (target) entry.value = target
+}
 
 const location = ref<GameLocation | null>(null)
 const opened = ref<Record<string, boolean>>({})
@@ -91,9 +98,10 @@ watch(() => [props.game, props.number], load, { immediate: true })
           <span class="text-sm font-normal">{{ opened[s.key] ? 'Masquer' : 'Lire' }}</span>
         </button>
         <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
-        <div v-if="opened[s.key]" class="game-text px-3 pb-3 text-stone-200 leading-relaxed" v-html="rich(s.text)" />
+        <div v-if="opened[s.key]" class="game-text px-3 pb-3 text-stone-200 leading-relaxed" @click="openLink" v-html="rich(s.text)" />
       </div>
     </div>
+    <VerseModal v-if="entry" :game="game" :location="number" :start="entry" @close="entry = null" @end="entry = null" />
   </div>
 </template>
 

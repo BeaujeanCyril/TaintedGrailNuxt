@@ -2,7 +2,8 @@
 // Fenêtre d'un menhir de Tainted Grail, ouverte depuis son symbole sur la carte : on y lit le coût
 // d'activation, puis on indique qu'on le paie. Le menhir s'active alors pour la durée prévue
 // (voir utils/rules/menhirs.ts). Kings of Ruin aura sa propre fenêtre.
-import { renderGameText } from '~/utils/gameText'
+import { gameLinkFromClick, renderGameText } from '~/utils/gameText'
+import type { VerseTarget } from '~/utils/journal'
 import { isMenhirActive, menhirCostFromText, menhirDialFromText, menhirStartDial, parseMenhirDial, type MenhirDial } from '~/utils/rules/menhirs'
 
 const props = defineProps<{
@@ -20,7 +21,13 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: []; close: []; pay: [cost: Record<string, number>] }>()
 // Les noms des personnages de la campagne ressortent dans le texte
 const characterNames = useNameHighlights()
-const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value, { links: true })
+// Un renvoi du texte (« allez à l'entrée 734 du Livre des Secrets ») ouvre l'entrée dans une fenêtre
+const entry = ref<VerseTarget | null>(null)
+function openLink(event: Event) {
+  const target = gameLinkFromClick(event)
+  if (target) entry.value = target
+}
 
 const cost = ref<string | null>(null)
 const loading = ref(true)
@@ -106,7 +113,7 @@ onMounted(async () => {
 
         <h3 class="text-xs uppercase tracking-wide text-stone-400 mb-1">Coût d'activation</h3>
         <p v-if="loading" class="text-stone-400 text-sm">Chargement…</p>
-        <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" v-html="rich(cost)" />
+        <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" @click="openLink" v-html="rich(cost)" />
         <p v-else class="text-stone-400 text-sm">Pas de coût connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
 
         <div v-if="storyCost && costKeys.length" class="mt-2" role="radiogroup" aria-label="Ressource retirée du coût (mode Histoire)">
@@ -148,5 +155,6 @@ onMounted(async () => {
         </div>
       </form>
     </div>
+    <VerseModal v-if="entry" :game="game" :location="number" :start="entry" @close="entry = null" @end="entry = null" />
   </Teleport>
 </template>
