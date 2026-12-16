@@ -132,7 +132,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
       <dl v-if="game.hasTraits" class="grid grid-cols-2 gap-y-0 py-0.5 rounded bg-black/30" :class="big ? 'gap-x-3 px-1.5 text-base' : 'gap-x-5 px-1 text-xs'" aria-label="Caractéristiques">
         <template v-for="pair in TRAIT_PAIRS" :key="pair[0]">
           <div v-for="k in pair" :key="k" class="flex items-baseline justify-between gap-1" :title="leaders[k].has(c.id) ? `${full(k)} : la plus haute du groupe` : full(k)">
-            <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" :class="big ? '!w-6 !h-6' : ''" /><template v-else>{{ short(k) }}</template></dt>
+            <dt class="flex items-center text-white/80"><GameIcon v-if="gameIcon(k)" :name="gameIcon(k)!" :label="full(k)" :class="big ? '!w-7 !h-7 -my-0.5' : '!w-[25px] !h-[25px] -my-0.5'" /><template v-else>{{ short(k) }}</template></dt>
             <dd class="font-bold" :class="[big ? 'text-lg' : 'text-sm', leaders[k].has(c.id) ? 'px-1 rounded bg-green-100 text-green-800' : '']">{{ c[k] ?? 0 }}<span v-if="leaders[k].has(c.id)" class="sr-only"> (la plus haute du groupe)</span></dd>
           </div>
         </template>
