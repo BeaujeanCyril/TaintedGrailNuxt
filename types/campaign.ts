@@ -112,6 +112,7 @@ export interface Campaign {
   game: string
   chapterSlices: string
   currentChapter: string | null
+  chapterPart?: number | null
   chapterHistory: string
   markers: Marker[]
   menhirs: Menhir[]

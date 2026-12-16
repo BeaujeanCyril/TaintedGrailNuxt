@@ -80,13 +80,21 @@ const HOLD_MARK: Record<Evaluation['verdict'], { sign: string; style: string }> 
   missing: { sign: '○', style: 'color:#d6d3d1;text-decoration:underline dashed;text-decoration-thickness:1px;text-underline-offset:0.2em' },
   unknown: { sign: '?', style: 'text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:0.2em' }
 }
+// Carte de chapitre citée (« résolvez la carte Chapitre 6 : 3e Partie ») : un bouton s'ajoute après la citation
+// et ouvre « Fin de partie de chapitre » sur cette partie. Rien ne change sans la confirmation des joueurs.
+const MOVE_OPEN = '\uE003'
+const MOVE_CLOSE = '\uE004'
+const MOVE_STYLE = 'display:inline-flex;align-items:center;gap:0.3em;min-height:44px;padding:0 0.6em;margin:0.15em 0.3em;border:1px solid currentColor;border-radius:0.5em;background:rgba(0,0,0,0.25);font-weight:600;font-style:normal;text-decoration:underline;text-underline-offset:0.2em;cursor:pointer;white-space:nowrap'
 function flagHoldings(text: string, holdings: Holdings, context: string | undefined, found: Evaluation[]): string {
-  const atoms = findAtoms(text, knownStatusNames(holdings), context?.normalize('NFC'))
+  // Sans chapitre connu de la page, les chapitres cités restent sans repère
+  const atoms = findAtoms(text, knownStatusNames(holdings), context?.normalize('NFC')).filter(a => a.kind !== 'chapter' || holdings.chapter)
   let out = ''
   let at = 0
   for (const atom of atoms) {
+    const e = evaluateAtom(atom, holdings)
     out += `${text.slice(at, atom.start)}${HOLD_OPEN}${found.length}${HOLD_SEP}${text.slice(atom.start, atom.end)}${HOLD_CLOSE}`
-    found.push(evaluateAtom(atom, holdings))
+    if (e.move && e.verdict !== 'held') out += `${MOVE_OPEN}${found.length}${MOVE_CLOSE}`
+    found.push(e)
     at = atom.end
   }
   return out + text.slice(at)
@@ -99,6 +107,18 @@ function markHoldings(html: string, found: Evaluation[]): string {
       return `<span class="game-hold" data-hold="${e.verdict}" title="${escapeHtml(e.label)}" style="${mark.style}"><span style="font-weight:700;text-decoration:none;display:inline-block">${mark.sign}\u00a0</span>`
     })
     .replace(/\uE002/g, '</span>')
+    .replace(/\uE003(\d+)\uE004/g, (_, i: string) => {
+      const move = found[parseInt(i)].move!
+      const place = `chapitre ${escapeHtml(move.chapter)}, ${move.part === 1 ? '1re' : `${move.part}e`} partie`
+      return `<span role="button" tabindex="0" class="game-chapter-move" data-chapter="${escapeHtml(move.chapter)}" data-part="${move.part}" style="${MOVE_STYLE}" title="Ouvre « Fin de partie de chapitre » sur le ${place}. Rien ne change sans votre confirmation."><span aria-hidden="true">⇢</span><span>Passer à cette partie…</span></span>`
+    })
+}
+
+// Clic (ou Entrée) sur le bouton d'une carte de chapitre : la partie visée, ou rien si le geste est ailleurs
+export function chapterMoveFromEvent(event: Event): { chapter: string; part: number } | null {
+  const el = (event.target as HTMLElement | null)?.closest?.('.game-chapter-move') as HTMLElement | null
+  const part = parseInt(el?.dataset.part ?? '')
+  return el?.dataset.chapter && !isNaN(part) ? { chapter: el.dataset.chapter, part } : null
 }
 
 // holdings : ce que la campagne détient ; context : ce qui se lit avant ce texte dans le même verset
@@ -113,7 +133,7 @@ export function renderGameText(text: string | null | undefined, names?: NameHigh
   const holdings = options?.holdings
   const found: Evaluation[] = []
   let source = names?.length || options?.links || holdings ? text.normalize('NFC') : text
-  if (holdings) source = flagHoldings(source.replace(/[\uE000-\uE002]/g, ''), holdings, options?.context, found)
+  if (holdings) source = flagHoldings(source.replace(/[\uE000-\uE004]/g, ''), holdings, options?.context, found)
   let html = renderMarkup(source)
   if (options?.links) html = linkEntries(html)
   if (names?.length) html = highlightNames(html, names)

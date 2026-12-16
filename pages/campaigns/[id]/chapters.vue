@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
-import { getGame, parseChapterSlices, parseHistory, discardedChapters } from '~/utils/games'
+import { getGame, parseChapterSlices, parseHistory, discardedChapters, chapterPlace } from '~/utils/games'
 
 interface CampaignDto {
   id: number
@@ -8,6 +8,7 @@ interface CampaignDto {
   game: string
   chapterSlices: string
   currentChapter: string | null
+  chapterPart?: number | null
   chapterHistory: string
   characters: any[]
 }
@@ -26,6 +27,7 @@ const slices = computed<number[]>(() => parseChapterSlices(campaign.value?.chapt
 const done = computed(() => new Set(parseHistory(campaign.value?.chapterHistory)))
 const discarded = computed(() => campaign.value ? discardedChapters(chapters.value, campaign.value) : new Set<string>())
 const showEndChapter = ref(false)
+const showChapterPart = ref(false)
 const error = ref('')
 
 async function loadCampaign() {
@@ -117,13 +119,20 @@ const segmentsFor = (count: number) => sliceSegments(50, 50, 45, count)
 
       <div v-if="campaign && chapters.length" class="mb-6 flex flex-wrap items-center justify-between gap-3 p-4 bg-stone-800/60 border border-stone-700 rounded-xl">
         <p class="text-stone-300">
-          Chapitre en cours :
-          <span class="font-bold text-amber-400 text-lg">{{ campaign.currentChapter ?? 'aucun' }}</span>
+          En cours :
+          <span class="font-bold text-amber-400 text-lg">{{ campaign.currentChapter ? chapterPlace(campaign.currentChapter, campaign.chapterPart) : 'aucun chapitre' }}</span>
         </p>
+        <div class="flex flex-wrap gap-2">
+        <button
+            v-if="campaign.currentChapter"
+            class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 border border-stone-400 rounded-lg font-semibold"
+            @click="showChapterPart = true"
+        >Fin de partie de chapitre</button>
         <button
             class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold"
             @click="showEndChapter = true"
         >{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
+        </div>
       </div>
       <div v-if="error" class="mb-4 p-3 bg-red-900/50 border border-red-700 rounded-lg text-red-300 text-sm">{{ error }}</div>
 
@@ -192,6 +201,13 @@ const segmentsFor = (count: number) => sliceSegments(50, 50, 45, count)
       </div>
     </div>
 
+    <ChapterPartModal
+        v-if="showChapterPart && campaign"
+        :campaign="campaign"
+        @close="showChapterPart = false"
+        @done="showChapterPart = false; loadCampaign()"
+        @chapter="showChapterPart = false; showEndChapter = true"
+    />
     <EndChapterModal
         v-if="showEndChapter && campaign"
         :campaign="campaign"

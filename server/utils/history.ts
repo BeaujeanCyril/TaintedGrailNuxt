@@ -1,11 +1,15 @@
 import prisma from '~/server/utils/prisma'
-import { HISTORY_STATS, type HistoryChange } from '~/utils/history'
+import { CAMPAIGN_CHANGE_ID, HISTORY_STATS, type HistoryChange } from '~/utils/history'
 
-// Photo des compteurs suivis de tous les personnages d'une campagne
-export type Snapshot = Map<number, { name: string; values: Record<string, number | null> }>
+// Photo des compteurs suivis de tous les personnages d'une campagne, et de la partie de chapitre en cours
+export type Snapshot = Map<number, { name: string; values: Record<string, number | null> }> & {
+  chapter?: { label: string | null; part: number | null }
+}
 export async function snapshotCampaign(campaignId: number): Promise<Snapshot> {
   const rows = await prisma.character.findMany({ where: { campaignId } })
   const out: Snapshot = new Map()
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentChapter: true, chapterPart: true } })
+  if (campaign) out.chapter = { label: campaign.currentChapter, part: campaign.chapterPart }
   for (const r of rows) {
     const values: Record<string, number | null> = {}
     for (const k of HISTORY_STATS) values[k] = (r as unknown as Record<string, number | null>)[k] ?? null
@@ -24,6 +28,13 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): HistoryChange[
       if (b.values[stat] !== a.values[stat]) changes.push({ id, name: a.name, stat, from: b.values[stat], to: a.values[stat] })
     }
   }
+  // Passage d'une partie à une autre du même chapitre. Un changement de chapitre n'entre pas ici :
+  // il a sa sauvegarde, et l'annuler demanderait de la restaurer.
+  const b = before.chapter
+  const a = after.chapter
+  if (b && a && a.label && a.label === b.label && a.part !== b.part) {
+    changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterPart', from: b.part, to: a.part, chapter: a.label })
+  }
   return changes
 }
 
@@ -39,7 +50,8 @@ const ROUTES: [RegExp, string][] = [
   [/^characters\/\d+\/action$/, 'Action'],
   [/^characters\/\d+$/, 'Fiche modifiée'],
   [/^saves\/\d+\/restore$/, 'Sauvegarde restaurée'],
-  [/^chapters\/end$/, 'Fin de chapitre']
+  [/^chapters\/end$/, 'Fin de chapitre'],
+  [/^chapters\/part$/, 'Fin de partie de chapitre']
 ]
 export function historyLabel(rest: string): string {
   const path = rest.split('?')[0].replace(/\/$/, '')

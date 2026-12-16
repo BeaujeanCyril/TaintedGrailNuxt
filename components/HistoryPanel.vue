@@ -39,7 +39,7 @@ async function undo(e: HistoryEvent) {
   note.value = ''
   try {
     const r = await $fetch<{ skipped: string[] }>(`/api/campaigns/${props.campaignId}/history/${e.id}/undo`, { method: 'POST' })
-    if (r.skipped.length) note.value = `Lieu non rétabli : ${r.skipped.join(' ; ')}.`
+    if (r.skipped.length) note.value = `Non rétabli : ${r.skipped.join(' ; ')}.`
     emit('changed')
     await load()
   } catch (err: any) {

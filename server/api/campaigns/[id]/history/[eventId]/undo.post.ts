@@ -31,9 +31,19 @@ export default defineEventHandler(async (event) => {
       }
       if (Object.keys(data).length) await tx.character.update({ where: { id: c.id }, data })
     }
+    // Partie de chapitre : rétablie seulement si la campagne en est toujours là où cette action l'a laissée
+    for (const ch of changes.filter(x => x.stat === 'chapterPart')) {
+      const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { currentChapter: true, chapterPart: true } })
+      if (campaign && campaign.currentChapter === ch.chapter && campaign.chapterPart === ch.to) {
+        await tx.campaign.update({ where: { id: campaignId }, data: { chapterPart: ch.from } })
+      } else {
+        skipped.push('la partie de chapitre a changé depuis')
+      }
+    }
     await tx.campaignEvent.update({ where: { id: eventId }, data: { undoneAt: new Date() } })
     return skipped
   })
   broadcast(campaignId, { type: 'character.updated', data: {} })
+  broadcast(campaignId, { type: 'chapter.updated', data: {} })
   return { success: true, skipped }
 })

@@ -1,5 +1,6 @@
 // Ce que l'appli sait reconnaître dans un texte du jeu, et vérifier contre l'état de la campagne.
 // Première brique : les statuts (avec leur partie) et les cartes Secret, pour dire « détenu » ou non.
+// Deuxième brique : le chapitre et la partie de chapitre cités, pour dire « en cours » ou non.
 // Le texte est découpé en atomes typés ; chaque atome s'évalue seul. Les étapes suivantes (caractéristiques,
 // ressources, chapitre, puis verdict sur un choix entier) ajouteront leurs types d'atome ici.
 // Module sans dépendance : il ne connaît ni Vue ni le jeu ; les alias de noms viennent de la définition du jeu.
@@ -19,6 +20,8 @@ export interface Holdings {
   secrets: HeldSecret[]
   // Nom écrit dans les textes → nom du statut dans l'appli (pluriels, variantes) : voir utils/games.ts
   statusAliases?: Record<string, string>
+  // Chapitre et partie en cours (libellé « 6 », « 3A »). Absent = les chapitres cités ne sont pas marqués.
+  chapter?: { current: string | null; part: number | null }
 }
 
 // ----- atomes -----
@@ -36,7 +39,19 @@ export interface SecretAtom extends Span {
   kind: 'secret'
   number: number
 }
-export type Atom = StatusAtom | SecretAtom
+// Chapitres cités : « chapitre 6 », « chapitres 5 à 7 », « chapitre 14 ou 15 », « chapitre 3B ou plus »
+export interface ChapterRef { from: number; to: number; letter: string | null }
+export interface ChapterAtom extends Span {
+  kind: 'chapter'
+  // condition : « Seulement lors du chapitre 6 », « Si vous jouez le chapitre 13, 5e partie »
+  // card : « résolvez la carte Chapitre 6 : 3e Partie » — le livre annonce un passage à cette partie
+  role: 'condition' | 'card'
+  chapters: ChapterRef[]
+  orMore: boolean // « chapitre 3 ou plus »
+  parts: number[] // « 1re ou 2e partie » ; vide = tout le chapitre
+  partsOrMore: boolean // « 3e partie ou plus »
+}
+export type Atom = StatusAtom | SecretAtom | ChapterAtom
 
 // held : détenu. missing : pas détenu (ce n'est pas une faute : une condition peut l'exiger).
 // unknown : l'appli ne connaît pas ce statut, elle n'affirme rien.
@@ -44,6 +59,8 @@ export type Verdict = 'held' | 'missing' | 'unknown'
 export interface Evaluation {
   verdict: Verdict
   label: string // phrase lisible, pour l'info-bulle
+  // Carte de chapitre citée : la partie vers laquelle le livre envoie. L'appli le propose, ne l'applique jamais seule.
+  move?: { chapter: string; part: number }
 }
 
 // Nom mis à plat pour la comparaison : ni accents, ni casse, ni ponctuation, ni espaces. Les textes coupent
@@ -77,6 +94,52 @@ const NOT_A_CARD = /^(?:\s|<\/?(?:b|i)>)*(?:@|<cb>|(?:Rich|Nour|Mag|Exp|Rep|pion
 const STATUS_NEXT = /(?:\s|<\/?(?:b|i|cb|c)>|[–,:;-]|suivants|ou|et)*[«“]\s*([^»”<]+?)\s*[»”]/yud
 // Ce qui peut traîner entre « statut » et un nom sans guillemets ni gras propres (balises cassées comprises)
 const STATUS_JUNK = /^(?:\s|<\/?\w*>|,b>|[«“"'’:]|de\s+|d[’'])*/u
+
+// Chapitre cité, avec ses parties : « chapitre 13, 5e partie », « Chapitre 6 : 1re ou 2e Partie », « Chapitre 3B: Partie 2 »,
+// « chapitres 5 à 7 », « chapitres 14 ou 15 », « Chapitre 3 ou plus ». Sensible à la casse : « 3A » est une branche,
+// « 2e » un ordinal. Un nombre suivi d'un ordinal appartient aux parties, pas aux chapitres.
+const CH_LABEL = '\\d+(?!\\d)(?:[A-D](?![\\p{L}\\d]))?(?!\\s*(?:re|ère|er|ème|nde|e)(?![\\p{L}]))'
+const CH_MORE = `${T}ou${T}plus(?![\\p{L}])`
+const CHAPTER_RE = new RegExp(
+  `[Cc]hapitres?${T}(?<labels>${CH_LABEL}(?:${T}(?:,|ou|et|à|-|–)${T}${CH_LABEL})*)(?<more>${CH_MORE})?` +
+  `(?:${T}[,:]?${T}(?:(?<ords>${ORD}(?:${T}(?:,|ou|et)${T}${ORD})*)${T}[Pp]arties?|[Pp]arties?${T}(?<nums>\\d+(?:${T}(?:,|ou|et)${T}\\d+)*))(?<pmore>${CH_MORE})?)?`,
+  'gud'
+)
+// Ce qui précède dit à quoi sert la citation. Tout le reste (« vous avez terminé le chapitre en cours »,
+// « la carte de mise en place du chapitre 5 ») n'est ni une condition ni une carte de partie : pas de repère.
+const CH_CONDITION = /(?:lors|pendant|durant|au cours)\s+(?:du|des|de|d[’']un)\s*$|jou(?:ez|er|e|ant|iez)\s*(?:le\s*|les\s*|au\s+|aux\s+)?$|requiert\s+(?:le\s+)?$|personnages\s+et\s+(?:le\s+)?$/iu
+const CH_CARD = /cartes?\s+(?:[ÉE]v[ée]nement\s+|Quête\s+)?$|(?:r[ée]so[lu]\p{L}+|trouve[rz])\s+(?:le\s+|la\s+)?$/iu
+const plain = (s: string) => s.replace(/<\/?\w+>/g, '').replace(/\s+/g, ' ')
+
+function findChapters(text: string): ChapterAtom[] {
+  const atoms: ChapterAtom[] = []
+  for (const m of text.matchAll(CHAPTER_RE)) {
+    const g = m.groups!
+    const before = plain(text.slice(0, m.index!))
+    const after = plain(text.slice(m.index! + m[0].length))
+    const parts = [...(g.ords ?? g.nums ?? '').matchAll(/\d+/g)].map(n => parseInt(n[0]))
+    // Un texte réduit à « Chapitre 5 » est l'intitulé d'une condition
+    const alone = !/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)
+    const role = CH_CARD.test(before) && parts.length ? 'card' : CH_CONDITION.test(before) || alone ? 'condition' : null
+    if (!role) continue
+    const chapters: ChapterRef[] = []
+    let range = false
+    for (const tok of plain(g.labels).matchAll(/(\d+)([A-D])?|(à|-|–)/g)) {
+      if (tok[3]) { range = true; continue }
+      const n = parseInt(tok[1])
+      if (range && chapters.length) chapters[chapters.length - 1].to = n
+      else chapters.push({ from: n, to: n, letter: tok[2] ?? null })
+      range = false
+    }
+    // Le marquage ne chevauche jamais une balise : il s'arrête avant
+    const tag = m[0].indexOf('<')
+    atoms.push({
+      kind: 'chapter', role, chapters, orMore: g.more !== undefined, parts, partsOrMore: g.pmore !== undefined,
+      start: m.index!, end: m.index! + (tag > 0 ? tag : m[0].length)
+    })
+  }
+  return atoms
+}
 
 // Nom d'un statut connu écrit juste après « statut », quand ni guillemets ni gras ne le délimitent proprement
 function knownNameAt(text: string, from: number, known: Set<string>): { name: string; start: number; end: number } | null {
@@ -158,6 +221,7 @@ export function findAtoms(text: string, knownStatuses: string[] = [], context = 
       at += tok[0].length
     }
   }
+  atoms.push(...findChapters(text))
   // Dans l'ordre du texte, sans chevauchement (un numéro de carte dans le nom d'un statut ne compte pas deux fois)
   atoms.sort((a, b) => a.start - b.start)
   return atoms.filter((a, i) => i === 0 || a.start >= atoms[i - 1].end)
@@ -223,6 +287,44 @@ export function knownStatusNames(holdings: Holdings): string[] {
   return [...holdings.statuses.map(s => s.name), ...Object.keys(holdings.statusAliases ?? {})]
 }
 
+// « Chapitre 6, 3e partie », « Chapitres 5 à 7 », « Chapitre 14 ou 15 », « Chapitre 3 ou plus »
+function describeChapter(atom: ChapterAtom): string {
+  const refs = atom.chapters.map(c => c.from === c.to ? `${c.from}${c.letter ?? ''}` : `${c.from} à ${c.to}`)
+  const many = atom.chapters.length > 1 || atom.chapters.some(c => c.from !== c.to)
+  const parts = atom.parts.length ? `, ${atom.parts.map(ordinal).join(' ou ')} partie${atom.partsOrMore ? ' ou plus' : ''}` : ''
+  return `Chapitre${many ? 's' : ''} ${refs.join(' ou ')}${atom.orMore ? ' ou plus' : ''}${parts}`
+}
+
+function evaluateChapter(atom: ChapterAtom, holdings: Holdings): Evaluation {
+  const state = holdings.chapter ?? { current: null, part: null }
+  const what = describeChapter(atom)
+  const one = atom.chapters.length === 1 && atom.chapters[0].from === atom.chapters[0].to && !atom.orMore ? atom.chapters[0] : null
+  const move = atom.role === 'card' && one && atom.parts.length === 1 && !atom.partsOrMore
+    ? { chapter: `${one.from}${one.letter ?? ''}`, part: atom.parts[0] }
+    : undefined
+  const now = /^(\d+)([A-Z]*)$/.exec(state.current ?? '')
+  if (!now) return { verdict: 'unknown', label: `${what} : le chapitre en cours n'est pas choisi dans l'appli, à vérifier`, move }
+  const n = parseInt(now[1])
+  const letter = now[2] || null
+  const here = `vous jouez le chapitre ${state.current}${state.part ? `, ${ordinal(state.part)} partie` : ''}`
+  // Une branche citée (« 3B ») ne se compare qu'à une branche : si l'appli ne suit pas les branches, elle ne tranche pas
+  let inChapter: boolean | null = false
+  for (const c of atom.chapters) {
+    const within = atom.orMore ? n >= c.from : n >= c.from && n <= c.to
+    if (!within) continue
+    if (c.letter && n === c.from) {
+      if (!letter) inChapter = inChapter || null
+      else if (letter === c.letter) inChapter = true
+    } else inChapter = true
+  }
+  if (inChapter === null) return { verdict: 'unknown', label: `${what} : l'appli ne sait pas quelle branche du chapitre ${n} vous jouez, à vérifier`, move }
+  if (!inChapter) return { verdict: 'missing', label: `${what} : pas en cours (${here})`, move }
+  if (!atom.parts.length) return { verdict: 'held', label: `${what} : en cours (${here})`, move }
+  if (!state.part) return { verdict: 'unknown', label: `${what} : la partie en cours n'est pas précisée dans l'appli (${here}), à vérifier`, move }
+  const held = atom.partsOrMore ? state.part >= Math.min(...atom.parts) : atom.parts.includes(state.part)
+  return { verdict: held ? 'held' : 'missing', label: `${what} : ${held ? 'en cours' : 'pas en cours'} (${here})`, move }
+}
+
 export function evaluateAtom(atom: Atom, holdings: Holdings): Evaluation {
-  return atom.kind === 'status' ? evaluateStatus(atom, holdings) : evaluateSecret(atom, holdings)
+  return atom.kind === 'status' ? evaluateStatus(atom, holdings) : atom.kind === 'secret' ? evaluateSecret(atom, holdings) : evaluateChapter(atom, holdings)
 }

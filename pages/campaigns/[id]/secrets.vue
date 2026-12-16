@@ -82,7 +82,11 @@ onUnmounted(() => sync.disconnect())
       <main class="flex-1 min-w-0 px-4" :class="tablet ? 'py-4' : 'py-6'">
         <div class="mx-auto max-w-4xl">
           <CampaignSecrets v-if="view === 'held'" :campaign="campaign" :secret-names="secretNames" @changed="load" />
-          <JournalReader v-else :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
+          <template v-else>
+            <!-- Chapitre et partie en cours : le livre y renvoie souvent (« Si vous jouez le chapitre 6, 3e partie ») -->
+            <ChapterMoveHost :campaign-id="campaignId" bar />
+            <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="BOOK_OF_SECRETS" trail />
+          </template>
         </div>
       </main>
     </div>

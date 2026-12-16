@@ -67,10 +67,11 @@ export default defineEventHandler(async (event) => {
 
   const updated = await prisma.campaign.update({
     where: { id: campaignId },
-    data: { currentChapter: nextChapter, chapterHistory: history.join(',') }
+    // Un chapitre commence par sa 1re partie
+    data: { currentChapter: nextChapter, chapterPart: nextChapter ? 1 : null, chapterHistory: history.join(',') }
   })
 
   if (save) broadcast(campaignId, { type: 'save.created', data: save })
-  broadcast(campaignId, { type: 'chapter.updated', data: { currentChapter: nextChapter, chapterHistory: updated.chapterHistory } })
+  broadcast(campaignId, { type: 'chapter.updated', data: { currentChapter: nextChapter, chapterPart: updated.chapterPart, chapterHistory: updated.chapterHistory } })
   return { campaign: updated, save }
 })

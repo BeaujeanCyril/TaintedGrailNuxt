@@ -223,7 +223,8 @@ const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   ],
   'tg-age-legendes': numbered(6, 3, 4, 2, 1, 3, 1, 4, 1, 3, 1, 3, 2, 3, 1),
   'tg-dernier-chevalier': numbered(5, 5, 3, 4, 3, 4, 1, 2, 1, 3, 1, 3, 6, 3, 3),
-  'tg-mort-rouge': numbered(1, 3, 4, 2, 2, 3, 2)
+  // Chapitre 1 : les versets citent jusqu'à sa 4e partie (999/116, 999/415) ; la valeur 1 d'origine était fausse
+  'tg-mort-rouge': numbered(4, 3, 4, 2, 2, 3, 2)
 }
 
 // Les textes n'écrivent pas toujours un statut comme la feuille de statuts de l'appli : pluriels, mots
@@ -365,6 +366,30 @@ export interface ChapterState {
 // "3A" -> "3", "12" -> "12"
 export function chapterGroup(label: string): string {
   return label.replace(/[^0-9]+$/, '')
+}
+
+// ===== Partie de chapitre =====
+// Un chapitre se joue en parties (« Chapitre 6 : 3e partie »), et l'on ne passe pas toujours à la suivante.
+// La campagne retient la partie en cours ; le nombre de parties d'un chapitre est celui de ChapterDef.
+// Plafond accepté par le serveur : au-delà du plus long chapitre connu, pour ne jamais bloquer une partie
+// que le livre annonce et que l'appli ignore.
+export const MAX_CHAPTER_PART = 12
+
+export function ordinalPart(n: number): string {
+  return n === 1 ? '1re' : `${n}e`
+}
+
+// « Chapitre 6, 3e partie » ; « Chapitre 6 » si la partie n'est pas précisée ; « non choisi » sans chapitre
+export function chapterPlace(chapter: string | null | undefined, part: number | null | undefined): string {
+  if (!chapter) return 'Chapitre non choisi'
+  return part ? `Chapitre ${chapter}, ${ordinalPart(part)} partie` : `Chapitre ${chapter}`
+}
+
+// Parties à proposer pour un chapitre : celles du jeu, plus celle qu'on demande si le jeu ne la connaît pas
+export function chapterParts(chapters: ChapterDef[], label: string | null | undefined, extra?: number | null): number[] {
+  const known = chapters.find(c => c.label === label)?.parts ?? 0
+  const count = Math.max(known, extra && extra <= MAX_CHAPTER_PART ? extra : 0)
+  return Array.from({ length: count }, (_, i) => i + 1)
 }
 
 export function parseHistory(raw: string | null | undefined): string[] {

@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       game: game.id,
       chapterSlices: game.chapters.map(() => 0).join(','),
       currentChapter: game.chapters[0]?.label ?? null,
+      chapterPart: game.chapters.length ? 1 : null,
       characters: { create: characters }
     }
   })

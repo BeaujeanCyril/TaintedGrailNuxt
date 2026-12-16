@@ -10,6 +10,8 @@ import type { Holdings } from '~/utils/requirements'
 interface StatusRow { name: string; checkboxCount: number; checkedBoxes: string }
 interface CampaignRow {
   game: string
+  currentChapter?: string | null
+  chapterPart?: number | null
   secrets: { number: number; characterId: number | null }[]
   characters: { id: number; characterType: string }[]
 }
@@ -30,7 +32,11 @@ export function provideHoldings(campaignId: () => number) {
         checked: s.checkedBoxes.split(',').map(Number).filter(n => n > 0)
       })),
       secrets: campaign.value.secrets.map(s => ({ number: s.number, holder: s.characterId === null ? null : names.get(s.characterId) ?? null })),
-      statusAliases: getGame(campaign.value.game).statusAliases
+      statusAliases: getGame(campaign.value.game).statusAliases,
+      // Chapitre et partie en cours : un chapitre cité dit s'il est en cours (jeux qui ont des chapitres)
+      chapter: getGame(campaign.value.game).chapters.length
+        ? { current: campaign.value.currentChapter ?? null, part: campaign.value.chapterPart ?? null }
+        : undefined
     }
   })
   provide(KEY, holdings)
@@ -49,7 +55,7 @@ export function provideHoldings(campaignId: () => number) {
     loadCampaign()
     sync = useCampaignSync(campaignId())
     sync.on('status.updated', loadStatuses)
-    ;['secret.updated', 'secret.deleted', 'character.created', 'character.deleted'].forEach(t => sync!.on(t, loadCampaign))
+    ;['secret.updated', 'secret.deleted', 'character.created', 'character.deleted', 'chapter.updated', 'save.restored'].forEach(t => sync!.on(t, loadCampaign))
     ;['reconnected', 'campaign.updated'].forEach(t => sync!.on(t, () => { loadStatuses(); loadCampaign() }))
     sync.connect()
   })

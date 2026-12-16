@@ -2,11 +2,11 @@
 // En-tête commun des écrans d'une campagne : où l'on est, et les espaces. Aucune action ici.
 // En mode tablette, il se réduit au nom : la barre du bas porte la navigation.
 import { useTabletMode } from '~/composables/useTabletMode'
-import { getGame } from '~/utils/games'
+import { getGame, ordinalPart } from '~/utils/games'
 
 const props = defineProps<{
   campaignId: number
-  campaign: { name: string; game: string; currentChapter?: string | null } | null
+  campaign: { name: string; game: string; currentChapter?: string | null; chapterPart?: number | null } | null
   active: 'save' | 'explore' | 'table' | 'secrets' | 'notes' | 'statuses' | 'campaign'
 }>()
 const { tablet } = useTabletMode()
@@ -23,7 +23,7 @@ const game = computed(() => getGame(props.campaign?.game))
         <h1 class="font-bold text-amber-400" :class="tablet ? 'text-xl' : 'text-3xl'">{{ campaign?.name || 'Chargement…' }}</h1>
         <p class="text-stone-300">
           {{ game.title }}
-          <template v-if="game.chapters.length"> · Chapitre <strong class="text-white">{{ campaign?.currentChapter ?? 'non choisi' }}</strong></template>
+          <template v-if="game.chapters.length"> · Chapitre <strong class="text-white">{{ campaign?.currentChapter ?? 'non choisi' }}<template v-if="campaign?.currentChapter && campaign.chapterPart">, {{ ordinalPart(campaign.chapterPart) }} partie</template></strong></template>
         </p>
       </div>
       <CampaignTabs v-if="!tablet" :campaign-id="campaignId" :active="active" />

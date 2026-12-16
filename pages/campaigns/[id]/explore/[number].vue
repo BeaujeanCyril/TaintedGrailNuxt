@@ -65,6 +65,8 @@ onMounted(async () => {
         >Aller au lieu {{ replacedBy }}</NuxtLink>
       </div>
 
+      <!-- Chapitre et partie en cours, et « Fin de partie de chapitre » ; écoute aussi les cartes de chapitre citées dans les textes -->
+      <ChapterMoveHost :campaign-id="campaignId" bar />
       <!-- Le Livre des Secrets n'est pas un lieu : pas de fiche ni d'illustration -->
       <GameLocationCard v-if="number !== BOOK_OF_SECRETS" :game="campaign.game" :number="number" />
       <JournalReader :campaign-id="campaignId" :game="campaign.game" :location="number" />

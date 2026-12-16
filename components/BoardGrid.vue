@@ -890,6 +890,8 @@ watch(() => props.links, resetLinkForm)
         </div>
       </div>
     </div>
+    <!-- Carte de chapitre citée dans une fiche (rêve, menhir) : ouvre « Fin de partie de chapitre » -->
+    <ChapterMoveHost :campaign-id="campaign.id" />
   </div>
 </template>
 

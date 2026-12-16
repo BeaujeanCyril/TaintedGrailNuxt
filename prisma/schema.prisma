@@ -19,6 +19,8 @@ model Campaign {
   chapterSlices   String           @default("0,0,0,0,0,0,0,0,0,0")
   // Chapitre en cours (libelle : "1", "3A"...) et chapitres termines, dans l'ordre
   currentChapter  String?
+  // Partie du chapitre en cours (« Chapitre 6 : 3e partie ») ; null = pas précisée. Pas forcément linéaire.
+  chapterPart     Int?
   chapterHistory  String           @default("")
   // Ce que le lecteur est en train de lire, pour l'ecran du groupe (lieu, et verset GameVerse.id)
   readingLocation   Int?

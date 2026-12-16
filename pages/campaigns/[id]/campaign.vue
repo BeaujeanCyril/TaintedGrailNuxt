@@ -2,7 +2,7 @@
 // Campagne : chapitre, sauvegardes et automatismes.
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { useTabletMode } from '~/composables/useTabletMode'
-import { getGame } from '~/utils/games'
+import { getGame, chapterPlace } from '~/utils/games'
 import type { Campaign } from '~/types/campaign'
 
 const route = useRoute()
@@ -21,6 +21,7 @@ async function load() {
 }
 const sync = useCampaignSync(campaignId.value)
 const showEndChapter = ref(false)
+const showChapterPart = ref(false)
 const showSaveModal = ref(false)
 
 onMounted(async () => {
@@ -40,9 +41,10 @@ onUnmounted(() => sync.disconnect())
     <section aria-label="Campagne" class="grid gap-4 lg:grid-cols-2 items-start">
       <div v-if="game.chapters.length" class="p-4 bg-stone-800/40 border border-stone-700 rounded-xl">
         <h2 class="text-xl font-bold text-amber-400">Chapitre</h2>
-        <p class="mt-1 text-stone-300">En cours : <strong class="text-white">{{ campaign.currentChapter ?? 'aucun' }}</strong></p>
+        <p class="mt-1 text-stone-300">En cours : <strong class="text-white">{{ campaign.currentChapter ? chapterPlace(campaign.currentChapter, campaign.chapterPart) : 'aucun' }}</strong></p>
         <div class="mt-3 flex flex-wrap gap-2">
-          <button type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="showEndChapter = true">{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
+          <button v-if="campaign.currentChapter" type="button" class="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold" @click="showChapterPart = true">Fin de partie de chapitre</button>
+          <button type="button" class="min-h-[44px] px-4 rounded-lg font-semibold" :class="campaign.currentChapter ? 'bg-stone-700 hover:bg-stone-600 border border-stone-400' : 'bg-amber-600 hover:bg-amber-500'" @click="showEndChapter = true">{{ campaign.currentChapter ? 'Fin de chapitre' : 'Choisir le chapitre' }}</button>
           <NuxtLink :to="`/campaigns/${campaignId}/chapters`" class="min-h-[44px] px-4 inline-flex items-center bg-stone-700 hover:bg-stone-600 rounded-lg font-semibold">Suivi des chapitres</NuxtLink>
         </div>
       </div>
@@ -62,6 +64,7 @@ onUnmounted(() => sync.disconnect())
       </div>
     </section>
     </main>
+    <ChapterPartModal v-if="showChapterPart && campaign" :campaign="campaign" @close="showChapterPart = false" @done="showChapterPart = false; load()" @chapter="showChapterPart = false; showEndChapter = true" />
     <EndChapterModal v-if="showEndChapter && campaign" :campaign="campaign" @close="showEndChapter = false" @done="showEndChapter = false; load()" />
     <CampaignSavesModal :open="showSaveModal" :campaign-id="campaignId" :campaign="campaign" @close="showSaveModal = false" @changed="load" />
     <TabletBar v-if="tablet" :campaign-id="campaignId" active="campaign" />
