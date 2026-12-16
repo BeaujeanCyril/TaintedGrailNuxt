@@ -48,3 +48,17 @@ export async function assertLinked(campaign: TravelCampaign, from: number, to: n
     || effectiveSides(to, links, campaign.replacements)[step.opposite] === from
   if (!linked) throw createError({ statusCode: 400, statusMessage: `Voyage impossible : aucune clé de direction ne relie ${from} et ${to}` })
 }
+
+// Le trajet d'un lieu à l'autre, tel que le voyage le veut : un pas vers un voisin relié, sinon le plus court
+// chemin sur les cartes posées (Wyrd compris). Sans route, le refus du voyage d'un pas est celui qu'on renvoie.
+export async function routeBetween(campaign: PlanCampaign, from: number, to: number): Promise<number[]> {
+  try {
+    await assertLinked(campaign, from, to)
+    return [from, to]
+  } catch (e) {
+    try { return await planTravel(campaign, from, to) } catch (planError: any) {
+      if (planError?.statusMessage?.includes('Wyrd') || planError?.statusMessage?.includes('au-delà')) throw planError
+      throw e
+    }
+  }
+}

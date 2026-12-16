@@ -7,6 +7,7 @@ import { traitLeaders } from '~/utils/rules/traitLeaders'
 import { gameIcon, type GameIconName } from '~/utils/gameIcons'
 import { readTracks, trackLimit } from '~/utils/rules/day'
 import { characterStates } from '~/utils/rules/states'
+import { detachedIds } from '~/utils/rules/groupTravel'
 import { automationOn, AUTOMATIONS } from '~/utils/automation'
 
 type Gauged = { id: number; characterType: string; playerName?: string; energy: number; health: number; terror: number; tracks?: unknown } & Partial<Record<TraitKey, number>> & Partial<Record<ResourceKey, number>> & { locationNumber?: number | null }
@@ -95,6 +96,12 @@ async function saveEdit() {
 // Lieu actuel : le numéro du lieu qui remplace l'ancien s'il a été retiré de la partie
 const placeOf = (c: Gauged) => (c.locationNumber ? resolveLocation(c.locationNumber, props.replacements ?? []) : null)
 const placeName = (n: number) => props.locationNames?.[n]?.name
+// Règle maison « le groupe voyage ensemble » : qui est resté en arrière (le plus grand groupe au même lieu fait « le groupe »)
+const detached = computed(() => {
+  if (!props.campaign || !automationOn(props.campaign as any, 'groupTravel')) return new Set<number>()
+  const all = (props.team ?? props.characters).map(c => ({ id: c.id, name: c.characterType, energy: c.energy, locationNumber: c.locationNumber ?? null }))
+  return detachedIds(all, n => resolveLocation(n, props.replacements ?? []))
+})
 // Ressources du personnage : pictogrammes sans libellé écrit (le nom reste en infobulle et pour les lecteurs d'écran)
 const RESOURCE_NAMES: Record<ResourceKey, string> = { food: 'Nourriture', wealth: 'Richesse', reputation: 'Réputation', experience: 'Expérience', magic: 'Magie', prosperity: 'Prospérité' }
 const resources = computed(() => props.game.resources.map(r => ({ key: r.key, label: RESOURCE_NAMES[r.key] ?? r.label })))
@@ -126,7 +133,14 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
           <span v-if="placeOf(c)" class="sr-only">Lieu {{ placeOf(c) }}</span>
         </span>
       </div>
-      <p v-if="c.playerName" class="-mt-1 font-normal text-white/80 truncate" :class="big ? 'text-sm' : 'text-xs'">{{ c.playerName }}</p>
+      <div v-if="c.playerName || detached.has(c.id)" class="-mt-1 flex items-center gap-1 min-w-0">
+        <p v-if="c.playerName" class="font-normal text-white/80 truncate min-w-0" :class="big ? 'text-sm' : 'text-xs'">{{ c.playerName }}</p>
+        <!-- Resté en arrière : texte et pictogramme (lien rompu), jamais la couleur seule -->
+        <span v-if="detached.has(c.id)" class="ml-auto shrink-0 inline-flex items-center gap-0.5 px-1 rounded border border-white/70 text-xs font-semibold leading-tight" :title="`Séparé du groupe : ${c.characterType} doit rejoindre le lieu du groupe (voyage seul, même coût)`">
+          <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /><path d="M4 4l16 16" /></svg>
+          Séparé
+        </span>
+      </div>
       <dl class="flex flex-col gap-1">
         <div v-for="g in gauges(c)" :key="g.label" class="relative flex flex-col justify-center gap-0 px-1.5 py-0.5 rounded bg-black/30 border-2" :class="['min-h-[44px]', g.alerts.length ? 'border-red-500' : editable ? 'border-white/30' : 'border-transparent']">
           <!-- Plein écran : pas de libellé écrit, l'icône parle d'elle-même ; son nom reste pour les lecteurs d'écran et en infobulle.

@@ -521,34 +521,47 @@ async function removeMarker(id: number) {
 // Dernier voyage payé : dit en clair, parce que glisser un pion débite de l'énergie sans autre signe
 const travelNote = ref('')
 const TRAVEL_NOTE_MS = 4000
+const TRAVEL_NOTE_SPLIT_MS = 9000 // quelqu'un reste en arrière : le message doit pouvoir se lire
 let travelNoteTimer: ReturnType<typeof setTimeout> | undefined
 watch(travelNote, (v) => {
   if (travelNoteTimer) clearTimeout(travelNoteTimer)
-  if (v) travelNoteTimer = setTimeout(() => { travelNote.value = '' }, TRAVEL_NOTE_MS)
+  if (v) travelNoteTimer = setTimeout(() => { travelNote.value = '' }, v.includes('séparé du groupe') ? TRAVEL_NOTE_SPLIT_MS : TRAVEL_NOTE_MS)
 })
 onBeforeUnmount(() => { if (travelNoteTimer) clearTimeout(travelNoteTimer) })
 async function moveCharacter(id: number, number: number) {
   const who = props.campaign.characters.find(c => c.id === id)?.characterType ?? 'Le personnage'
   travelNote.value = ''
-  type TravelReply = { cost?: number; path?: number[]; needsConfirm?: boolean }
-  const travel = (free: boolean, confirmed = false) => $fetch<TravelReply>(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free, confirmed } })
+  // Règle maison « le groupe voyage ensemble » : ceux qui sont dans le même lieu partent avec lui (le serveur décide qui)
+  const groupOn = automationOn(props.campaign, 'groupTravel')
+  type Person = { id: number; name: string; reason?: string }
+  type TravelReply = { cost?: number; path?: number[]; needsConfirm?: boolean; group?: boolean; summary?: string; movers?: Person[]; stayers?: Person[] }
+  const travel = (free: boolean, confirmed = false) => $fetch<TravelReply>(`/api/campaigns/${props.campaign.id}/characters/${id}/travel`, { method: 'POST', body: { to: number, free, confirmed, ...(groupOn ? { group: true } : {}) } })
   pending.value = null
-  if (!automationOn(props.campaign, 'travel')) return void await run(() => travel(true), 'Impossible de déplacer le personnage')
+  if (!automationOn(props.campaign, 'travel') && !groupOn) return void await run(() => travel(true), 'Impossible de déplacer le personnage')
   let cost = 0
   let path: number[] | undefined
   let cancelled = false
+  let reply: TravelReply = {}
   if (await run(async () => {
-    let reply = await travel(false)
-    // Trajet de plusieurs pas : on le montre avant de payer, pour éviter une erreur de doigt
+    reply = automationOn(props.campaign, 'travel') ? await travel(false) : await travel(true)
+    // Trajet de plusieurs pas, ou groupe : on le montre avant de payer, pour éviter une erreur de doigt
     if (reply.needsConfirm && reply.path) {
-      const route = reply.path.join(' → ')
-      if (!(await ask({ title: 'Voyage en plusieurs pas', text: `${who} : ${route}, ${reply.cost} énergie. Confirmer ?`, confirm: `Voyager (−${reply.cost} énergie)` }))) { cancelled = true; return }
+      const text = reply.group ? (reply.summary ?? '') + ' Confirmer ?' : `${who} : ${reply.path.join(' → ')}, ${reply.cost} énergie. Confirmer ?`
+      const label = reply.cost ? `Voyager (−${reply.cost} énergie${reply.group ? ' chacun' : ''})` : 'Voyager'
+      if (!(await ask({ title: reply.group ? 'Le groupe voyage ensemble' : 'Voyage en plusieurs pas', text, confirm: label }))) { cancelled = true; return }
       reply = await travel(false, true)
     }
     cost = reply.cost ?? 0
     path = reply.path
   }, 'Impossible de déplacer le personnage')) {
     if (cancelled) return
+    if (reply.group && reply.movers?.length && reply.path) {
+      const names = reply.movers.map(m => m.name).join(', ')
+      const verb = reply.movers.length > 1 ? 'voyagent' : 'voyage'
+      const left = (reply.stayers ?? []).map(s => `${s.name} reste au lieu ${reply.path![0]} (${s.reason?.replace(`${s.name} `, '') ?? 'ne peut pas payer'}), séparé du groupe.`).join(' ')
+      travelNote.value = `${names} ${verb} ${reply.path.join(' → ')}${cost ? ` : −${cost} énergie chacun` : ', sans coût'}.${left ? ' ' + left : ''}`
+      return
+    }
     travelNote.value = path && path.length > 2
       ? `${who} voyage ${path.join(' → ')} : −${cost} énergie.`
       : cost ? `${who} voyage au lieu ${number} : −${cost} énergie.` : `${who} est posé au lieu ${number}, sans coût.`
@@ -556,8 +569,17 @@ async function moveCharacter(id: number, number: number) {
   }
   const refusal = error.value
   error.value = ''
-  if (await ask({ title: 'Voyage refusé', text: `${refusal}.\n\nUn effet de jeu ou une correction peut quand même le déplacer.`, confirm: 'Déplacement spécial, sans coût' })) {
-    if (await run(() => travel(true), 'Impossible de déplacer le personnage')) travelNote.value = `${who} est déplacé au lieu ${number}, sans coût.`
+  const together = groupOn
+    ? props.campaign.characters.filter(c => c.locationNumber && effective(c.locationNumber) === effective(props.campaign.characters.find(x => x.id === id)?.locationNumber ?? 0)).map(c => c.characterType)
+    : []
+  const extra = together.length > 1 ? `\n\nLe groupe présent dans ce lieu suit : ${together.join(', ')}.` : ''
+  if (await ask({ title: 'Voyage refusé', text: `${refusal}.\n\nUn effet de jeu ou une correction peut quand même le déplacer.${extra}`, confirm: 'Déplacement spécial, sans coût' })) {
+    let special: TravelReply = {}
+    if (await run(async () => { special = await travel(true) }, 'Impossible de déplacer le personnage')) {
+      travelNote.value = special.group && special.movers && special.movers.length > 1
+        ? `${special.movers.map(m => m.name).join(', ')} sont déplacés au lieu ${number}, sans coût.`
+        : `${who} est déplacé au lieu ${number}, sans coût.`
+    }
   }
 }
 
