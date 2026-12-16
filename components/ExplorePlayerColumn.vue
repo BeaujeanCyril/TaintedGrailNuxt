@@ -104,7 +104,7 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
 <template>
   <!-- Hauteur fixe, la même que celle du plateau (calculée sur l'écran, jamais sur la barre du bas qui se superpose) :
        elle ne bouge ni quand la barre se cache, ni quand une alerte s'affiche. Chaque fiche est compacte pour tout montrer. -->
-  <div data-player-column class="shrink-0 self-start flex flex-col gap-1 min-h-[360px]" :class="[big ? 'w-32' : 'w-28', reserveBar ? 'h-[calc(100dvh-4.5rem-2px)]' : 'h-[calc(100dvh-1rem)]']">
+  <div data-player-column class="shrink-0 self-start flex flex-col gap-1 min-h-[360px]" :class="[big ? 'w-36' : 'w-32', reserveBar ? 'h-[calc(100dvh-4.5rem-2px)]' : 'h-[calc(100dvh-1rem)]']">
     <article
         v-for="c in characters" :key="c.id"
         data-fiche :data-character-id="c.id"
@@ -159,10 +159,12 @@ const color = (c: Gauged) => findCharacter(props.game, c.characterType)?.color ?
         </template>
       </dl>
       <!-- Ressources : pictogrammes et valeurs, sans libellé écrit ; une valeur à 0 reste là, atténuée -->
-      <ul v-if="resources.length" class="grid gap-x-0.5 gap-y-0.5 px-0.5 py-0.5 rounded bg-black/30" :class="resources.length === 4 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ressources">
-        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center gap-0.5" :class="[big ? 'min-h-[30px]' : 'min-h-[22px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
+      <!-- Les cellules prennent la largeur de leur contenu et passent à la ligne si besoin : deux chiffres tiennent à trois par ligne,
+           trois chiffres font passer la cellule à la ligne suivante sans jamais déborder ni se chevaucher. -->
+      <ul v-if="resources.length" class="flex flex-wrap justify-center gap-x-0.5 gap-y-0.5 px-0.5 py-0.5 rounded bg-black/30" aria-label="Ressources">
+        <li v-for="r in resources" :key="r.key" class="flex items-center justify-center max-w-full" :class="[big ? 'min-h-[30px]' : 'min-h-[22px]', (c[r.key] ?? 0) === 0 ? 'opacity-50' : '']" :title="`${r.label} : ${c[r.key] ?? 0}`">
           <ResourceIcon :name="r.key" class="flex-shrink-0" :class="big ? 'w-[24px] h-[24px]' : 'w-[20px] h-[20px]'" />
-          <span class="font-bold text-base leading-none">{{ c[r.key] ?? 0 }}</span>
+          <span class="ml-px font-bold text-base leading-none tabular-nums break-all">{{ c[r.key] ?? 0 }}</span>
           <span class="sr-only">{{ r.label }}</span>
         </li>
       </ul>
