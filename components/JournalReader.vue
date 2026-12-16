@@ -31,6 +31,9 @@ interface Verse {
 // trail : lecture « sur place » (page Secrets). Le fil des versets ouverts vit en mémoire, avec ← et →,
 // au lieu de l'adresse ; il est oublié dès qu'on termine la lecture ou qu'on quitte la vue.
 const props = defineProps<{ campaignId: number; game: string; location: number; trail?: boolean }>()
+// Les noms des personnages de la campagne ressortent dans le texte
+const characterNames = useNameHighlights()
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
 
 const route = useRoute()
 const verse = ref<Verse | null>(null)
@@ -279,7 +282,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
         </select>
       </div>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
-      <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="renderGameText(e.text)" />
+      <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="rich(e.text)" />
 
       <figure v-if="verse.image" class="mb-4">
         <img :src="`/content/${verse.image}.jpg`" alt="Carte associée à ce verset" loading="lazy" class="max-w-full w-80 rounded-lg" />
@@ -296,7 +299,7 @@ watch(() => [props.game, props.location, currentId.value], async () => {
             class="rounded-lg border p-3"
             :class="g === 0 && !isPlainStep(e) ? 'border-purple-800 bg-purple-900/20' : 'border-stone-600 bg-black/20'"
         >
-          <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="renderGameText(e.text)" />
+          <div v-if="e.text && !(g === 0 && isPlainStep(e))" class="game-text text-stone-100 mb-2" v-html="rich(e.text)" />
           <div v-for="(o, j) in e.outcomes" :key="j" class="mt-2">
             <button
                 type="button"
@@ -304,12 +307,12 @@ watch(() => [props.game, props.location, currentId.value], async () => {
                 :aria-expanded="o.res ? picked === `${g}-${i}-${j}` : undefined"
                 @click="choose(`${g}-${i}-${j}`, o)"
             >
-              <span v-if="o.req" class="game-text block" v-html="renderGameText(o.req)" />
-              <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="renderGameText(e.text)" />
+              <span v-if="o.req" class="game-text block" v-html="rich(o.req)" />
+              <span v-else-if="g === 0 && isPlainStep(e) && e.text" class="game-text block font-semibold" v-html="rich(e.text)" />
               <span v-else class="font-semibold">{{ e.outcomes.length > 1 ? `Issue ${j + 1}` : (g === 0 ? 'C\'est le cas' : 'Choisir') }}</span>
             </button>
             <div v-if="picked === `${g}-${i}-${j}`" class="mt-2 pl-3 border-l-2 border-amber-600">
-              <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="renderGameText(o.res)" />
+              <div v-if="o.res" class="game-text text-stone-100 leading-relaxed" v-html="rich(o.res)" />
               <button
                   v-if="followLabel(o)"
                   type="button"

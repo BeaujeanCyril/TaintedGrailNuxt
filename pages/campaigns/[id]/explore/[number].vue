@@ -9,6 +9,7 @@ interface Campaign {
   name: string
   game: string
   replacements: { fromNumber: number; toNumber: number }[]
+  characters: { characterType: string }[]
 }
 
 const route = useRoute()
@@ -17,6 +18,8 @@ const number = computed(() => parseInt(route.params.number as string))
 const { tablet } = useTabletMode()
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
+// Les noms des personnages de la campagne ressortent dans la fiche et le journal
+provideNameHighlights(() => campaign.value)
 
 // Si ce lieu a été retiré de la partie, le lieu à prendre à sa place
 const replacedBy = computed(() => {

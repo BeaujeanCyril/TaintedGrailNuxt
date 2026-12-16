@@ -133,6 +133,9 @@ const cells = computed(() => {
   return list
 })
 
+// Les fenêtres de lecture ouvertes depuis le plateau (rêve, menhir) mettent en avant les personnages de la campagne
+provideNameHighlights(() => props.campaign)
+
 // ----- pions -----
 // La pastille porte l'initiale du personnage ; deux lettres si deux personnages de la campagne ont la même
 function pawnLetter(name: string) {

@@ -12,6 +12,8 @@ const { tablet } = useTabletMode()
 const campaignId = computed(() => parseInt(route.params.id as string))
 const campaign = ref<Campaign | null>(null)
 const game = computed(() => getGame(campaign.value?.game))
+// Les noms des personnages de la campagne ressortent dans le Livre des Secrets
+provideNameHighlights(() => campaign.value)
 const secretNames = ref<Record<string, string>>({})
 // Le jeu a-t-il un Livre des Secrets importé ? Son nom vient du référentiel.
 const bookName = ref('')

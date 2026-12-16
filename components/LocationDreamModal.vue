@@ -5,6 +5,9 @@ import { getGame } from '~/utils/games'
 import { renderGameText } from '~/utils/gameText'
 
 const props = defineProps<{ game: string; number: number; name: string }>()
+// Les noms des personnages de la campagne ressortent dans le texte
+const characterNames = useNameHighlights()
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
 const emit = defineEmits<{ close: [] }>()
 
 const labels = computed(() => getGame(props.game).labels)
@@ -49,7 +52,7 @@ onMounted(async () => {
         <p v-else-if="!texts.length" class="text-stone-400">Aucun texte connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
         <details v-for="t in texts" :key="t.label" class="mb-2 rounded-lg border border-indigo-800 bg-indigo-900/20">
           <summary class="min-h-[44px] px-3 flex items-center cursor-pointer font-semibold text-indigo-200">{{ t.label }} : lire</summary>
-          <div class="game-text px-3 pb-3 text-stone-100 leading-relaxed" v-html="renderGameText(t.text)" />
+          <div class="game-text px-3 pb-3 text-stone-100 leading-relaxed" v-html="rich(t.text)" />
         </details>
       </div>
     </div>

@@ -21,8 +21,41 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-export function renderGameText(text: string | null | undefined): string {
+// Nom d'un personnage de la campagne à mettre en avant, avec les classes Tailwind de sa couleur
+export interface NameHighlight {
+  name: string
+  color: string
+}
+
+// Le nom devient une étiquette : fond à la couleur du personnage, mais aussi gras, cadre clair et ▸ devant,
+// pour qu'on le repère sans compter sur la couleur. Le nom est cherché tel qu'il s'écrit (ou tout en
+// capitales), en mot entier : « Larve » est un personnage, « larve » reste un mot ordinaire.
+const NAME_STYLE = 'display:inline-block;padding:0 0.4em;border-radius:0.4em;border:1px solid rgba(255,255,255,0.75);color:#fff;font-weight:700;font-style:normal;line-height:1.35;white-space:nowrap'
+function highlightNames(html: string, names: NameHighlight[]): string {
+  const known = new Map<string, string>()
+  for (const n of names) {
+    const name = escapeHtml(n.name.normalize('NFC').trim())
+    if (!name || !/^[a-z0-9 -]+$/.test(n.color)) continue
+    known.set(name, n.color)
+    known.set(name.toUpperCase(), n.color)
+  }
+  if (!known.size) return html
+  const words = [...known.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${words.join('|')})(?![\\p{L}\\p{N}])`, 'gu')
+  // Seul le texte est parcouru : les balises déjà produites (images, étiquettes) restent intactes
+  return html.split(/(<[^>]*>)/).map(part => part.startsWith('<')
+    ? part
+    : part.replace(re, (_, before: string, word: string) => `${before}<span class="game-character bg-gradient-to-br ${known.get(word)}" style="${NAME_STYLE}">▸\u00a0${word}</span>`)
+  ).join('')
+}
+
+export function renderGameText(text: string | null | undefined, names?: NameHighlight[]): string {
   if (!text) return ''
+  const html = renderMarkup(names?.length ? text.normalize('NFC') : text)
+  return names?.length ? highlightNames(html, names) : html
+}
+
+function renderMarkup(text: string): string {
   return escapeHtml(text.trim())
     .replace(/&lt;(\/?)(b|i)&gt;/g, '<$1$2>')
     .replace(/&lt;cb?&gt;/g, '<span class="game-token">')

@@ -15,6 +15,9 @@ interface GameLocation {
 }
 
 const props = defineProps<{ game: string; number: number }>()
+// Les noms des personnages de la campagne ressortent dans le texte
+const characterNames = useNameHighlights()
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
 
 const location = ref<GameLocation | null>(null)
 const opened = ref<Record<string, boolean>>({})
@@ -88,7 +91,7 @@ watch(() => [props.game, props.number], load, { immediate: true })
           <span class="text-sm font-normal">{{ opened[s.key] ? 'Masquer' : 'Lire' }}</span>
         </button>
         <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
-        <div v-if="opened[s.key]" class="game-text px-3 pb-3 text-stone-200 leading-relaxed" v-html="renderGameText(s.text)" />
+        <div v-if="opened[s.key]" class="game-text px-3 pb-3 text-stone-200 leading-relaxed" v-html="rich(s.text)" />
       </div>
     </div>
   </div>

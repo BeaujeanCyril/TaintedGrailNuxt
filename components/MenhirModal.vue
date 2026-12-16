@@ -18,6 +18,9 @@ const props = defineProps<{
   challengeDial?: boolean // mode Défi : le menhir dure 1 jour de moins
 }>()
 const emit = defineEmits<{ changed: []; close: []; pay: [cost: Record<string, number>] }>()
+// Les noms des personnages de la campagne ressortent dans le texte
+const characterNames = useNameHighlights()
+const rich = (text: string | null | undefined) => renderGameText(text, characterNames.value)
 
 const cost = ref<string | null>(null)
 const loading = ref(true)
@@ -103,7 +106,7 @@ onMounted(async () => {
 
         <h3 class="text-xs uppercase tracking-wide text-stone-400 mb-1">Coût d'activation</h3>
         <p v-if="loading" class="text-stone-400 text-sm">Chargement…</p>
-        <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" v-html="renderGameText(cost)" />
+        <div v-else-if="cost" class="game-text text-stone-100 leading-relaxed" v-html="rich(cost)" />
         <p v-else class="text-stone-400 text-sm">Pas de coût connu pour ce lieu. Il se note dans l'administration des cartes Lieu.</p>
 
         <div v-if="storyCost && costKeys.length" class="mt-2" role="radiogroup" aria-label="Ressource retirée du coût (mode Histoire)">
