@@ -137,6 +137,11 @@ useEscape(() => emit('close'))
 
         <!-- Crépuscule : qui mange, et ce que le repos change -->
         <template v-if="step === 'dusk'">
+          <!-- Répartition impossible : le bouton est grisé et on dit pourquoi, tant que ça dure (pas un toast). En tête de liste : visible sans défiler. -->
+          <div v-if="mealBlock.length" id="meal-block" class="sticky top-0 z-10 mb-3 p-3 rounded-lg border-2 border-white bg-stone-900 text-sm space-y-2" role="alert">
+            <p class="inline-flex items-center gap-1 font-bold"><StatIcon name="food" label="Nourriture" />Validation impossible : pas assez de nourriture</p>
+            <p v-for="q in mealBlock" :key="q.payerId">{{ sentence(q) }}</p>
+          </div>
           <ul v-if="dusk" class="space-y-2 mb-3">
             <li v-for="c in dusk.characters" :key="c.id" class="p-2 rounded-lg bg-stone-900/60 border border-stone-700">
               <label class="flex items-center gap-3 min-h-[44px]">
@@ -185,11 +190,7 @@ useEscape(() => emit('close'))
             <li v-for="r in dusk?.reminders ?? []" :key="r">{{ r }}</li>
           </ul>
           <ToastNote :message="error" @close="error = ''" />
-          <!-- Répartition impossible : le bouton est grisé et on dit pourquoi, tant que ça dure (pas un toast) -->
-          <div v-if="mealBlock.length" id="meal-block" class="mb-3 p-3 rounded-lg border-2 border-white bg-stone-900 text-sm space-y-2" role="alert">
-            <p class="inline-flex items-center gap-1 font-bold"><StatIcon name="food" label="Nourriture" />Validation impossible : pas assez de nourriture</p>
-            <p v-for="q in mealBlock" :key="q.payerId">{{ sentence(q) }}</p>
-          </div>
+          <p v-if="mealBlock.length" class="mb-2 text-sm font-semibold">Validation impossible : voir le message en haut de la fenêtre.</p>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy || !dusk || mealBlock.length > 0" :aria-disabled="mealBlock.length > 0" :aria-describedby="mealBlock.length ? 'meal-block' : undefined" @click="applyDusk">Valider le crépuscule</button>
             <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Annuler</button>
