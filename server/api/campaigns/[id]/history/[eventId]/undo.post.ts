@@ -2,6 +2,7 @@ import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
 import { inCampaign } from '~/server/utils/lock'
 import type { HistoryChange } from '~/utils/history'
+import { getGame, parseChapterSlices } from '~/utils/games'
 
 // Annule une action de l'historique : chaque compteur reprend l'écart inverse (5 → 4 rend +1), sans
 // toucher à ce qui a changé depuis ; un lieu n'est rétabli que si le personnage n'a pas bougé depuis.
@@ -39,6 +40,16 @@ export default defineEventHandler(async (event) => {
       } else {
         skipped.push('la partie de chapitre a changé depuis')
       }
+    }
+    // Parts allumées : on retire l'écart posé par cette action, sans toucher aux corrections faites depuis
+    for (const ch of changes.filter(x => x.stat === 'chapterSlices')) {
+      const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { game: true, chapterSlices: true } })
+      const chapters = campaign ? getGame(campaign.game).chapters : []
+      const index = chapters.findIndex(c => c.label === ch.chapter)
+      if (!campaign || index < 0 || ch.from === null || ch.to === null) continue
+      const arr = parseChapterSlices(campaign.chapterSlices, chapters)
+      arr[index] = Math.max(0, Math.min(chapters[index].parts, arr[index] - (ch.to - ch.from)))
+      await tx.campaign.update({ where: { id: campaignId }, data: { chapterSlices: arr.join(',') } })
     }
     await tx.campaignEvent.update({ where: { id: eventId }, data: { undoneAt: new Date() } })
     return skipped

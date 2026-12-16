@@ -1,6 +1,6 @@
 import prisma from '~/server/utils/prisma'
 import { broadcast } from '~/server/utils/wsHub'
-import { getGame, parseHistory, discardedChapters, pickStats } from '~/utils/games'
+import { getGame, parseHistory, parseChapterSlices, discardedChapters, pickStats } from '~/utils/games'
 
 // Fin de chapitre : sauvegarde l'état des personnages, range le chapitre en cours dans
 // l'historique et passe au chapitre choisi par les joueurs (pas forcément le numéro suivant).
@@ -65,13 +65,20 @@ export default defineEventHandler(async (event) => {
       })
     : null
 
+  // La partie que l'on jouait se termine avec son chapitre : sa part s'allume sur le suivi
+  const slices = parseChapterSlices(campaign.chapterSlices, chapters)
+  const endedIndex = chapters.findIndex(c => c.label === ended)
+  if (endedIndex >= 0 && campaign.chapterPart !== null) {
+    slices[endedIndex] = Math.min(chapters[endedIndex].parts, slices[endedIndex] + 1)
+  }
+
   const updated = await prisma.campaign.update({
     where: { id: campaignId },
     // Un chapitre commence par sa 1re partie
-    data: { currentChapter: nextChapter, chapterPart: nextChapter ? 1 : null, chapterHistory: history.join(',') }
+    data: { currentChapter: nextChapter, chapterPart: nextChapter ? 1 : null, chapterHistory: history.join(','), chapterSlices: slices.join(',') }
   })
 
   if (save) broadcast(campaignId, { type: 'save.created', data: save })
-  broadcast(campaignId, { type: 'chapter.updated', data: { currentChapter: nextChapter, chapterPart: updated.chapterPart, chapterHistory: updated.chapterHistory } })
+  broadcast(campaignId, { type: 'chapter.updated', data: { currentChapter: nextChapter, chapterPart: updated.chapterPart, chapterHistory: updated.chapterHistory, chapterSlices: updated.chapterSlices } })
   return { campaign: updated, save }
 })

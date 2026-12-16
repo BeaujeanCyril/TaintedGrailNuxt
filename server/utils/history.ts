@@ -1,15 +1,25 @@
 import prisma from '~/server/utils/prisma'
 import { CAMPAIGN_CHANGE_ID, HISTORY_STATS, type HistoryChange } from '~/utils/history'
+import { getGame, parseChapterSlices } from '~/utils/games'
 
 // Photo des compteurs suivis de tous les personnages d'une campagne, et de la partie de chapitre en cours
 export type Snapshot = Map<number, { name: string; values: Record<string, number | null> }> & {
-  chapter?: { label: string | null; part: number | null }
+  // slices : nombre de parties terminées (parts allumées) du chapitre en cours
+  chapter?: { label: string | null; part: number | null; slices: number | null }
 }
 export async function snapshotCampaign(campaignId: number): Promise<Snapshot> {
   const rows = await prisma.character.findMany({ where: { campaignId } })
   const out: Snapshot = new Map()
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentChapter: true, chapterPart: true } })
-  if (campaign) out.chapter = { label: campaign.currentChapter, part: campaign.chapterPart }
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { game: true, currentChapter: true, chapterPart: true, chapterSlices: true } })
+  if (campaign) {
+    const chapters = getGame(campaign.game).chapters
+    const index = chapters.findIndex(c => c.label === campaign.currentChapter)
+    out.chapter = {
+      label: campaign.currentChapter,
+      part: campaign.chapterPart,
+      slices: index < 0 ? null : parseChapterSlices(campaign.chapterSlices, chapters)[index]
+    }
+  }
   for (const r of rows) {
     const values: Record<string, number | null> = {}
     for (const k of HISTORY_STATS) values[k] = (r as unknown as Record<string, number | null>)[k] ?? null
@@ -32,8 +42,14 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): HistoryChange[
   // il a sa sauvegarde, et l'annuler demanderait de la restaurer.
   const b = before.chapter
   const a = after.chapter
-  if (b && a && a.label && a.label === b.label && a.part !== b.part) {
-    changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterPart', from: b.part, to: a.part, chapter: a.label })
+  if (b && a && a.label && a.label === b.label) {
+    // La part allumée d'abord : « parties terminées 1 → 2 », puis « partie en cours 2 → 4 »
+    if (a.slices !== b.slices && a.slices !== null && b.slices !== null) {
+      changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterSlices', from: b.slices, to: a.slices, chapter: a.label })
+    }
+    if (a.part !== b.part) {
+      changes.push({ id: CAMPAIGN_CHANGE_ID, name: `Chapitre ${a.label}`, stat: 'chapterPart', from: b.part, to: a.part, chapter: a.label })
+    }
   }
   return changes
 }
@@ -50,6 +66,7 @@ const ROUTES: [RegExp, string][] = [
   [/^characters\/\d+\/action$/, 'Action'],
   [/^characters\/\d+$/, 'Fiche modifiée'],
   [/^saves\/\d+\/restore$/, 'Sauvegarde restaurée'],
+  [/^chapters$/, 'Suivi des chapitres corrigé'],
   [/^chapters\/end$/, 'Fin de chapitre'],
   [/^chapters\/part$/, 'Fin de partie de chapitre']
 ]

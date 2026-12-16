@@ -211,6 +211,10 @@ const WYRD_GAMES: GameId[] = ['tg-chute-avalon']
 // Les autres boîtes ont leurs variantes : leur écrire leurs règles avant de les ajouter ici.
 const DAY_GAMES: GameId[] = ['tg-chute-avalon']
 
+// Nombre de parties de chaque chapitre : VALEURS DONNÉES PAR CYRIL, RÉFÉRENCE. Ce sont des données de départ,
+// chargées telles quelles : ne jamais les déduire des textes ni les corriger d'après un verset. Si un texte
+// cite une partie au-delà (La Mort Rouge 999/116 et 999/415 citent une « 4e partie » du chapitre 1), on le
+// signale à Cyril ; la fenêtre « Fin de partie de chapitre » accepte de toute façon une partie hors liste.
 const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   'tg-chute-avalon': [
     { label: '1', parts: 6 },
@@ -223,8 +227,7 @@ const TG_CHAPTERS: Record<string, ChapterDef[]> = {
   ],
   'tg-age-legendes': numbered(6, 3, 4, 2, 1, 3, 1, 4, 1, 3, 1, 3, 2, 3, 1),
   'tg-dernier-chevalier': numbered(5, 5, 3, 4, 3, 4, 1, 2, 1, 3, 1, 3, 6, 3, 3),
-  // Chapitre 1 : les versets citent jusqu'à sa 4e partie (999/116, 999/415) ; la valeur 1 d'origine était fausse
-  'tg-mort-rouge': numbered(4, 3, 4, 2, 2, 3, 2)
+  'tg-mort-rouge': numbered(1, 3, 4, 2, 2, 3, 2)
 }
 
 // Les textes n'écrivent pas toujours un statut comme la feuille de statuts de l'appli : pluriels, mots
