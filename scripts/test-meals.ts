@@ -20,4 +20,15 @@ p = planMeals(chars, [1, 2], { 1: 3, 2: 1 }) as any
 t('plusieurs payeurs différents', p.ok && p.foodAfter.get(3) === 0 && p.foodAfter.get(1) === 1)
 p = planMeals(chars, [99]) as any
 t('mangeur inconnu ignoré', p.ok && p.meals.length === 0)
+// Cas du crépuscule : un seul payeur pour plusieurs mangeurs, au-delà de sa réserve
+p = planMeals(chars, [1, 2], { 2: 3, 1: 3 }) as any
+t('un payeur cumule trop : problème structuré', !p.ok && p.problems.length === 1 && p.problems[0].payerId === 3 && p.problems[0].owed === 2 && p.problems[0].food === 1 && p.problems[0].eaterNames.join() === 'A,B')
+p = planMeals(chars, [1, 2, 3], { 1: 3, 2: 3, 3: 2 }) as any
+t('plusieurs payeurs qui cumulent trop : tous listés', !p.ok && p.problems.length === 2 && p.problems.map((q: any) => q.payerId).sort().join() === '2,3')
+p = planMeals(chars, [2, 3], { 2: 1, 3: 1 }) as any
+t('exactement la réserve : pas de blocage', p.ok)
+p = planMeals(chars, [2]) as any
+t('mangeur sans nourriture et sans payeur : pas bloquant (non nourri)', p.ok && p.unfunded.length === 1)
+p = planMeals(chars, [2], { 2: 99 }) as any
+t('payeur inexistant : refus sans problème de réserve', !p.ok && p.problems.length === 0)
 process.exit(fail ? 1 : 0)

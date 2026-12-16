@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { GUARDIAN_FACE_LABELS } from '~/utils/rules/day'
 import { renderGameText } from '~/utils/gameText'
+import { planMeals } from '~/utils/rules/meals'
 // Fin de journée : le crépuscule (repos, énergie, rêves) puis l'aube (menhirs, Wyrd), dans l'ordre
 // du livret. Chaque étape montre d'abord ce qui va changer ; rien n'est écrit avant « Valider ».
 // Les règles sont dans utils/rules/day.ts, appliquées par le serveur (server/utils/day.ts).
@@ -49,9 +50,14 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T |
   }
 }
 async function previewDusk() {
-  dusk.value = await call<DuskReport>('dusk', { eaters: eaters.value, payers: payers.value, dryRun: true })
+  // Répartition impossible : inutile d'interroger le serveur, qui la refuserait. On garde le dernier aperçu valide
+  // (la liste ne doit jamais disparaître) et l'écran explique le blocage.
+  if (mealBlock.value.length) return
+  const next = await call<DuskReport>('dusk', { eaters: eaters.value, payers: payers.value, dryRun: true })
+  if (next) dusk.value = next
 }
 async function applyDusk() {
+  if (mealBlock.value.length) return
   const done = await call<DuskReport>('dusk', { eaters: eaters.value, payers: payers.value })
   if (!done) return
   dusk.value = done
@@ -73,6 +79,14 @@ watch([eaters, payers], () => { if (ready.value && step.value === 'dusk') previe
 // Nourriture que chacun a au crépuscule (avant tout repas), pour proposer les payeurs possibles
 const stock = (id: number) => dusk.value?.characters.find(x => x.id === id)?.food.from ?? 0
 const payerOf = (id: number) => payers.value[id] ?? id
+// Même règle que le serveur (utils/rules/meals.ts) : un payeur ne peut pas payer plus de repas qu'il n'a de nourriture
+const mealBlock = computed(() => {
+  const chars = (dusk.value?.characters ?? []).map(c => ({ id: c.id, name: c.name, food: c.food.from }))
+  const plan = planMeals(chars, eaters.value, payers.value)
+  return plan.ok ? [] : plan.problems
+})
+const sentence = (q: { payerName: string; owed: number; food: number; eaterNames: string[] }) =>
+  `${q.payerName} doit payer ${q.owed} nourriture${q.owed > 1 ? 's' : ''} pour ${q.eaterNames.join(', ')} mais ${q.food < 1 ? "n'en a plus" : `n'en a que ${q.food}`} (il en manque ${q.owed - q.food}). Choisissez un autre payeur ou décochez un mangeur.`
 // Nourriture déjà promise par un payeur, hors le mangeur `except`
 function promised(payerId: number, except: number) {
   return eaters.value.filter(e => e !== except && payerOf(e) === payerId).length
@@ -171,8 +185,13 @@ useEscape(() => emit('close'))
             <li v-for="r in dusk?.reminders ?? []" :key="r">{{ r }}</li>
           </ul>
           <ToastNote :message="error" @close="error = ''" />
+          <!-- Répartition impossible : le bouton est grisé et on dit pourquoi, tant que ça dure (pas un toast) -->
+          <div v-if="mealBlock.length" id="meal-block" class="mb-3 p-3 rounded-lg border-2 border-white bg-stone-900 text-sm space-y-2" role="alert">
+            <p class="inline-flex items-center gap-1 font-bold"><StatIcon name="food" label="Nourriture" />Validation impossible : pas assez de nourriture</p>
+            <p v-for="q in mealBlock" :key="q.payerId">{{ sentence(q) }}</p>
+          </div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50" :disabled="busy || !dusk" @click="applyDusk">Valider le crépuscule</button>
+            <button type="button" class="flex-1 min-h-[44px] px-4 bg-amber-600 hover:bg-amber-500 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy || !dusk || mealBlock.length > 0" :aria-disabled="mealBlock.length > 0" :aria-describedby="mealBlock.length ? 'meal-block' : undefined" @click="applyDusk">Valider le crépuscule</button>
             <button type="button" class="min-h-[44px] px-4 bg-stone-700 hover:bg-stone-600 rounded-lg" @click="emit('close')">Annuler</button>
           </div>
         </template>

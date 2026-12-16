@@ -7,7 +7,10 @@ export interface Meal { eaterId: number; payerId: number }
 
 export type MealPlan =
   | { ok: true; meals: Meal[]; foodAfter: Map<number, number>; unfunded: number[] }
-  | { ok: false; message: string }
+  | { ok: false; message: string; problems: MealProblem[] }
+
+// Un payeur qui n'a pas de quoi payer tous les repas qu'on lui demande (l'écran en fait une phrase, le serveur un refus)
+export interface MealProblem { payerId: number; payerName: string; owed: number; food: number; eaterNames: string[] }
 
 // eaters : personnages qui veulent manger. payers : mangeur -> payeur (absent : il paie pour lui-même).
 // Un mangeur sans nourriture et sans autre payeur n'est pas nourri (comme avant : pas de gain, pas de perte).
@@ -21,17 +24,22 @@ export function planMeals(chars: MealChar[], eaters: number[], payers: Record<nu
     if (!eater) continue
     const payerId = payers[eaterId] ?? eaterId
     const payer = byId.get(payerId)
-    if (!payer) return { ok: false, message: `Le payeur choisi pour ${eater.name} n'existe pas dans cette campagne` }
+    if (!payer) return { ok: false, message: `Le payeur choisi pour ${eater.name} n'existe pas dans cette campagne`, problems: [] }
     if (payerId === eaterId && eater.food < 1) { unfunded.push(eaterId); continue }
     meals.push({ eaterId, payerId })
     owed.set(payerId, (owed.get(payerId) ?? 0) + 1)
   }
+  const problems: MealProblem[] = []
   for (const [payerId, n] of owed) {
     const payer = byId.get(payerId)!
     if (n > payer.food) {
-      const who = meals.filter(m => m.payerId === payerId).map(m => byId.get(m.eaterId)!.name).join(', ')
-      return { ok: false, message: `${payer.name} n'a pas assez de nourriture : ${n} repas à payer (${who}), ${payer.food} disponible${payer.food > 1 ? 's' : ''}` }
+      const eaterNames = meals.filter(m => m.payerId === payerId).map(m => byId.get(m.eaterId)!.name)
+      problems.push({ payerId, payerName: payer.name, owed: n, food: payer.food, eaterNames })
     }
+  }
+  if (problems.length) {
+    const message = problems.map(q => `${q.payerName} n'a pas assez de nourriture : ${q.owed} repas à payer (${q.eaterNames.join(', ')}), ${q.food} disponible${q.food > 1 ? 's' : ''}`).join(' ; ')
+    return { ok: false, message, problems }
   }
   const foodAfter = new Map(chars.map(c => [c.id, c.food - (owed.get(c.id) ?? 0)]))
   return { ok: true, meals, foodAfter, unfunded }
