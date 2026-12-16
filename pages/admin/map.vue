@@ -7,6 +7,7 @@ import { GAMES, getGame } from '~/utils/games'
 import { DIRECTIONS, type Direction } from '~/utils/directions'
 import { buildMap, mergeSpots, sideOf, withoutCrossing, type Links, type Suggestions } from '~/utils/gameMap'
 import { cropFor, type Overlaps } from '~/utils/cardCrop'
+import { saveGameSettings } from '~/composables/useGameSettings'
 
 interface Info { number: number; name: string; image: string | null; spot: number | null; isRule?: boolean; apart?: boolean }
 const BOOK = 999
@@ -207,7 +208,7 @@ async function load() {
 async function saveBleed(value: number | null) {
   message.value = ''
   try {
-    await $fetch('/api/game-settings', { method: 'PUT', body: { game: game.value, cardBleed: value === null ? null : value / 100 } })
+    await saveGameSettings(game.value, { cardBleed: value === null ? null : value / 100 })
     if (value === null) bleedPercent.value = defaultBleed.value
     savedBleed.value = bleedPercent.value
     message.value = 'Coupe enregistrée : elle vaut pour le plateau de toutes les campagnes de ce jeu.'

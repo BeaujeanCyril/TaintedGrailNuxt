@@ -42,3 +42,20 @@ export function cropStyle(crop: Crop, zoom = 1) {
     height: `${(1 / h) * 100 * zoom}%`
   }
 }
+
+// Superpose des recouvrements réglés à la main (aperçu ou enregistrés) aux recouvrements mesurés
+export function mergeOverlaps(base: Overlaps | undefined, extra: Overlaps | undefined): Overlaps {
+  const out: Overlaps = {}
+  for (const src of [base, extra]) {
+    if (!src) continue
+    for (const [n, sides] of Object.entries(src)) {
+      const number = Number(n)
+      const target = (out[number] ??= {})
+      for (const [side, neighbors] of Object.entries(sides ?? {})) {
+        const d = side as Direction
+        target[d] = { ...(target[d] ?? {}), ...(neighbors ?? {}) }
+      }
+    }
+  }
+  return out
+}

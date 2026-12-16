@@ -9,7 +9,9 @@
 import { characterSupport, findCharacter, getGame, resolveLocation } from '~/utils/games'
 import { DIRECTIONS, NO_NEIGHBOR, effectiveSides, type Direction } from '~/utils/directions'
 import { locationSymbolsFor } from '~/utils/locationSymbols'
-import { cropFor, cropStyle, type Overlaps } from '~/utils/cardCrop'
+import { cropFor, cropStyle, mergeOverlaps, type Overlaps } from '~/utils/cardCrop'
+import { saveGameSettings, type OverlapPatch } from '~/composables/useGameSettings'
+import BoardAlignPanel, { type AlignSide } from '~/components/BoardAlignPanel.vue'
 import { litLocations } from '~/utils/rules/wyrd'
 import { passageState, type PassageState } from '~/utils/rules/passage'
 import type { TileAction } from '~/components/BoardTileSymbols.vue'
@@ -53,7 +55,21 @@ const FORM_CELLS: (Direction | 'card' | null)[] = [null, 'N', null, 'W', 'card',
 const game = computed(() => getGame(props.campaign.game))
 const { optionsOpen } = useTabletMode()
 const { zoom: cardZoom, setZoom: setCardZoom } = useCardZoom()
-const bleed = computed(() => Math.round(IMAGE_W * (props.cardBleed ?? game.value.cardBleed)))
+// Réglage de l'alignement en direct : aperçu (brouillon) par-dessus la valeur enregistrée pour le jeu
+const alignOpen = ref(false)
+const alignTile = ref<number | null>(null)
+const alignPosition = ref<'bottom' | 'top'>('bottom')
+const alignSaving = ref(false)
+const alignError = ref('')
+const bleedDraft = ref<number | null>(null)
+const overlapDraft = ref<Overlaps>({})
+const savedBleed = ref<number | null>(null)
+const savedOverlaps = ref<Overlaps | null>(null)
+const baseBleed = computed(() => savedBleed.value ?? props.cardBleed ?? game.value.cardBleed)
+const bleedFraction = computed(() => bleedDraft.value ?? baseBleed.value)
+const baseOverlaps = computed(() => savedOverlaps.value ?? props.overlaps)
+const liveOverlaps = computed(() => mergeOverlaps(baseOverlaps.value, overlapDraft.value))
+const bleed = computed(() => Math.round(IMAGE_W * bleedFraction.value))
 const cardRatio = computed(() => (IMAGE_W - 2 * bleed.value) / (IMAGE_H - 2 * bleed.value))
 const tiles = computed(() => props.campaign.boardTiles)
 const tileAt = computed(() => new Map(tiles.value.map(t => [`${t.x},${t.y}`, t])))
@@ -72,13 +88,65 @@ function direction(key: Direction) {
 }
 
 // Rognage de l'illustration d'une carte : d'après ses voisines face visible, côté par côté
-function imageBox(tile: BoardTile) {
+function neighborsOf(tile: BoardTile) {
   const neighbors: Partial<Record<Direction, number>> = {}
   for (const d of DIRECTIONS) {
     const other = tileAt.value.get(`${tile.x + d.dx},${tile.y + d.dy}`)
     if (other?.revealed) neighbors[d.key] = other.number
   }
-  return cropStyle(cropFor(tile.number, neighbors, props.overlaps, props.cardBleed ?? game.value.cardBleed), cardZoom.value / 100)
+  return neighbors
+}
+function imageBox(tile: BoardTile) {
+  return cropStyle(cropFor(tile.number, neighborsOf(tile), liveOverlaps.value, bleedFraction.value), cardZoom.value / 100)
+}
+
+// ----- panneau d'alignement : coupe de chaque côté de la carte choisie -----
+const SIDE_LABELS: Record<Direction, string> = { N: 'Haut', E: 'Droite', S: 'Bas', W: 'Gauche' }
+const alignTileData = computed(() => tiles.value.find(t => t.number === alignTile.value) ?? null)
+const alignSides = computed<AlignSide[]>(() => {
+  const tile = alignTileData.value
+  if (!tile) return []
+  const neighbors = neighborsOf(tile)
+  const crop = cropFor(tile.number, neighbors, liveOverlaps.value, bleedFraction.value)
+  return (Object.keys(neighbors) as Direction[]).map(d => ({
+    key: d,
+    label: SIDE_LABELS[d],
+    percent: crop[d] * 100,
+    measured: baseOverlaps.value?.[tile.number]?.[d]?.[neighbors[d]!] !== undefined
+  }))
+})
+const alignDirty = computed(() => bleedDraft.value !== null || Object.keys(overlapDraft.value).length > 0)
+function setBleedPercent(percent: number) {
+  const value = Math.min(6, Math.max(0, Math.round(percent * 10) / 10)) / 100
+  bleedDraft.value = Math.abs(value - baseBleed.value) < 1e-9 ? null : value
+}
+function nudgeSide(key: string, delta: number) {
+  const tile = alignTileData.value
+  if (!tile) return
+  const d = key as Direction
+  const neighbor = neighborsOf(tile)[d]
+  if (neighbor === undefined) return
+  const current = cropFor(tile.number, neighborsOf(tile), liveOverlaps.value, bleedFraction.value)[d]
+  const crop = Math.min(0.1, Math.max(0, Math.round((current * 100 + delta) * 10) / 10 / 100))
+  overlapDraft.value = mergeOverlaps(overlapDraft.value, { [tile.number]: { [d]: { [neighbor]: crop * 2 } } })
+}
+function cancelAlign() {
+  bleedDraft.value = null
+  overlapDraft.value = {}
+  alignError.value = ''
+}
+function closeAlign() {
+  alignOpen.value = false
+  alignTile.value = null
+  cancelAlign()
+}
+function openAlign() {
+  alignOpen.value = true
+  optionsOpen.value = false
+  managing.value = false
+  selected.value = null
+  pending.value = null
+  target.value = null
 }
 
 // ----- étendue de la grille : les cartes posées, une marge libre autour, au moins 3 x 3 -----
@@ -646,7 +714,38 @@ function closeExplore() {
   selected.value = null
 }
 
+async function saveAlign() {
+  if (!alignDirty.value || alignSaving.value) return
+  if (!await ask({ title: 'Enregistrer pour le jeu', text: `Ces valeurs seront utilisées par toutes les campagnes de « ${game.value.title} ».`, confirm: 'Enregistrer' })) return
+  alignSaving.value = true
+  alignError.value = ''
+  try {
+    const patches: OverlapPatch[] = []
+    for (const [n, sides] of Object.entries(overlapDraft.value)) {
+      for (const [side, neighbors] of Object.entries(sides ?? {})) {
+        for (const [nb, value] of Object.entries(neighbors ?? {})) patches.push({ number: Number(n), side: side as Direction, neighbor: Number(nb), value })
+      }
+    }
+    await saveGameSettings(props.campaign.game, {
+      ...(bleedDraft.value !== null ? { cardBleed: bleedDraft.value } : {}),
+      ...(patches.length ? { overlapPatches: patches } : {})
+    })
+    savedBleed.value = bleedFraction.value
+    savedOverlaps.value = liveOverlaps.value
+    bleedDraft.value = null
+    overlapDraft.value = {}
+  } catch (e: any) {
+    alignError.value = e?.data?.statusMessage || e?.statusMessage || "Impossible d'enregistrer"
+  } finally {
+    alignSaving.value = false
+  }
+}
+
 function onCell(c: Cell) {
+  if (alignOpen.value) {
+    if (c.tile && !isFogged(c.tile)) alignTile.value = c.tile.number
+    return
+  }
   if (!props.editable) {
     if (props.notesOnly && c.tile && !isFogged(c.tile)) emit('notes', c.tile.number)
     return
@@ -698,6 +797,7 @@ watch(() => props.links, resetLinkForm)
       <!-- Boutons de la page hôte, sur la même ligne que ceux du plateau -->
       <slot name="toolbar" />
       <!-- Réglages d'affichage : repliés, pour laisser la place aux outils de jeu -->
+      <button type="button" class="tool" @click="openAlign">Régler l'alignement des cartes</button>
       <details class="display-tools">
         <summary class="tool">Affichage du plateau</summary>
         <div class="mt-2 flex gap-2 flex-col">
@@ -723,6 +823,28 @@ watch(() => props.links, resetLinkForm)
       <!-- Le volet de gestion prend la place du volet Options : on ne les empile pas -->
       <button v-if="editable" type="button" class="tool" :class="managing ? 'tool-on' : ''" :aria-pressed="managing" @click="managing = !managing; selected = null; optionsOpen = false">Gérer le plateau</button>
     </TabletOptionsDrawer>
+    <BoardAlignPanel
+        v-if="alignOpen"
+        :game-name="game.title"
+        :zoom="cardZoom"
+        :zoom-min="CARD_ZOOM_MIN"
+        :zoom-max="CARD_ZOOM_MAX"
+        :bleed-percent="Math.round(bleedFraction * 1000) / 10"
+        :tile-number="alignTile"
+        :tile-name="alignTile ? locationName(alignTile) : ''"
+        :sides="alignSides"
+        :dirty="alignDirty"
+        :saving="alignSaving"
+        :error="alignError"
+        :position="alignPosition"
+        @zoom="setCardZoom"
+        @bleed="setBleedPercent"
+        @side="nudgeSide"
+        @save="saveAlign"
+        @cancel="cancelAlign"
+        @close="closeAlign"
+        @move="alignPosition = alignPosition === 'bottom' ? 'top' : 'bottom'"
+    />
     <!-- Ce qu'on est en train de faire reste sur la page, même quand la barre est dans le volet -->
     <p v-if="pending" class="mb-2 flex items-center gap-2 text-amber-300 text-sm">
       {{ pendingLabel }}
@@ -985,6 +1107,7 @@ watch(() => props.links, resetLinkForm)
                 :class="cell.w > 200 ? 'text-sm' : 'text-xs'"
             >{{ c.tile.number }}<span class="sr-only"> (face cachée)</span></p>
 
+            <div v-if="alignOpen && alignTile === c.tile.number" class="absolute inset-0 ring-4 ring-inset ring-white pointer-events-none z-20" />
             <div v-if="selected === c.tile.number" class="absolute inset-0 ring-4 ring-inset ring-amber-400 pointer-events-none" />
 
             <!-- Pions -->
