@@ -12,7 +12,7 @@ const { optionsOpen, barHidden } = useTabletMode()
 // Dans Exploration seulement, la barre se cache d'elle-même après un moment sans rien toucher et revient dès
 // qu'on touche l'écran. Ailleurs elle reste toujours visible. Le plein écran du navigateur, lui, est pris à
 // l'ouverture de la campagne et ne dépend pas de cette barre.
-const HIDE_AFTER_MS = 4000
+const HIDE_AFTER_MS = 2500
 // Juste après être revenue, la barre ne reçoit aucun toucher : celui qui l'a fait revenir ne doit pas, en
 // finissant, appuyer sur un onglet qui venait d'apparaître sous le doigt
 const REVEAL_GUARD_MS = 400
