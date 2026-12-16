@@ -399,3 +399,12 @@ model CampaignDial {
   campaign       Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   createdAt      DateTime @default(now())
 }
+
+// Mesures d'ecran enregistrees depuis la page /diagnostic (taille reelle vue par le navigateur, par appareil).
+// Aucune donnee de campagne ni d'identite : sert a regler les mises en page sur la tablette, le PC et le telephone.
+model DeviceDiagnostic {
+  id        Int      @id @default(autoincrement())
+  label     String   // nom donne a la mesure : « Tablette paysage », « PC »…
+  data      Json     // viewport, ecran, densite, orientation, rupture Tailwind, navigateur
+  createdAt DateTime @default(now())
+}

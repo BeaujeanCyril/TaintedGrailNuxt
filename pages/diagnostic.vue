@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Diagnostic d'écran : ce que le navigateur voit réellement (pixels CSS, densité, zone utile…).
-// Tout vient du navigateur, rien n'est envoyé ni lu côté serveur. À ouvrir sur chaque appareil.
+// Tout vient du navigateur. Rien n'est envoyé tant qu'on n'appuie pas sur « Enregistrer cette mesure » : alors la mesure
+// (sans aucune donnée de campagne) est gardée en base, pour que Claude puisse la relire. À ouvrir sur chaque appareil.
 const info = reactive({
   innerW: 0, innerH: 0, outerW: 0, outerH: 0,
   screenW: 0, screenH: 0, availW: 0, availH: 0,
@@ -27,6 +28,7 @@ function read() {
 
 onMounted(() => {
   read()
+  loadSaved()
   window.addEventListener('resize', read)
   window.addEventListener('orientationchange', read)
   window.visualViewport?.addEventListener('resize', read)
@@ -58,6 +60,41 @@ const report = computed(() => [
   `Points de rupture Tailwind actifs : ${active.value.length ? active.value.join(', ') : 'aucun (moins de 640)'}`,
   `Navigateur : ${info.ua}`
 ].join('\n'))
+
+// Enregistrement en base : un nom pour reconnaître l'appareil et le contexte, puis la liste des mesures gardées
+const SUGGESTIONS = ['Tablette paysage', 'Tablette paysage plein écran', 'Tablette portrait', 'PC', 'Téléphone']
+interface Saved { id: number, label: string, createdAt: string, data: { innerW: number, innerH: number, dpr: number, orientation: string } }
+const label = ref('')
+const saved = ref<Saved[]>([])
+const saving = ref(false)
+const saveState = ref<'' | 'ok' | 'ko'>('')
+const saveError = ref('')
+
+async function loadSaved() {
+  try { saved.value = await $fetch<Saved[]>('/api/diagnostics') } catch { /* la liste reste vide */ }
+}
+async function save() {
+  saveError.value = ''
+  if (!label.value.trim()) { saveState.value = 'ko'; saveError.value = 'Donne d\'abord un nom à la mesure.'; return }
+  saving.value = true
+  try {
+    await $fetch('/api/diagnostics', { method: 'POST', body: { ...info, label: label.value, breakpoints: active.value } })
+    saveState.value = 'ok'
+    await loadSaved()
+  } catch (e: any) {
+    saveState.value = 'ko'
+    saveError.value = e?.data?.statusMessage || 'Enregistrement impossible, réessaie.'
+  } finally {
+    saving.value = false
+    setTimeout(() => { saveState.value = '' }, 6000)
+  }
+}
+async function remove(id: number) {
+  try { await $fetch(`/api/diagnostics/${id}`, { method: 'DELETE' }); await loadSaved() } catch { /* sans effet */ }
+}
+function when(iso: string) {
+  return new Date(iso).toLocaleString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
 
 async function copy() {
   try {
@@ -123,6 +160,41 @@ async function copy() {
           <span v-else-if="copied === 'ko'" role="status" class="text-base">○ Copie refusée : le texte ci-dessous est sélectionné, copie-le à la main</span>
         </div>
         <pre id="diag-report" class="whitespace-pre-wrap break-words text-sm bg-black/40 rounded-md p-3">{{ report }}</pre>
+      </section>
+
+      <section class="rounded-lg bg-stone-800 p-4 space-y-3" aria-label="Enregistrer cette mesure">
+        <h2 class="text-lg font-semibold">Enregistrer cette mesure</h2>
+        <p class="text-sm text-stone-300">Garde ces chiffres en base pour qu'ils puissent être relus sans copier-coller. Aucune donnée de campagne n'est envoyée.</p>
+        <label class="block text-sm" for="diag-label">Nom de la mesure</label>
+        <input id="diag-label" v-model="label" type="text" maxlength="60" placeholder="Tablette paysage"
+               class="w-full min-h-[44px] px-3 rounded-md bg-black/40 border-2 border-stone-500 text-base" @keydown.enter="save">
+        <p class="flex flex-wrap gap-2">
+          <button v-for="name in SUGGESTIONS" :key="name" type="button"
+                  class="min-h-[44px] px-3 rounded-md text-sm border-2"
+                  :class="label === name ? 'bg-white text-black font-bold border-white' : 'border-dashed border-stone-500 hover:bg-stone-700'"
+                  @click="label = name">{{ label === name ? '✓ ' : '' }}{{ name }}</button>
+        </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" class="min-h-[44px] px-5 rounded-lg bg-amber-700 hover:bg-amber-600 font-semibold disabled:opacity-50" :disabled="saving" @click="save">
+            {{ saving ? 'Enregistrement…' : 'Enregistrer cette mesure' }}
+          </button>
+          <span v-if="saveState === 'ok'" role="status" class="text-base">✓ Mesure enregistrée</span>
+          <span v-else-if="saveState === 'ko'" role="alert" class="text-base">○ {{ saveError }}</span>
+        </div>
+      </section>
+
+      <section class="rounded-lg bg-stone-800 p-4 space-y-2" aria-label="Mesures enregistrées">
+        <h2 class="text-lg font-semibold">Mesures enregistrées</h2>
+        <p v-if="!saved.length" class="text-sm text-stone-300">Aucune mesure enregistrée pour le moment.</p>
+        <ul v-else class="divide-y divide-stone-600">
+          <li v-for="m in saved" :key="m.id" class="py-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-base font-semibold">{{ m.label }}</p>
+              <p class="text-sm text-stone-300 tabular-nums">{{ m.data.innerW }} × {{ m.data.innerH }} · {{ m.data.orientation }} · densité {{ m.data.dpr }} · {{ when(m.createdAt) }}</p>
+            </div>
+            <button type="button" class="min-h-[44px] px-3 rounded-md text-sm border-2 border-dashed border-stone-500 hover:bg-stone-700" :aria-label="`Supprimer la mesure ${m.label}`" @click="remove(m.id)">✕ Supprimer</button>
+          </li>
+        </ul>
       </section>
     </div>
   </main>
