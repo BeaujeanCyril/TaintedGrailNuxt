@@ -15,9 +15,10 @@ const HIDE_AFTER_MS = 2500
 const el = ref<HTMLElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 
-// Un panneau ouvert la garde affichée. Les fenêtres sont téléportées dans le body : on les cherche dans la page
+// Un panneau ouvert la garde affichée. Les fenêtres (role dialog) et les volets latéraux (Historique…) sont
+// téléportés dans le body : on les cherche dans la page
 function hasOpenPanel() {
-  return !!document.querySelector('[role="dialog"]')
+  return !!document.querySelector('[role="dialog"], body > aside')
 }
 function arm() {
   if (timer) clearTimeout(timer)
