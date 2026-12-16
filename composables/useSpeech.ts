@@ -1,21 +1,58 @@
 // Lecture à voix haute par la voix de l'appareil (synthèse vocale du navigateur) : gratuite, rien ne
 // passe par le serveur. La qualité dépend entièrement de la voix française que le navigateur propose.
 // Sans voix française, pas de lecture du tout : un texte français dit par une voix anglaise est inécoutable.
+// La voix et la vitesse choisies sont gardées sur l'appareil (localStorage) : les voix diffèrent d'un navigateur à l'autre.
+export interface SpeechVoice { name: string; label: string }
+
+export const SPEECH_RATES = [
+  { value: 0.85, label: 'Lente' },
+  { value: 1, label: 'Normale' },
+  { value: 1.15, label: 'Rapide' }
+]
+
+const VOICE_KEY = 'tg-speech-voice'
+const RATE_KEY = 'tg-speech-rate'
+const REGIONS: Record<string, string> = { fr: 'France', ca: 'Canada', be: 'Belgique', ch: 'Suisse', lu: 'Luxembourg' }
+
+function stored(key: string): string | null {
+  try { return window.localStorage.getItem(key) } catch { return null }
+}
+function store(key: string, value: string) {
+  try { window.localStorage.setItem(key, value) } catch { /* stockage refusé : le choix vaut pour cette page seulement */ }
+}
+
+// « Microsoft Denise Online (Natural) - French (France) » -> « Denise (naturelle) · France »
+function voiceLabel(v: SpeechSynthesisVoice): string {
+  const region = REGIONS[v.lang.toLowerCase().replace('_', '-').split('-')[1] ?? ''] ?? ''
+  const natural = /natural|neural|naturel/i.test(v.name)
+  const short = v.name.replace(/^Microsoft\s+/i, '').replace(/\s*-\s*.*$/, '').replace(/\s*\((Natural|Neural)\)/i, '').replace(/\s+Online$/i, '').trim()
+  return [short + (natural ? ' (naturelle)' : ''), region].filter(Boolean).join(' · ')
+}
+
 export function useSpeech(lang = 'fr-FR') {
   const supported = ref(false) // vrai seulement quand une voix française est disponible (connu après le montage)
   const speaking = ref(false)
-  const voiceName = ref('') // nom de la voix retenue, montré à l'écran pour savoir ce qu'on écoute
+  const voices = ref<SpeechVoice[]>([]) // voix françaises de cet appareil, les meilleures d'abord
+  const voiceName = ref('') // nom de la voix retenue
+  const rate = ref(1)
+  let available: SpeechSynthesisVoice[] = []
   let voice: SpeechSynthesisVoice | null = null
   let run = 0 // numéro de la lecture en cours : une file abandonnée ne doit plus rien changer
+  let lastText = '' // pour relancer la lecture quand on change de voix ou de vitesse en cours de route
 
   function pickVoice() {
-    const voices = window.speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().replace('_', '-').startsWith('fr'))
     // Les voix « naturelles » (neuronales, souvent en ligne) d'abord : ce sont les seules agréables à écouter.
     // Ensuite les voix Google, puis le reste ; à qualité égale, une voix de France.
     const score = (v: SpeechSynthesisVoice) =>
       (/natural|neural|naturel/i.test(v.name) ? 100 : 0) + (/online|en ligne/i.test(v.name) ? 20 : 0) + (/google/i.test(v.name) ? 10 : 0)
       + (/fr-fr/i.test(v.lang.replace('_', '-')) ? 5 : 0)
-    voice = voices.sort((a, b) => score(b) - score(a))[0] ?? null
+    available = window.speechSynthesis.getVoices()
+      .filter(v => v.lang.toLowerCase().replace('_', '-').startsWith('fr'))
+      .sort((a, b) => score(b) - score(a))
+    voices.value = available.map(v => ({ name: v.name, label: voiceLabel(v) }))
+    // la voix gardée sur cet appareil si elle existe encore, sinon la meilleure
+    const kept = stored(VOICE_KEY)
+    voice = available.find(v => v.name === kept) ?? available[0] ?? null
     voiceName.value = voice?.name ?? ''
     supported.value = !!voice
   }
@@ -44,12 +81,14 @@ export function useSpeech(lang = 'fr-FR') {
     stop()
     const queue = sentences(text)
     if (!queue.length) return
+    lastText = text
     const mine = ++run
     speaking.value = true
     queue.forEach((sentence, i) => {
       const u = new SpeechSynthesisUtterance(sentence)
       u.lang = voice?.lang ?? lang
       u.voice = voice
+      u.rate = rate.value
       const done = () => { if (mine === run && i === queue.length - 1) speaking.value = false }
       u.onend = done
       u.onerror = () => { if (mine === run) speaking.value = false }
@@ -57,8 +96,29 @@ export function useSpeech(lang = 'fr-FR') {
     })
   }
 
+  // Changer de voix ou de vitesse pendant une lecture la relance depuis le début : pratique pour comparer
+  function restartIfSpeaking() {
+    if (speaking.value && lastText) speak(lastText)
+  }
+  function setVoice(name: string) {
+    const found = available.find(v => v.name === name)
+    if (!found) return
+    voice = found
+    voiceName.value = found.name
+    store(VOICE_KEY, found.name)
+    restartIfSpeaking()
+  }
+  function setRate(value: number) {
+    if (!SPEECH_RATES.some(r => r.value === value)) return
+    rate.value = value
+    store(RATE_KEY, String(value))
+    restartIfSpeaking()
+  }
+
   onMounted(() => {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return
+    const keptRate = Number(stored(RATE_KEY))
+    if (SPEECH_RATES.some(r => r.value === keptRate)) rate.value = keptRate
     pickVoice()
     // les voix arrivent souvent après coup
     window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice)
@@ -69,5 +129,5 @@ export function useSpeech(lang = 'fr-FR') {
     stop()
   })
 
-  return { supported, speaking, voiceName, speak, stop }
+  return { supported, speaking, voices, voiceName, rate, speak, stop, setVoice, setRate }
 }

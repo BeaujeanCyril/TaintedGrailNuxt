@@ -247,17 +247,37 @@ watch(() => [props.game, props.location, currentId.value], async () => {
     <p v-else-if="isBook && !verse" class="text-stone-300">Tapez le numéro du verset que le jeu vous demande de lire, puis « Aller ».<template v-if="trail"> Pendant la lecture, ← et → remontent et redescendent les versets ouverts ; rien n'est gardé une fois la lecture terminée.</template></p>
 
     <template v-else-if="verse">
-      <button
-          v-if="canRead"
-          type="button"
-          class="mb-3 min-h-[44px] px-4 rounded-lg text-sm font-semibold border"
-          :class="speech.speaking.value ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
-          :aria-pressed="speech.speaking.value"
-          title="Lecture par la voix de l'appareil"
-          @click="toggleReading"
-      >{{ speech.speaking.value ? '■ Arrêter la lecture' : '▶ Lire la description' }}</button>
-      <!-- essai : le nom de la voix, pour savoir laquelle on écoute quand on juge la qualité -->
-      <span v-if="canRead" class="ml-2 text-xs text-stone-400">Voix : {{ speech.voiceName.value }}</span>
+      <!-- Essai : lecture par la voix de l'appareil, avec le choix de la voix et de la vitesse (gardé sur l'appareil) -->
+      <div v-if="canRead" class="mb-3 flex flex-wrap items-center gap-2">
+        <button
+            type="button"
+            class="min-h-[44px] px-4 rounded-lg text-sm font-semibold border"
+            :class="speech.speaking.value ? 'bg-amber-600 border-white text-white' : 'bg-stone-700 hover:bg-stone-600 border-stone-500'"
+            :aria-pressed="speech.speaking.value"
+            title="Lecture par la voix de l'appareil"
+            @click="toggleReading"
+        >{{ speech.speaking.value ? '■ Arrêter la lecture' : '▶ Lire la description' }}</button>
+        <select
+            v-if="speech.voices.value.length > 1"
+            class="min-h-[44px] max-w-[16rem] px-2 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200"
+            aria-label="Voix de lecture"
+            title="Voix de lecture"
+            :value="speech.voiceName.value"
+            @change="speech.setVoice(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="v in speech.voices.value" :key="v.name" :value="v.name">{{ v.label }}</option>
+        </select>
+        <span v-else class="text-xs text-stone-400">Voix : {{ speech.voices.value[0]?.label ?? speech.voiceName.value }}</span>
+        <select
+            class="min-h-[44px] px-2 bg-stone-800 border border-stone-600 rounded-lg text-sm text-stone-200"
+            aria-label="Vitesse de lecture"
+            title="Vitesse de lecture"
+            :value="speech.rate.value"
+            @change="speech.setRate(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="r in SPEECH_RATES" :key="r.value" :value="r.value">{{ r.label }}</option>
+        </select>
+      </div>
       <!-- eslint-disable vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
       <div v-for="(e, i) in body" :key="`t${i}`" class="game-text text-stone-100 text-base leading-relaxed mb-4" v-html="renderGameText(e.text)" />
 
