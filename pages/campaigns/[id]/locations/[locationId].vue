@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useCampaignSync } from '~/composables/useCampaignSync'
 import { getGame } from '~/utils/games'
+import { renderGameText } from '~/utils/gameText'
 
 interface Entry {
   id: number
@@ -193,7 +194,7 @@ onUnmounted(() => {
       <div class="container mx-auto px-4">
         <NuxtLink
             :to="`/campaigns/${campaignId}`"
-            class="text-stone-400 hover:text-amber-400 text-sm flex items-center gap-1 mb-3 transition-colors"
+            class="min-h-[44px] w-fit text-stone-400 hover:text-amber-400 text-sm flex items-center gap-1 mb-1 transition-colors"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -274,7 +275,8 @@ onUnmounted(() => {
                   </svg>
                   {{ labels.dream }}
                 </h3>
-                <p class="text-stone-300 whitespace-pre-wrap">{{ location.dream }}</p>
+                <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+                <p class="text-stone-300" v-html="renderGameText(location.dream)" />
               </div>
 
               <div v-if="location.nightmare" class="bg-purple-900/20 border border-purple-800 rounded-xl p-5">
@@ -284,7 +286,8 @@ onUnmounted(() => {
                   </svg>
                   {{ labels.nightmare || 'Cauchemar' }}
                 </h3>
-                <p class="text-stone-300 whitespace-pre-wrap">{{ location.nightmare }}</p>
+                <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+                <p class="text-stone-300" v-html="renderGameText(location.nightmare)" />
               </div>
             </div>
 

@@ -126,7 +126,7 @@ function labelPoints(count: number): { x: number; y: number }[] {
     <div class="max-w-5xl mx-auto p-6">
       <!-- Header -->
       <header class="flex items-center justify-between mb-6">
-        <NuxtLink :to="`/campaigns/${campaignId}`" class="text-amber-400 hover:text-amber-300 flex items-center gap-2">
+        <NuxtLink :to="`/campaigns/${campaignId}`" class="min-h-[44px] text-amber-400 hover:text-amber-300 flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
@@ -206,7 +206,7 @@ function labelPoints(count: number): { x: number; y: number }[] {
               :key="`t${idx}`"
               :x="pt.x" :y="pt.y"
               text-anchor="middle" dominant-baseline="central"
-              font-size="9" font-weight="700"
+              font-size="10" font-weight="700"
               :fill="isPlayed(i, idx + 1) ? '#1c1917' : '#ffffff'"
             >{{ sign(i, idx + 1) }}{{ idx + 1 }}</text>
           </svg>

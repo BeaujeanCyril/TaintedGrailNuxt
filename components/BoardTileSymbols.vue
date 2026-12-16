@@ -96,7 +96,7 @@ function actionOf(key: LocationSymbol): TileAction | null {
 .symbol-button::before {
   content: '';
   position: absolute;
-  inset: -0.5rem; /* 28 px + 2 × 8 px = 44 px de zone tactile */
+  inset: calc(-0.5rem - 1px); /* 28 px + 2 × 8 px = 44 px de zone tactile ; le 1 px compense la bordure du menhir actif (mesuré 42 px sans lui) */
 }
 .symbol-button:hover {
   outline-color: rgb(251 191 36);

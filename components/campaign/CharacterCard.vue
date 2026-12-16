@@ -277,7 +277,7 @@ function getCharacterColor(type: string) {
       <button
           v-else
           type="button"
-          class="min-h-[44px] -my-2 flex items-center gap-1 text-white/70 hover:text-white text-sm"
+          class="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-start gap-1 text-white/70 hover:text-white text-sm"
           title="Modifier le nom du joueur"
           @click="startEditPlayer(char)"
       >

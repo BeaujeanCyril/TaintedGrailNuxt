@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { GUARDIAN_FACE_LABELS } from '~/utils/rules/day'
+import { renderGameText } from '~/utils/gameText'
 // Fin de journée : le crépuscule (repos, énergie, rêves) puis l'aube (menhirs, Wyrd), dans l'ordre
 // du livret. Chaque étape montre d'abord ce qui va changer ; rien n'est écrit avant « Valider ».
 // Les règles sont dans utils/rules/day.ts, appliquées par le serveur (server/utils/day.ts).
@@ -113,11 +114,13 @@ useEscape(() => emit('close'))
             <p class="font-semibold text-amber-300">Lieu {{ d.number }} · {{ d.name }}</p>
             <template v-if="d.dream">
               <p class="text-sm text-stone-300">Rêve, pour {{ d.dream.readers.join(', ') }}</p>
-              <p class="text-sm whitespace-pre-line">{{ d.dream.text || 'Texte absent : lisez-le dans le journal.' }}</p>
+              <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+              <p class="text-sm" v-html="renderGameText(d.dream.text) || 'Texte absent : lisez-le dans le journal.'" />
             </template>
             <template v-if="d.nightmare">
               <p class="mt-2 text-sm text-stone-300">Cauchemar, pour {{ d.nightmare.readers.join(', ') }}</p>
-              <p class="text-sm whitespace-pre-line">{{ d.nightmare.text || 'Texte absent : lisez-le dans le journal.' }}</p>
+              <!-- eslint-disable-next-line vue/no-v-html : renderGameText échappe tout sauf son propre balisage -->
+              <p class="text-sm" v-html="renderGameText(d.nightmare.text) || 'Texte absent : lisez-le dans le journal.'" />
             </template>
           </div>
           <ul class="mb-3 list-disc pl-5 text-sm text-stone-300">
