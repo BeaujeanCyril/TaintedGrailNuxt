@@ -26,3 +26,8 @@ logs
 # Prisma
 prisma/*.db
 prisma/*.db-journal
+
+# Structure Claude Code : jamais versionnee (contient des acces)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
