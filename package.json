@@ -15,6 +15,9 @@
     "reference:export": "node scripts/reference-export.mjs",
     "reference:seed": "node scripts/reference-seed.mjs"
   },
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
   "dependencies": {
     "@prisma/client": "^6.8.2",
     "jose": "^5.10.0",
