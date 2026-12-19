@@ -1,5 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  // Couche commune des modules : session par cookie (Keycloak), garde sur /api, /content et /_ws.
+  extends: ['cyrion-core'],
   compatibilityDate: '2025-01-07',
   devtools: { enabled: true },
   modules: ['@nuxtjs/tailwindcss'],
@@ -7,6 +9,12 @@ export default defineNuxtConfig({
     experimental: {
       websocket: true
     }
+  },
+  runtimeConfig: {
+    // Les images du jeu (/content) sont chargees par des balises <img> : elles ne peuvent
+    // porter qu'un cookie, d'ou la session par cookie plutot que le jeton.
+    cyrion: { publicRoutes: [], protectedPrefixes: ['/api/', '/content/'], ownerParams: [] },
+    public: { cyrion: { app: 'taintedgrail', sessionMode: true } }
   },
   app: {
     head: {

@@ -9,6 +9,7 @@ interface WsEvent {
 }
 
 export function useCampaignSync(campaignId: number | string) {
+  const { authenticate } = useCyrionWs()
   const connected = useState<boolean>(`tg-ws-connected-${campaignId}`, () => false)
   const handlers = new Map<string, Set<(payload: unknown) => void>>()
   let socket: WebSocket | null = null
@@ -80,6 +81,7 @@ export function useCampaignSync(campaignId: number | string) {
     socket.onopen = () => {
       reconnectAttempts = 0
       connected.value = true
+      if (socket) void authenticate(socket) // mode session : le cookie suffit, rien n'est envoye
       // Après une coupure (veille, Wi-Fi), des messages ont pu manquer : les écrans se rechargent
       if (opened) emit({ type: 'reconnected' })
       opened = true

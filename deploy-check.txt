@@ -1,6 +1,6 @@
 # Sondes jouées par ~/deploy.sh après chaque déploiement.
 # chemin            code   marqueur attendu dans le corps
 # Un 401 est la bonne réponse : les routes sont construites et l'accès est protégé.
-# Un 200 voudrait dire que SITE_PASSWORD manque dans .env et que tout est public.
-/api/campaigns      401    Mot de passe requis
-/api/access         200    required
+# Un 200 voudrait dire que la garde cyrion-core ne protège plus rien.
+/api/campaigns      401    Authentification requise
+/cyrion/session     200    authenticated
